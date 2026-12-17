@@ -3,6 +3,13 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <item
+        android:id="@+id/action_run"
+        android:title="@string/menu_run"
+        android:icon="@drawable/ic_run"
+        android:contentDescription="@string/a11y_menu_run"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/action_undo"
         android:title="@string/menu_undo"
         android:icon="@drawable/ic_undo"
@@ -21,13 +28,6 @@
         android:title="@string/menu_save"
         android:icon="@drawable/ic_save"
         android:contentDescription="@string/a11y_menu_save"
-        app:showAsAction="always" />
-
-    <item
-        android:id="@+id/action_run"
-        android:title="@string/menu_run"
-        android:icon="@drawable/ic_run"
-        android:contentDescription="@string/a11y_menu_run"
         app:showAsAction="always" />
 
     <item

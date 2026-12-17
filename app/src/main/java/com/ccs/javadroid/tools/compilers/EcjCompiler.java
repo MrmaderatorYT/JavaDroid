@@ -27,11 +27,30 @@ public final class EcjCompiler {
 
     public static String compileEcj(File androidJar, String classpath, File outDir,
                                     String javaTarget, File... srcFiles) {
+        return compileEcjInternal(androidJar, classpath, outDir, javaTarget, false, srcFiles);
+    }
+
+    /** Compile against an explicit Java SE symbol archive, without the host VM's boot classes. */
+    public static String compileEcjForSymbols(File symbols, String classpath, File outDir,
+                                              String javaTarget, File... srcFiles) {
+        return compileEcjInternal(symbols, classpath, outDir, javaTarget, true, srcFiles);
+    }
+
+    private static String compileEcjInternal(File androidJar, String classpath, File outDir,
+                                             String javaTarget, boolean explicitSymbols,
+                                             File... srcFiles) {
         ByteArrayOutputStream ecjOut = new ByteArrayOutputStream();
         ByteArrayOutputStream ecjErr = new ByteArrayOutputStream();
         PrintWriter outWriter = new PrintWriter(new OutputStreamWriter(ecjOut, StandardCharsets.UTF_8), true);
         PrintWriter errWriter = new PrintWriter(new OutputStreamWriter(ecjErr, StandardCharsets.UTF_8), true);
-        Main ecj = new Main(outWriter, errWriter, false, null, null);
+        Main ecj = explicitSymbols
+                ? new Main(outWriter, errWriter, false, null, null) {
+                    @Override protected ArrayList<org.eclipse.jdt.internal.compiler.batch.FileSystem.Classpath>
+                    handleBootclasspath(ArrayList<String> paths, String encoding) {
+                        return new ArrayList<>();
+                    }
+                }
+                : new Main(outWriter, errWriter, false, null, null);
         List<String> args = new ArrayList<>();
         for (String flag : ecjVersionFlags(javaTarget)) args.add(flag);
         args.add("-proc:none");

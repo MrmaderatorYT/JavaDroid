@@ -1,0 +1,115 @@
+// Build editor symbols from the same Java SE image used by the guest VM.
+// Only class metadata is retained; bytecode is not needed for type checking.
+buildscript {
+    repositories { mavenCentral() }
+    dependencies {
+        classpath 'org.tukaani:xz:1.10'
+        classpath 'org.ow2.asm:asm:9.6'
+    }
+}
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.ModuleVisitor
+import org.objectweb.asm.Opcodes
+import org.tukaani.xz.XZInputStream
+import java.util.jar.JarEntry
+import java.util.jar.JarOutputStream
+
+final def sePayload = file('src/main/assets/toolchains/java-se/universal.tar.xz')
+final def symbolOutput = file("$buildDir/generated/assets/javase-symbols/javase-21-symbols.jar")
+final def symbolWork = file("$buildDir/intermediates/javase-symbols")
+final def swingCompatJar = file("$buildDir/generated/assets/swing-compat/swing-compat.jar")
+
+def makeJavaSeSymbols = tasks.register('makeJavaSeSymbols') {
+    inputs.file(sePayload)
+    dependsOn 'prepareSwingCompat'
+    inputs.file(swingCompatJar)
+    inputs.property('symbolFormat', 3)
+    outputs.file(symbolOutput)
+    doLast {
+        delete(symbolWork)
+        symbolWork.mkdirs()
+        def tar = new File(symbolWork, 'universal.tar')
+        new XZInputStream(new BufferedInputStream(new FileInputStream(sePayload))).withCloseable { input ->
+            tar.withOutputStream { output -> input.transferTo(output) }
+        }
+        copy {
+            from tarTree(tar)
+            include 'lib/modules'
+            into symbolWork
+        }
+        def jimage = new File(System.getProperty('java.home'),
+                System.getProperty('os.name').toLowerCase().contains('windows') ? 'bin/jimage.exe' : 'bin/jimage')
+        if (!jimage.isFile()) throw new GradleException("JDK jimage tool not found: ${jimage}")
+        def extracted = new File(symbolWork, 'extracted')
+        exec { commandLine jimage.absolutePath, 'extract', '--dir', extracted.absolutePath,
+                new File(symbolWork, 'lib/modules').absolutePath }
+        symbolOutput.parentFile.mkdirs()
+        def temp = new File(symbolOutput.parentFile, symbolOutput.name + '.tmp')
+        def seen = new HashSet<String>()
+        def exports = new TreeSet<String>()
+        try {
+            new JarOutputStream(new BufferedOutputStream(new FileOutputStream(temp))).withCloseable { out ->
+                // The guest patches java.desktop with these classes, so they
+                // must take precedence over their namesakes in the JDK image.
+                new java.util.jar.JarFile(swingCompatJar).withCloseable { shim ->
+                    shim.entries().toList().findAll { !it.directory && it.name.endsWith('.class') }
+                            .sort { it.name }.each { original ->
+                        if (seen.add(original.name)) {
+                            def reader = shim.getInputStream(original).withCloseable { input -> new ClassReader(input) }
+                            def writer = new ClassWriter(0)
+                            reader.accept(writer, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES)
+                            def entry = new JarEntry(original.name)
+                            entry.time = 0
+                            out.putNextEntry(entry)
+                            out.write(writer.toByteArray())
+                            out.closeEntry()
+                        }
+                    }
+                }
+                extracted.listFiles().findAll { it.isDirectory() }.sort { it.name }.each { module ->
+                    def descriptor = new File(module, 'module-info.class')
+                    if (descriptor.isFile()) {
+                        new ClassReader(descriptor.bytes).accept(new ClassVisitor(Opcodes.ASM9) {
+                            @Override ModuleVisitor visitModule(String name, int access, String version) {
+                                return new ModuleVisitor(Opcodes.ASM9) {
+                                    @Override void visitExport(String packaze, int flags, String... targets) {
+                                        if (targets == null || targets.length == 0) exports.add(packaze.replace('/', '.'))
+                                    }
+                                }
+                            }
+                        }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES)
+                    }
+                    fileTree(module).matching { include '**/*.class'; exclude 'module-info.class' }
+                            .files.sort { it.absolutePath }.each { file ->
+                        String name = module.toPath().relativize(file.toPath()).toString().replace('\\', '/')
+                        if (seen.add(name)) {
+                            def reader = new ClassReader(file.bytes)
+                            def writer = new ClassWriter(0)
+                            reader.accept(writer, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES)
+                            def entry = new JarEntry(name)
+                            entry.time = 0
+                            out.putNextEntry(entry)
+                            out.write(writer.toByteArray())
+                            out.closeEntry()
+                        }
+                    }
+                }
+                def exportsEntry = new JarEntry('META-INF/javadroid-exports.txt')
+                exportsEntry.time = 0
+                out.putNextEntry(exportsEntry)
+                out.write((exports.join('\n') + '\n').getBytes('UTF-8'))
+                out.closeEntry()
+            }
+            java.nio.file.Files.move(temp.toPath(), symbolOutput.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            temp.delete()
+            delete(symbolWork)
+        }
+    }
+}
+
+android.sourceSets.main.assets.srcDir("$buildDir/generated/assets/javase-symbols")
+tasks.named('preBuild').configure { dependsOn(makeJavaSeSymbols) }

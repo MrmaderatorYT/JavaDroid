@@ -64,6 +64,14 @@ public final class MavenRunner {
                 List<File> depJars = MavenDependencyResolver.resolve(projectRoot, pom,
                         msg -> ProjectCompiler.postProgress(callback, msg));
 
+                com.ccs.javadroid.swing.SwingBridge.setAppContext(context);
+                try {
+                    File swingCompatJar = com.ccs.javadroid.swing.SwingManager.ensureSwingCompatJar(context);
+                    if (swingCompatJar.exists() && !depJars.contains(swingCompatJar)) {
+                        depJars.add(swingCompatJar);
+                    }
+                } catch (Throwable ignored) {}
+
                 if (stopped()) return;
 
                 List<File> javaSources = ProjectScanner.listJavaSources(projectRoot);
@@ -140,11 +148,25 @@ public final class MavenRunner {
                 if (mainClass == null || mainClass.isEmpty()) mainClass = "com.ccs.App";
 
                 ProjectCompiler.postProgress(callback, "Running " + mainClass + "...");
-                DexRunner.runDexMain(context, jniLibsDir, dexDir, mainClass, callback);
+                DexRunner.runDexMain(context, jniLibsDir, dexDir, mainClass, callback,
+                        projectRoot, containsSwingSources(javaSources, ktSources));
             } catch (Exception e) {
                 ProjectCompiler.postResult(callback, "System Error: " + e.getMessage() + "\n" + Log.getStackTraceString(e));
             }
         }).start();
+    }
+
+    private static boolean containsSwingSources(List<File> javaSources, List<File> kotlinSources) {
+        for (List<File> sources : java.util.Arrays.asList(javaSources, kotlinSources)) {
+            for (File source : sources) {
+                try {
+                    if (source.length() > 2L * 1024 * 1024) continue;
+                    String text = new String(java.nio.file.Files.readAllBytes(source.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+                    if (text.contains("javax.swing") || text.contains("java.awt")) return true;
+                } catch (IOException ignored) { }
+            }
+        }
+        return false;
     }
 
     public static void mavenCompile(Context context, File projectRoot, PomModel pom,

@@ -1453,7 +1453,7 @@
     <string name="splash_version">Version %1$s</string>
     <string name="splash_java_footnote">Java is a registered trademark of Oracle. JavaDroid is an independent project.</string>
     <string name="licence_title">Before you start</string>
-    <string name="licence_intro">JavaDroid compiles and runs Java code on your device. It is an independent project, not a product of Oracle, and it is not a Java Development Kit. Please read and accept the following:</string>
+    <string name="licence_intro">JavaDroid compiles and runs Java code on your device using Android ART or the optional Java SE 21 runtime. It is an independent project, not a product of Oracle, and it is not a Java Development Kit. Please read and accept the following:</string>
     <string name="licence_confirm_question">Do you accept these terms and the licences of the bundled components?</string>
     <string name="licence_accept">I accept</string>
     <string name="licence_decline">Exit</string>

@@ -98,6 +98,7 @@ public final class ProjectCompiler {
         RunCancellation.requestStop();
         DexRunner.stop();
         com.ccs.javadroid.javase.JavaSeRunner.stopCurrent();
+        com.ccs.javadroid.swing.SwingBridge.reset();
         ConsoleInputHolder.end();
     }
 
@@ -303,33 +304,52 @@ public final class ProjectCompiler {
                     }
                     DexRunner.runDexMain(context, null, dexDir, runClassName, callback);
                 } else {
-                    File srcFile = new File(cacheDir, className + ".java");
-                    EcjCompiler.writeUtf8(srcFile, sourceCode);
+                    // Keep this run's output isolated, including anonymous/inner listener classes.
+                    File sourceDir = new File(cacheDir, "single_" + java.util.UUID.randomUUID());
+                    if (!sourceDir.mkdirs()) throw new java.io.IOException("Cannot create source output directory");
+                    try {
+                        File srcFile = new File(sourceDir, className + ".java");
+                        EcjCompiler.writeUtf8(srcFile, sourceCode);
 
-                    long compileStarted = android.os.SystemClock.elapsedRealtimeNanos();
-                    String ecjErr = EcjCompiler.compileEcj(androidJar, null, cacheDir, javaTarget(context), srcFile);
-                    recordPerformanceDuration("compile.java", compileStarted);
-                    if (ecjErr != null) {
-                        postCompileFailure(callback, context, null, ecjErr, logicalSourceFile,
-                                "Compilation Error:\n" + ecjErr);
-                        return;
+                        com.ccs.javadroid.swing.SwingBridge.setAppContext(context);
+                        File swingCompatJar = null;
+                        String cp = null;
+                        if (sourceCode.contains("javax.swing") || sourceCode.contains("java.awt")) {
+                            try {
+                                swingCompatJar = com.ccs.javadroid.swing.SwingManager.ensureSwingCompatJar(context);
+                                cp = swingCompatJar.getAbsolutePath();
+                            } catch (Throwable ignored) {}
+                        }
+
+                        long compileStarted = android.os.SystemClock.elapsedRealtimeNanos();
+                        String ecjErr = EcjCompiler.compileEcj(androidJar, cp, sourceDir, javaTarget(context), srcFile);
+                        recordPerformanceDuration("compile.java", compileStarted);
+                        if (ecjErr != null) {
+                            postCompileFailure(callback, context, null, ecjErr, logicalSourceFile,
+                                    "Compilation Error:\n" + ecjErr);
+                            return;
+                        }
+                        postProblems(callback, context, null, "", logicalSourceFile);
+
+                        File classFile = EcjCompiler.findClassFile(sourceDir, className);
+                        if (classFile == null) {
+                            postResult(callback, "Error: " + className + ".class not found.");
+                            return;
+                        }
+
+                        long dexStarted = android.os.SystemClock.elapsedRealtimeNanos();
+                        List<File> d8Inputs = EcjCompiler.findAllClassFiles(sourceDir);
+                        if (swingCompatJar != null && swingCompatJar.exists()) d8Inputs.add(swingCompatJar);
+                        D8Dexer.runD8Dex(androidJar, dexDir, d8Inputs);
+                        recordPerformanceDuration("compile.d8", dexStarted);
+                        String fqName = classFile.getAbsolutePath()
+                                .substring(sourceDir.getAbsolutePath().length() + 1)
+                                .replace(".class", "")
+                                .replace('/', '.');
+                        DexRunner.runDexMain(context, null, dexDir, fqName, callback, projectRoot, swingCompatJar != null);
+                    } finally {
+                        EcjCompiler.deleteRecursive(sourceDir);
                     }
-                    postProblems(callback, context, null, "", logicalSourceFile);
-
-                    File classFile = EcjCompiler.findClassFile(cacheDir, className);
-                    if (classFile == null) {
-                        postResult(callback, "Error: " + className + ".class not found.");
-                        return;
-                    }
-
-                    long dexStarted = android.os.SystemClock.elapsedRealtimeNanos();
-                    D8Dexer.runD8Dex(androidJar, dexDir, classFile);
-                    recordPerformanceDuration("compile.d8", dexStarted);
-                    String fqName = classFile.getAbsolutePath()
-                            .substring(cacheDir.getAbsolutePath().length() + 1)
-                            .replace(".class", "")
-                            .replace('/', '.');
-                    DexRunner.runDexMain(context, null, dexDir, fqName, callback);
                 }
             } catch (ClassNotFoundException e) {
                 postResult(callback, "Error: Kotlin compiler library not integrated. Please verify kotlin-compiler-embeddable in build.gradle.");
@@ -417,6 +437,15 @@ public final class ProjectCompiler {
 
                 // Resolve dependencies if maven or libs folder exists
                 List<File> depJars = new ArrayList<>();
+                com.ccs.javadroid.swing.SwingBridge.setAppContext(context);
+                if (sourceCode != null && (sourceCode.contains("javax.swing") || sourceCode.contains("java.awt"))) {
+                    try {
+                        File swingCompatJar = com.ccs.javadroid.swing.SwingManager.ensureSwingCompatJar(context);
+                        if (swingCompatJar.exists() && !depJars.contains(swingCompatJar)) {
+                            depJars.add(swingCompatJar);
+                        }
+                    } catch (Throwable ignored) {}
+                }
                 if (resolvedProjectRoot != null) {
                     if (new File(resolvedProjectRoot, "pom.xml").exists()) {
                         try {

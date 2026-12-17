@@ -141,7 +141,7 @@ public final class ProblemsWorkspaceAnalyzer {
             projectRoot = new File(".");
         }
         final File root = projectRoot;
-        final List<ProblemItem> active = activeFileProblems(appContext, editorJavaSource, activeJavaFile);
+        final List<ProblemItem> active = activeFileProblems(appContext, root, editorJavaSource, activeJavaFile);
 
         // If in power saving or single-file mode, return active-file findings immediately
         if (activeFileOnly) {
@@ -232,7 +232,7 @@ public final class ProblemsWorkspaceAnalyzer {
      * the rules were not run here too, the file being worked on would be the one
      * file that never reported a style finding.</p>
      */
-    private static List<ProblemItem> activeFileProblems(Context appContext, String editorJavaSource,
+    private static List<ProblemItem> activeFileProblems(Context appContext, File root, String editorJavaSource,
                                                         File activeJavaFile) {
         if (activeJavaFile == null
                 || !activeJavaFile.getName().endsWith(".java")
@@ -240,7 +240,9 @@ public final class ProblemsWorkspaceAnalyzer {
             return new ArrayList<>();
         }
         List<ProblemItem> out = new ArrayList<>(
-                ProjectCompiler.ecjProblemsForSource(appContext, editorJavaSource, activeJavaFile));
+                com.ccs.javadroid.project.ProjectRuntime.isJavaSe(root)
+                        ? JavaSeLiveAnalysis.analyze(appContext, root, activeJavaFile, editorJavaSource)
+                        : ProjectCompiler.ecjProblemsForSource(appContext, editorJavaSource, activeJavaFile));
         out.addAll(StaticAnalyzer.analyzeSource(appContext, activeJavaFile, editorJavaSource));
         return out;
     }

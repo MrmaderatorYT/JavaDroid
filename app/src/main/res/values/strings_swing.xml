@@ -1,0 +1,7 @@
+<resources>
+    <string name="swing_window_subtitle">Tap controls to interact</string>
+    <string name="swing_window_content">Swing application window</string>
+    <string name="swing_close_window">Close the running window</string>
+    <string name="swing_input_hint">Text for the selected field</string>
+    <string name="swing_input_done">Done</string>
+</resources>

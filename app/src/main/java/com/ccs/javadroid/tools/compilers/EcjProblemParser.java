@@ -3,6 +3,7 @@ package com.ccs.javadroid.tools.compilers;
 import com.ccs.javadroid.analysis.ProblemItem;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -100,12 +101,36 @@ public final class EcjProblemParser {
         int end = fullText.indexOf("\n----------", nl + 1);
         if (end < 0) end = fullText.length();
         String block = fullText.substring(nl + 1, end).trim();
-        int firstNl = block.indexOf('\n');
-        if (firstNl > 0) {
-            block = block.substring(0, firstNl).trim();
+        // ECJ normally prints the source line, an underline made of carets,
+        // and only then the actual diagnostic. Keep multiline messages intact.
+        String[] lines = block.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String candidate = lines[i].trim();
+            if (!candidate.isEmpty() && candidate.matches("\\^+") && i + 1 < lines.length) {
+                StringBuilder message = new StringBuilder();
+                for (int j = i + 1; j < lines.length; j++) {
+                    String part = lines[j].trim();
+                    if (!part.isEmpty()) {
+                        if (message.length() > 0) message.append(' ');
+                        message.append(part);
+                    }
+                }
+                if (message.length() > 0) block = message.toString();
+                break;
+            }
         }
         if (block.isEmpty()) return "Помилка компілятора";
         return block.length() > 500 ? block.substring(0, 500) + "…" : block;
+    }
+
+    /** Resolves Android's /data/data and /data/user/0 aliases before comparing paths. */
+    public static boolean sameFile(File first, File second) {
+        if (first == null || second == null) return false;
+        try {
+            return first.getCanonicalFile().equals(second.getCanonicalFile());
+        } catch (IOException e) {
+            return first.getAbsoluteFile().equals(second.getAbsoluteFile());
+        }
     }
 
     private static String extractFirstErrorBlock(String text) {

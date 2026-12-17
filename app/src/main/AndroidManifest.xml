@@ -458,6 +458,13 @@
             android:windowSoftInputMode="adjustResize"
             android:parentActivityName=".ui.MainActivity" />
 
+        <activity
+            android:name=".swing.SwingViewerActivity"
+            android:exported="false"
+            android:label="Swing Window"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density|uiMode"
+            android:parentActivityName=".ui.MainActivity" />
+
         <!-- HotSpot owns process-wide signals and may be terminated by user code. -->
         <service
             android:name=".javase.JavaSeRunnerService"

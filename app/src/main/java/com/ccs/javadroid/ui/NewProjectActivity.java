@@ -303,6 +303,8 @@ public class NewProjectActivity extends AppCompatActivity {
         } else if (template == Template.SAMPLES) {
             SampleItem item = SampleRegistry.getOrDefault(selectedSampleId);
             nameEdit.setText(item.defaultProjectName);
+        } else if (template != Template.SCRATCH) {
+            nameEdit.setText("Project" + (10000 + new java.util.Random().nextInt(90000)));
         }
 
         applyTemplate();
@@ -891,7 +893,7 @@ public class NewProjectActivity extends AppCompatActivity {
         buildBlock.setVisibility(template.hasBuildSystem ? View.VISIBLE : View.GONE);
         buildNote.setVisibility(template.hasBuildSystem && !template.mavenAllowed
                 ? View.VISIBLE : View.GONE);
-        boolean javaSe = template == Template.JAVA
+        boolean javaSe = (template == Template.JAVA || template == Template.SAMPLES)
                 && runtimeMode == ProjectRuntime.Mode.JAVA_SE_21;
         runtimeBlock.setVisibility(template == Template.JAVA || template == Template.SAMPLES
                 ? View.VISIBLE : View.GONE);
@@ -1046,7 +1048,7 @@ public class NewProjectActivity extends AppCompatActivity {
         // the two compiler rows call refresh, and they must repaint on the tap
         // that caused them — not on the next template change.
         boolean nativePossible = template.takesJdk
-                && !(template == Template.JAVA
+                && !((template == Template.JAVA || template == Template.SAMPLES)
                 && runtimeMode == ProjectRuntime.Mode.JAVA_SE_21);
         boolean backendShown = nativePossible && nativeCheck.isChecked();
         nativeBlock.setVisibility(nativePossible ? View.VISIBLE : View.GONE);
@@ -1199,7 +1201,7 @@ public class NewProjectActivity extends AppCompatActivity {
         refresh();
 
         final ProjectCreator.Request request = new ProjectCreator.Request();
-        request.runtimeMode = template == Template.JAVA
+        request.runtimeMode = (template == Template.JAVA || template == Template.SAMPLES)
                 ? runtimeMode : ProjectRuntime.Mode.ART;
         request.nativeEnabled = nativeCheck.isChecked() && template.takesJdk
                 && request.runtimeMode == ProjectRuntime.Mode.ART;

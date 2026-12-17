@@ -1239,7 +1239,7 @@
     <string name="splash_version">Версія %1$s</string>
     <string name="splash_java_footnote">Java — зареєстрована торгова марка Oracle. JavaDroid — незалежний проєкт.</string>
     <string name="licence_title">Перед початком</string>
-    <string name="licence_intro">JavaDroid компілює та запускає код Java на вашому пристрої. Це незалежний проєкт, не продукт Oracle і не Java Development Kit. Будь ласка, прочитайте та прийміть наведене нижче:</string>
+    <string name="licence_intro">JavaDroid компілює та запускає код Java на вашому пристрої через Android ART або додаткове середовище Java SE 21. Це незалежний проєкт, не продукт Oracle і не Java Development Kit. Будь ласка, прочитайте та прийміть наведене нижче:</string>
     <string name="licence_confirm_question">Чи приймаєте ви ці умови та ліцензії вбудованих компонентів?</string>
     <string name="licence_accept">Приймаю</string>
     <string name="licence_decline">Вийти</string>

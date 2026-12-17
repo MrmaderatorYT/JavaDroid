@@ -8,7 +8,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(TCC_TARGET_DEF "TCC_TARGET_ARM64")
 elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
     set(TCC_TARGET_DEF "TCC_TARGET_ARM")
-    set(TCC_ARM_EXTRAS "-DTCC_ARM_EABI=1" "-DTCC_ARM_VFP=1" "-DTCC_ARM_HARDFLOAT=1")
+    set(TCC_ARM_EXTRAS "TCC_ARM_EABI=1" "TCC_ARM_VFP=1" "TCC_ARM_HARDFLOAT=1")
 elseif(ANDROID_ABI STREQUAL "x86_64")
     set(TCC_TARGET_DEF "TCC_TARGET_X86_64")
 elseif(ANDROID_ABI STREQUAL "x86")
@@ -16,6 +16,13 @@ elseif(ANDROID_ABI STREQUAL "x86")
 else()
     message(FATAL_ERROR "Unsupported ABI: ${ANDROID_ABI}")
 endif()
+
+# Configure a separate header for each CMake build directory/Android ABI.
+# The vendored TCC source does not include the configure-generated header.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/tcc/VERSION" TCC_VERSION)
+string(STRIP "${TCC_VERSION}" TCC_VERSION)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/config.h"
+    "#ifndef JAVADROID_TCC_CONFIG_H\n#define JAVADROID_TCC_CONFIG_H\n#define TCC_VERSION \"${TCC_VERSION}\"\n#define CONFIG_TCC_PREDEFS 0\n#endif\n")
 
 # ── Build libtcc as a static library ───────────────────────────────
 # TCC supports ONE_SOURCE mode: libtcc.c #includes all other .c files
@@ -33,6 +40,7 @@ target_compile_definitions(tcc PRIVATE
     CONFIG_TCC_SEMLOCK=1
 )
 target_include_directories(tcc PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/tcc
 )
 # Suppress warnings from TCC source (it's third-party code)

@@ -2848,7 +2848,7 @@ public class MainActivity extends AppCompatActivity {
                 && ("21".equals(currentJdk) || com.ccs.javadroid.tools.compilers.JavaVersions.feature(currentJdk) >= 21);
 
         if (problemsJavaSeNote != null) {
-            problemsJavaSeNote.setVisibility(isJavaSe ? View.VISIBLE : View.GONE);
+            problemsJavaSeNote.setVisibility(View.GONE);
         }
         if (debugCoordinator != null) {
             debugCoordinator.refreshJavaSeNotes(isJavaSe);

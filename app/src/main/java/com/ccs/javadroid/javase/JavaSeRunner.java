@@ -213,7 +213,7 @@ public final class JavaSeRunner {
 
         /** The bootstrap's protocol lines, which are not program output. */
         private static final java.util.regex.Pattern MARKER =
-                java.util.regex.Pattern.compile("\u001eJAVADROID:[A-Z_]+\\R?");
+                java.util.regex.Pattern.compile("\u001eJAVADROID:(?:COMPILE_OK|COMPILE_FAILED|RUN_OK|RUN_FAILED)(?:\\r?\\n)?");
 
         /**
          * How much of the output file has been reported.
@@ -225,7 +225,7 @@ public final class JavaSeRunner {
         private final java.util.concurrent.atomic.AtomicLong emitted =
                 new java.util.concurrent.atomic.AtomicLong();
 
-        private void emitNewOutput() {
+        private synchronized void emitNewOutput() {
             long from = emitted.get();
             try {
                 long size = outputFile.length();
@@ -272,7 +272,11 @@ public final class JavaSeRunner {
             if (activeController == this) activeController = null;
             com.ccs.javadroid.tools.compilers.ConsoleInputHolder.setRemoteSink(null);
             // Whatever the program printed between the last poll and exiting.
-            emitNewOutput();
+            for (int i = 0; i < 512; i++) {
+                long before = emitted.get();
+                emitNewOutput();
+                if (emitted.get() == before || emitted.get() >= outputFile.length()) break;
+            }
             String output = readOutput(outputFile);
             if (processDied && output.trim().isEmpty() && error == null) {
                 error = context.getString(R.string.javase_process_died);

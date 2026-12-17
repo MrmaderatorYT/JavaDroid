@@ -62,6 +62,9 @@ public final class DexRunner {
                 t.interrupt();
             } catch (Throwable ignored) {}
         }
+        // A worker may already have cleared activeRunThread after being interrupted.
+        // The bridge closes ART windows only and is a no-op for Java SE guests.
+        com.ccs.javadroid.swing.SwingBridge.forceCloseCompat();
         ConsoleInputHolder.end();
     }
 
@@ -79,6 +82,11 @@ public final class DexRunner {
 
     public static void runDexMain(Context context, File jniLibsDir, File dexDir, String className,
                                   ProjectCompiler.Callback callback) {
+        runDexMain(context, jniLibsDir, dexDir, className, callback, null, false);
+    }
+
+    public static void runDexMain(Context context, File jniLibsDir, File dexDir, String className,
+                                  ProjectCompiler.Callback callback, File projectRoot, boolean usesSwing) {
         // Not reset here: Stop pressed while the project was still compiling has
         // to survive into this phase, or the program the user cancelled launches
         // anyway the moment the build finishes.
@@ -86,6 +94,7 @@ public final class DexRunner {
             ProjectCompiler.postResult(callback, stoppedMessage(context));
             return;
         }
+        final long runGeneration = RunCancellation.current();
         activeRunThread = Thread.currentThread();
         try {
             File dexFile = new File(dexDir, "classes.dex");
@@ -160,11 +169,33 @@ public final class DexRunner {
                 System.setErr(ps);
                 System.setIn(consoleIn);
                 Runnable restoreEnv = runConfig.applyEnv();
+                String previousProjectDir = System.getProperty("javadroid.projectDir");
+                if (projectRoot != null) System.setProperty("javadroid.projectDir", projectRoot.getAbsolutePath());
+                else System.clearProperty("javadroid.projectDir");
+                Thread currentThread = Thread.currentThread();
+                ClassLoader previousLoader = currentThread.getContextClassLoader();
+                currentThread.setContextClassLoader(cl);
                 try {
+                    if (!RunCancellation.isCurrent(runGeneration) || cancelled()) throw new InterruptedException("Run stopped");
+                    if (usesSwing) {
+                        com.ccs.javadroid.swing.SwingBridge.reset();
+                        com.ccs.javadroid.swing.SwingBridge.setAppContext(context);
+                        com.ccs.javadroid.swing.SwingBridge.beginCompatSession(runGeneration);
+                        Class<?> utilities = cl.loadClass("javax.swing.SwingUtilities");
+                        utilities.getMethod("configureCompatSession", long.class).invoke(null, runGeneration);
+                        if (!RunCancellation.isCurrent(runGeneration) || cancelled()) throw new InterruptedException("Run stopped");
+                    }
                     if (takesArgs) {
                         main.invoke(null, new Object[]{runConfig.args});
                     } else {
                         main.invoke(null);
+                    }
+                    if (usesSwing && !cancelled() && RunCancellation.isCurrent(runGeneration)) {
+                        // User code commonly queues window creation with invokeLater.
+                        // Drain the queue before deciding whether there is a window to wait for.
+                        Class<?> utilities = cl.loadClass("javax.swing.SwingUtilities");
+                        utilities.getMethod("invokeAndWait", Runnable.class).invoke(null, (Runnable) () -> {});
+                        com.ccs.javadroid.swing.SwingBridge.awaitCompatClosed();
                     }
                     ps.flush();
                     if (cancelled()) {
@@ -173,6 +204,8 @@ public final class DexRunner {
                         ProjectCompiler.postResult(callback, execOut.toString("UTF-8"));
                     }
                 } catch (Throwable e) {
+                    if (usesSwing && !cancelled() && RunCancellation.isCurrent(runGeneration))
+                        com.ccs.javadroid.swing.SwingBridge.forceCloseCompat();
                     if (cancelled() || (e instanceof InterruptedException)
                             || (e.getCause() instanceof InterruptedException)) {
                         ProjectCompiler.postResult(callback, stoppedMessage(context));
@@ -182,6 +215,10 @@ public final class DexRunner {
                         ProjectCompiler.postResult(callback, "Execution Exception:\n" + execOut.toString("UTF-8"));
                     }
                 } finally {
+                    if (usesSwing) com.ccs.javadroid.swing.SwingBridge.endCompatSession(runGeneration);
+                    currentThread.setContextClassLoader(previousLoader);
+                    if (previousProjectDir == null) System.clearProperty("javadroid.projectDir");
+                    else System.setProperty("javadroid.projectDir", previousProjectDir);
                     restoreEnv.run();
                     System.setOut(oldOut);
                     System.setErr(oldErr);

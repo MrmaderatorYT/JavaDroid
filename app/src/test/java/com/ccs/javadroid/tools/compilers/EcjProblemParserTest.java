@@ -9,6 +9,10 @@ import com.ccs.javadroid.analysis.ProblemItem;
 import org.junit.Test;
 
 import java.util.List;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.Rule;
+import org.junit.rules.TemporaryFolder;
 
 /**
  * The bridge between the compiler's text output and the Problems panel.
@@ -20,6 +24,8 @@ import java.util.List;
  * is exactly how a broken analysis stayed invisible.</p>
  */
 public class EcjProblemParserTest {
+
+    @Rule public TemporaryFolder temp = new TemporaryFolder();
 
     private static final String ECJ_OUTPUT =
             "----------\n"
@@ -69,7 +75,27 @@ public class EcjProblemParserTest {
     @Test
     public void messageIsCarriedNotJustTheLine() {
         List<ProblemItem> items = EcjProblemParser.parse(ECJ_OUTPUT, null);
-        assertFalse("the description should not be empty", items.get(0).message.trim().isEmpty());
+        assertEquals("Type mismatch: cannot convert from int to String", items.get(0).message);
+        assertEquals("Syntax error, insert \";\" to complete BlockStatements", items.get(1).message);
+    }
+
+    @Test public void canonicalAliasesIdentifySameSource() throws Exception {
+        Path directory = temp.newFolder("actual").toPath();
+        Path source = Files.createFile(directory.resolve("Main.java"));
+        Path alias = temp.getRoot().toPath().resolve("alias");
+        try {
+            Files.createSymbolicLink(alias, directory);
+        } catch (UnsupportedOperationException | java.io.IOException | SecurityException e) {
+            org.junit.Assume.assumeNoException(e);
+        }
+        assertTrue(EcjProblemParser.sameFile(source.toFile(), alias.resolve("Main.java").toFile()));
+        assertFalse(EcjProblemParser.sameFile(source.toFile(), directory.resolve("Other.java").toFile()));
+    }
+
+    @Test public void preservesMultilineCompilerMessage() {
+        String out = "1. ERROR in /tmp/A.java (at line 4)\n\tcall();\n\t^^^^\n"
+                + "The method call() is undefined\nfor the type A\n----------\n";
+        assertEquals("The method call() is undefined for the type A", EcjProblemParser.parse(out, null).get(0).message);
     }
 
     @Test

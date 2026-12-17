@@ -1,0 +1,7 @@
+<resources>
+    <string name="swing_window_subtitle">Натискайте елементи для взаємодії</string>
+    <string name="swing_window_content">Вікно Swing-програми</string>
+    <string name="swing_close_window">Закрити вікно програми</string>
+    <string name="swing_input_hint">Текст вибраного поля</string>
+    <string name="swing_input_done">Готово</string>
+</resources>

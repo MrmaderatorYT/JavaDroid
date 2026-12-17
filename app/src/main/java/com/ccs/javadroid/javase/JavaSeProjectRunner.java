@@ -45,39 +45,51 @@ public final class JavaSeProjectRunner {
     private static final Pattern ANY_TYPE = Pattern.compile(
             "(?m)\\b(?:class|record|enum)\\s+(\\w+)");
 
+    private static final String SWING_FRAME_PREFIX = "\u001eJAVADROID:SWING_FRAME:";
+
     private JavaSeProjectRunner() {}
 
     public static void compileAndRunProject(Context context, File projectRoot, PomModel pom,
                                             ProjectCompiler.Callback rawCallback) {
+        final long generation = com.ccs.javadroid.tools.compilers.RunCancellation.current();
         ProjectCompiler.Callback callback = ProjectCompiler.wrapCallback(context, rawCallback);
-        com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> prepareProject(context.getApplicationContext(), projectRoot, pom, callback),
+        com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> prepareProject(context.getApplicationContext(), projectRoot, pom, callback, generation),
                 "java-se-project").start();
     }
 
     public static void compileAndRunTests(Context context, File projectRoot, PomModel pom,
                                           File singleTestFile, ProjectCompiler.Callback rawCallback) {
+        final long generation = com.ccs.javadroid.tools.compilers.RunCancellation.current();
         ProjectCompiler.Callback callback = ProjectCompiler.wrapCallback(context, rawCallback);
         com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> prepareProjectTests(context.getApplicationContext(), projectRoot, pom,
-                singleTestFile, callback), "java-se-tests").start();
+                singleTestFile, callback, generation), "java-se-tests").start();
     }
 
     public static void runSingleSource(Context context, String sourceCode, File logicalSourceFile,
                                        File projectRoot, ProjectCompiler.Callback rawCallback) {
+        final long generation = com.ccs.javadroid.tools.compilers.RunCancellation.current();
         ProjectCompiler.Callback callback = ProjectCompiler.wrapCallback(context, rawCallback);
         com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> prepareSingleSource(context.getApplicationContext(), sourceCode,
-                logicalSourceFile, projectRoot, false, callback), "java-se-source").start();
+                logicalSourceFile, projectRoot, false, callback, generation), "java-se-source").start();
     }
 
     public static void runSingleTestSource(Context context, String sourceCode, File logicalSourceFile,
                                            File projectRoot, ProjectCompiler.Callback rawCallback) {
+        final long generation = com.ccs.javadroid.tools.compilers.RunCancellation.current();
         ProjectCompiler.Callback callback = ProjectCompiler.wrapCallback(context, rawCallback);
         com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> prepareSingleSource(context.getApplicationContext(), sourceCode,
-                logicalSourceFile, projectRoot, true, callback), "java-se-test-source").start();
+                logicalSourceFile, projectRoot, true, callback, generation), "java-se-test-source").start();
+    }
+
+    private static boolean current(long generation) {
+        return com.ccs.javadroid.tools.compilers.RunCancellation.isCurrent(generation)
+                && !com.ccs.javadroid.tools.compilers.RunCancellation.isStopRequested();
     }
 
     private static void prepareProject(Context context, File projectRoot, PomModel pom,
-                                       ProjectCompiler.Callback callback) {
+                                       ProjectCompiler.Callback callback, long generation) {
         try {
+            if (!current(generation)) return;
             List<File> sources = ProjectScanner.listJavaSources(projectRoot);
             if (sources.isEmpty()) {
                 ProjectCompiler.postResult(callback, context.getString(R.string.javase_no_sources));
@@ -85,12 +97,15 @@ public final class JavaSeProjectRunner {
             }
 
             File runtime = installRuntime(context, callback);
+            if (!current(generation)) return;
             File bootstrap = JavaSeRuntimeManager.ensureBootstrapJar(context);
             File output = MavenPaths.targetClassesDir(projectRoot);
+            if (!current(generation)) return;
             deleteRecursive(output);
             if (!output.mkdirs() && !output.isDirectory()) {
                 throw new IOException("Cannot create " + output);
             }
+            if (!current(generation)) return;
             MavenLifecycle.processResources(projectRoot,
                     line -> ProjectCompiler.postProgress(callback, line));
 
@@ -102,17 +117,19 @@ public final class JavaSeProjectRunner {
 
             ProjectCompiler.postProgress(callback,
                     context.getString(R.string.javase_compiling));
+            if (!current(generation)) return;
             launch(context, runtime, bootstrap, projectRoot, output, "compile-run", mainClass,
                     dependencyClasspath, runtimeClasspath, sources,
-                    RunConfig.from(context), callback, null);
+                    RunConfig.from(context), callback, null, generation);
         } catch (Throwable throwable) {
             ProjectCompiler.postResult(callback, systemError(throwable));
         }
     }
 
     private static void prepareProjectTests(Context context, File projectRoot, PomModel pom,
-                                            File singleTestFile, ProjectCompiler.Callback callback) {
+                                            File singleTestFile, ProjectCompiler.Callback callback, long generation) {
         try {
+            if (!current(generation)) return;
             List<File> mainSources = ProjectScanner.listJavaSources(projectRoot);
             List<File> testSources = ProjectScanner.listTestSources(projectRoot);
 
@@ -128,14 +145,18 @@ public final class JavaSeProjectRunner {
             }
 
             File runtime = installRuntime(context, callback);
+            if (!current(generation)) return;
             File bootstrap = JavaSeRuntimeManager.ensureBootstrapJar(context);
             File output = MavenPaths.targetClassesDir(projectRoot);
+            if (!current(generation)) return;
             deleteRecursive(output);
             if (!output.mkdirs() && !output.isDirectory()) {
                 throw new IOException("Cannot create " + output);
             }
+            if (!current(generation)) return;
             MavenLifecycle.processResources(projectRoot,
                     line -> ProjectCompiler.postProgress(callback, line));
+            if (!current(generation)) return;
             MavenLifecycle.processTestResources(projectRoot,
                     line -> ProjectCompiler.postProgress(callback, line));
 
@@ -159,9 +180,10 @@ public final class JavaSeProjectRunner {
             }
 
             ProjectCompiler.postProgress(callback, "Compiling main and test sources...");
+            if (!current(generation)) return;
             launch(context, runtime, bootstrap, projectRoot, output, "compile-test", targetTestClass,
                     dependencyClasspath, runtimeClasspath, new ArrayList<>(combinedSources),
-                    RunConfig.from(context), callback, null);
+                    RunConfig.from(context), callback, null, generation);
         } catch (Throwable throwable) {
             ProjectCompiler.postResult(callback, systemError(throwable));
         }
@@ -170,11 +192,13 @@ public final class JavaSeProjectRunner {
     private static void prepareSingleSource(Context context, String sourceCode,
                                             File logicalSourceFile, File projectRoot,
                                             boolean isTest,
-                                            ProjectCompiler.Callback callback) {
+                                            ProjectCompiler.Callback callback, long generation) {
         File runDirectory = new File(context.getCacheDir(),
-                "java_se_source_" + System.currentTimeMillis());
+                "java_se_source_" + java.util.UUID.randomUUID());
         try {
+            if (!current(generation)) return;
             File runtime = installRuntime(context, callback);
+            if (!current(generation)) return;
             File bootstrap = JavaSeRuntimeManager.ensureBootstrapJar(context);
             File output = new File(runDirectory, "classes");
             if (!output.mkdirs() && !output.isDirectory()) {
@@ -204,9 +228,10 @@ public final class JavaSeProjectRunner {
             }
 
             String operation = isTest ? "compile-test" : "compile-run";
+            if (!current(generation)) { deleteRecursive(runDirectory); return; }
             launch(context, runtime, bootstrap, workingDirectory, output, operation, targetClass,
                     "", output.getAbsolutePath(), sources, RunConfig.from(context), callback,
-                    () -> deleteRecursive(runDirectory));
+                    () -> deleteRecursive(runDirectory), generation);
         } catch (Throwable throwable) {
             deleteRecursive(runDirectory);
             ProjectCompiler.postResult(callback, systemError(throwable));
@@ -242,12 +267,83 @@ public final class JavaSeProjectRunner {
                                File workingDirectory, File outputDirectory, String operation,
                                String mainClass, String compileClasspath, String runtimeClasspath,
                                List<File> sources, RunConfig runConfig,
-                               ProjectCompiler.Callback callback, Runnable cleanup) {
+                               ProjectCompiler.Callback callback, Runnable cleanup, long generation) {
+        if (!current(generation)) { if (cleanup != null) cleanup.run(); return; }
         JavaSeRunner.Request request = new JavaSeRunner.Request();
         request.runtimeHome = runtime;
         request.workingDirectory = workingDirectory;
         request.environment.putAll(runConfig.env);
-        request.onOutput = chunk -> ProjectCompiler.postOutput(callback, chunk);
+        final File swingJar;
+        final File symbols;
+        final File events;
+        try {
+            swingJar = com.ccs.javadroid.swing.SwingManager.ensureSwingCompatJar(context);
+            symbols = JavaSeAnalysisSymbols.ensure(context);
+            events = File.createTempFile("swing-events-", ".txt", context.getCacheDir());
+        } catch (IOException error) {
+            if (cleanup != null) cleanup.run();
+            ProjectCompiler.postResult(callback, systemError(error));
+            return;
+        }
+        if (!current(generation)) {
+            events.delete();
+            if (cleanup != null) cleanup.run();
+            return;
+        }
+        com.ccs.javadroid.swing.SwingBridge.reset();
+        com.ccs.javadroid.swing.SwingBridge.setAppContext(context);
+        com.ccs.javadroid.swing.SwingBridge.setEventSink(event -> {
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(events, true)) {
+                out.write((event + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (IOException error) { android.util.Log.e("Swing", "Input channel closed", error); }
+        });
+        final String[] title = {"Swing"};
+        final java.util.List<String[]> text = new java.util.ArrayList<>();
+        com.ccs.javadroid.swing.SwingOutputParser parser = new com.ccs.javadroid.swing.SwingOutputParser(
+                chunk -> ProjectCompiler.postOutput(callback, chunk), record -> {
+            if (!com.ccs.javadroid.tools.compilers.RunCancellation.isCurrent(generation)) return;
+            try {
+                if (record.startsWith("TITLE:")) {
+                    title[0] = new String(android.util.Base64.decode(record.substring(6), android.util.Base64.DEFAULT), java.nio.charset.StandardCharsets.UTF_8);
+                } else if (record.startsWith("TEXT:")) {
+                    if (text.size() < 4096) text.add(record.substring(5).split(":", 5));
+                } else if (record.startsWith("CLIPPED_TEXT:")) {
+                    if (text.size() < 4096) text.add(record.substring(13).split(":", 9));
+                } else if (record.startsWith("FRAME:")) {
+                    byte[] bytes = android.util.Base64.decode(record.substring(6), android.util.Base64.DEFAULT);
+                    android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || (long) bounds.outWidth * bounds.outHeight > 4_000_000) { text.clear(); return; }
+                    android.graphics.Bitmap frame = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    if (!text.isEmpty()) {
+                        frame = frame.copy(android.graphics.Bitmap.Config.ARGB_8888, true);
+                        android.graphics.Canvas canvas = new android.graphics.Canvas(frame);
+                        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                        paint.setTypeface(android.graphics.Typeface.MONOSPACE);
+                        for (String[] command : text) if (command.length == 5 || command.length == 9) {
+                            paint.setTextSize(Math.max(8, Math.min(96, Integer.parseInt(command[2]))));
+                            paint.setColor(Integer.parseInt(command[3]));
+                            canvas.save();
+                            if (command.length == 9) {
+                                int cx=Integer.parseInt(command[4]),cy=Integer.parseInt(command[5]);
+                                canvas.clipRect(cx,cy,cx+Integer.parseInt(command[6]),cy+Integer.parseInt(command[7]));
+                            }
+                            String value = new String(android.util.Base64.decode(command[command.length-1], android.util.Base64.DEFAULT), java.nio.charset.StandardCharsets.UTF_8);
+                            canvas.drawText(value, Integer.parseInt(command[0]), Integer.parseInt(command[1]), paint);
+                            canvas.restore();
+                        }
+                    }
+                    text.clear();
+                    com.ccs.javadroid.swing.SwingBridge.postFrame(title[0], frame);
+                } else if (record.startsWith("INPUT:")) {
+                    String[] input = record.substring(6).split(":", 2);
+                    if (input.length == 2) com.ccs.javadroid.swing.SwingBridge.showKeyboard(
+                            new String(android.util.Base64.decode(input[1], android.util.Base64.DEFAULT), java.nio.charset.StandardCharsets.UTF_8), Boolean.parseBoolean(input[0]));
+                } else if (record.equals("CLOSE")) com.ccs.javadroid.swing.SwingBridge.postClose();
+            } catch (Exception error) { text.clear(); android.util.Log.e("Swing", "Invalid guest frame", error); }
+        });
+        request.onOutput = parser::accept;
 
         File temp = new File(context.getCacheDir(), "java-se-tmp");
         temp.mkdirs();
@@ -258,6 +354,13 @@ public final class JavaSeProjectRunner {
         request.arguments.add("-XX:+UseSerialGC");
         request.arguments.add("-XX:ActiveProcessorCount="
                 + Math.max(1, Runtime.getRuntime().availableProcessors()));
+        request.arguments.add("--patch-module");
+        request.arguments.add("java.desktop=" + swingJar.getAbsolutePath());
+        request.arguments.add("--add-reads");
+        request.arguments.add("java.desktop=ALL-UNNAMED");
+        request.arguments.add("-Djavadroid.swing.events=" + events.getAbsolutePath());
+        request.arguments.add("-Djavadroid.swing.symbols=" + symbols.getAbsolutePath());
+        request.arguments.add("-Djavadroid.projectDir=" + workingDirectory.getAbsolutePath());
         request.arguments.add("-Djava.awt.headless=true");
         request.arguments.add("-Dfile.encoding=UTF-8");
         request.arguments.add("-Dsun.stdout.encoding=UTF-8");
@@ -287,10 +390,21 @@ public final class JavaSeProjectRunner {
                             mainClass == null || mainClass.isEmpty() ? "main" : mainClass));
         }
 
+        if (!current(generation)) {
+            events.delete();
+            if (cleanup != null) cleanup.run();
+            return;
+        }
         JavaSeRunner.launch(context, request, result -> {
             try {
+                parser.finish();
+                if (com.ccs.javadroid.tools.compilers.RunCancellation.isCurrent(generation)) {
+                    com.ccs.javadroid.swing.SwingBridge.postClose();
+                    com.ccs.javadroid.swing.SwingBridge.setEventSink(null);
+                }
                 handleResult(context, workingDirectory, result, callback);
             } finally {
+                events.delete();
                 if (cleanup != null) cleanup.run();
             }
         });
@@ -336,10 +450,12 @@ public final class JavaSeProjectRunner {
     }
 
     private static String stripMarkers(String output) {
-        return output.replace(COMPILE_OK, "")
+        String clean = output.replace(COMPILE_OK, "")
                 .replace(COMPILE_FAILED, "")
                 .replace(RUN_OK, "")
                 .replace(RUN_FAILED, "");
+        clean = clean.replaceAll(Pattern.quote(MARKER_PREFIX + "SWING_") + "[^\\r\\n]*", "");
+        return clean;
     }
 
     private static String resolveMainClass(PomModel pom, List<File> sources) {

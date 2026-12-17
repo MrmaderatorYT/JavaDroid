@@ -307,6 +307,27 @@ public final class JavaReflectionCompletion {
         int col = Math.min(position.column, line.length());
         String beforeCursor = line.substring(0, col);
         int lastDot = beforeCursor.lastIndexOf('.');
+        com.ccs.javadroid.javase.JavaSeSymbolIndex se = null;
+        if (projectRoot != null && com.ccs.javadroid.project.ProjectRuntime.isJavaSe(projectRoot)) {
+            try {
+                se = new com.ccs.javadroid.javase.JavaSeSymbolIndex(
+                        com.ccs.javadroid.javase.JavaSeAnalysisSymbols.ensure(appContext));
+            } catch (IOException ignored) {
+                // The diagnostics panel reports failures to install the symbols.
+            }
+        }
+
+        if (se != null && beforeCursor.trim().startsWith("import ")) {
+            String qualified = beforeCursor.trim().substring("import ".length()).trim();
+            try {
+                for (String item : se.findImports(qualified, 100)) {
+                    SimpleCompletionItem it = new SimpleCompletionItem(item, "Java SE 21", prefix.length(), item);
+                    it.kind(CompletionItemKind.Class);
+                    publisher.addItem(it);
+                }
+            } catch (IOException ignored) {}
+            return;
+        }
 
         if (lastDot >= 0) {
             String beforeDot = beforeCursor.substring(0, lastDot).trim();
@@ -322,6 +343,23 @@ public final class JavaReflectionCompletion {
                 }
 
                 if (typeName != null) {
+                    if (se != null) {
+                        try {
+                            List<com.ccs.javadroid.javase.JavaSeSymbolIndex.Member> members =
+                                    se.members(typeName, imports, pkg);
+                            if (!members.isEmpty()) {
+                                for (com.ccs.javadroid.javase.JavaSeSymbolIndex.Member member : members) {
+                                    publisher.checkCancelled();
+                                    if (!member.name.toLowerCase(Locale.ROOT).startsWith(prefix.toLowerCase(Locale.ROOT))) continue;
+                                    SimpleCompletionItem it = new SimpleCompletionItem(member.label, member.type,
+                                            prefix.length(), member.name + (member.method ? "(" : ""));
+                                    it.kind(member.method ? CompletionItemKind.Method : CompletionItemKind.Field);
+                                    publisher.addItem(it);
+                                }
+                                return;
+                            }
+                        } catch (IOException ignored) {}
+                    }
                     addMemberCompletions(typeName, imports, pkg, fullSource, projectRoot, cl, prefix, publisher);
                 }
             }
@@ -366,7 +404,19 @@ public final class JavaReflectionCompletion {
         publisher.checkCancelled();
 
         // Вбудовані Java-бібліотеки
-        addBuiltinClassItems(prefix, publisher);
+        if (se != null) {
+            try {
+                for (String fqn : se.findClasses(prefix, 100)) {
+                    publisher.checkCancelled();
+                    String simple = fqn.substring(fqn.lastIndexOf('.') + 1);
+                    SimpleCompletionItem it = new SimpleCompletionItem(simple, fqn, prefix.length(), simple);
+                    it.kind(CompletionItemKind.Class);
+                    publisher.addItem(it);
+                }
+            } catch (IOException ignored) {}
+        } else {
+            addBuiltinClassItems(prefix, publisher);
+        }
     }
 
     /**

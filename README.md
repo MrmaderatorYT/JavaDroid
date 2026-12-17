@@ -2,7 +2,7 @@
 
 A full-featured Java IDE for Android — edit, compile, run, and debug Java/Kotlin code directly on your device.
 
-**Version 1.11.3** · Android 8.0+ (API 26) · [Google Play](https://play.google.com/store/apps/details?id=com.ccs.javadroid)
+**Version 1.13.0** · Android 8.0+ (API 26) · [Google Play](https://play.google.com/store/apps/details?id=com.ccs.javadroid)
 
 ## License
 
@@ -51,6 +51,14 @@ Two execution backends, chosen per project at creation time:
 - Console output with coloured error/success messages and exit code display
 - **JShell-style REPL** panel
 
+### Swing Windows
+
+Small Swing applications can open an interactive window in JavaDroid's viewer. The supported subset includes frames, panels, labels, buttons, text fields and text areas, with touch, keyboard input and action listeners. Absolute positioning and basic `BorderLayout`, `FlowLayout` and `GridLayout` layouts are supported.
+
+Choose **Samples** when creating a project, then select one of the **GUI & Desktop** examples: a calculator, a contact form with validation, or a notepad. The notepad saves UTF-8 text to the path shown in its window, initially a file in the project directory when that path is available.
+
+This is a compatibility toolkit for a subset of Swing and AWT, not a complete desktop implementation. Applications using unsupported components, APIs or desktop integration may need changes. In particular, `JOptionPane` messages go to the console and its input prompt is not an interactive dialog.
+
 ### On-Device Toolchains
 
 Both payloads are extracted only when first needed, and both are pinned by SHA-256 — the bundled one at build time, the downloaded one before extraction — so a corrupt or substituted payload fails loudly rather than producing a toolchain that miscompiles.
@@ -93,6 +101,7 @@ See [`app/src/main/assets/toolchains/README.txt`](app/src/main/assets/toolchains
 ### Static Analysis
 - **Live problems detection** — background workspace sweep, cached per file by modification time, parallelised across up to four cores
 - ECJ compilation problems — real-time compile error detection on the editor buffer, not the copy on disk
+- Java SE 21 projects use symbols from the bundled Java SE runtime for live diagnostics, including standard Java SE APIs; Android APIs are not part of that runtime
 - Rule sets covering structure, quality, safety, security and modernisation
 - **Problems panel** with per-severity checkbox filters (Error / Security / Warning / Info), a **this file / all files** scope switch, and clickable items that move the cursor to the reported line
 
@@ -255,7 +264,7 @@ APK: `app/build/outputs/apk/debug/` · AAB: `app/build/outputs/bundle/release/`
 ## Known Limitations
 
 - **Java SE mode requires 4 KB memory pages.** Every shared library in the OpenJDK Mobile 21 payload is aligned for 4 KB pages, so `dlopen` will reject them on a device booted with 16 KB pages. The app's own native libraries are 16 KB-aligned; the downloaded runtime is not ours to relink.
-- **The Java SE runtime is per-architecture.** A binpack is installed for one of `arm`, `arm64`, `x86`, `x86_64`, and the guest JVM is loaded into the app's own process, so the installed binpack has to match the architecture the app itself is running as — not merely one the device supports.
-- **Live analysis in a Java SE project uses the Android classpath**, so standard Java SE classes may be reported as unavailable in the editor. The build or run result is the source of truth; the Problems panel says so.
+- **The Java SE runtime is per-architecture.** A binpack is installed for one of `arm`, `arm64`, `x86`, `x86_64` and must match the architecture of the app's Java SE process — not merely one the device supports.
+- **Java SE compilation and live diagnostics use a flattened symbol archive.** It supplies the bundled runtime's classes, but does not enforce the full Java module system's exports and readability rules.
 - **The NDK is ARM64-only** and needs Android 9+.
-- A running program cannot be stopped from the UI, and console output is delivered when the program finishes rather than streamed.
+- **Stopping ART programs is best effort.** A program that ignores interruption may continue running; Java SE programs run in a separate process.

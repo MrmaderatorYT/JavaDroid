@@ -97,7 +97,8 @@ public final class ProjectCreator {
      * @throws IllegalArgumentException on an empty name
      */
     public static Result create(Context context, Request request) throws Exception {
-        ProjectRuntime.Mode runtimeMode = request.template == ProjectTemplates.Template.JAVA
+        ProjectRuntime.Mode runtimeMode = (request.template == ProjectTemplates.Template.JAVA
+                || request.template == ProjectTemplates.Template.SAMPLES)
                 && request.runtimeMode == ProjectRuntime.Mode.JAVA_SE_21
                 ? ProjectRuntime.Mode.JAVA_SE_21 : ProjectRuntime.Mode.ART;
         String target = runtimeMode == ProjectRuntime.Mode.JAVA_SE_21

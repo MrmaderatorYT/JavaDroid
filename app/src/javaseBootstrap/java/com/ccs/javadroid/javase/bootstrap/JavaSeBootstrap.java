@@ -21,6 +21,7 @@ public final class JavaSeBootstrap {
     public static final String COMPILE_FAILED = MARKER_PREFIX + "COMPILE_FAILED";
     public static final String RUN_OK = MARKER_PREFIX + "RUN_OK";
     public static final String RUN_FAILED = MARKER_PREFIX + "RUN_FAILED";
+    public static final String SWING_FRAME_PREFIX = MARKER_PREFIX + "SWING_FRAME:";
 
     private JavaSeBootstrap() {}
 
@@ -89,9 +90,11 @@ public final class JavaSeBootstrap {
 
         String bootstrapJar = getBootstrapJarPath();
         String cp = invocation.compileClasspath;
+        String symbols = System.getProperty("javadroid.swing.symbols", "");
         if (!bootstrapJar.isEmpty() && !cp.contains(bootstrapJar)) {
             cp = cp.isEmpty() ? bootstrapJar : bootstrapJar + File.pathSeparator + cp;
         }
+        if (!symbols.isEmpty()) cp = symbols + File.pathSeparator + cp;
 
         if (!cp.isEmpty()) {
             compilerArgs.add("-classpath");
@@ -103,8 +106,14 @@ public final class JavaSeBootstrap {
 
         PrintWriter out = new PrintWriter(System.out, true);
         PrintWriter err = new PrintWriter(System.err, true);
-        return new Main(out, err, false, null, null)
-                .compile(compilerArgs.toArray(new String[0]));
+        Main compiler = symbols.isEmpty() ? new Main(out, err, false, null, null)
+                : new Main(out, err, false, null, null) {
+                    @Override protected ArrayList<org.eclipse.jdt.internal.compiler.batch.FileSystem.Classpath>
+                    handleBootclasspath(ArrayList<String> paths, String encoding) {
+                        return new ArrayList<>();
+                    }
+                };
+        return compiler.compile(compilerArgs.toArray(new String[0]));
     }
 
     private static void runMain(Invocation invocation) throws Exception {
@@ -135,6 +144,10 @@ public final class JavaSeBootstrap {
                         + ".main must be public static void");
             }
             main.invoke(null, (Object) invocation.programArgs.toArray(new String[0]));
+            // Drain a queued invokeLater(main) before checking window lifetime.
+            Class<?> swing = Class.forName("javax.swing.SwingUtilities", true, loader);
+            swing.getMethod("invokeAndWait", Runnable.class).invoke(null, (Runnable) () -> {});
+            com.ccs.javadroid.swing.SwingBridge.awaitWindowsClosed();
         } finally {
             Thread.currentThread().setContextClassLoader(previous);
         }
