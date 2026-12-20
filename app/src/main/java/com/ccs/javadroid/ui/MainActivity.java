@@ -1539,6 +1539,11 @@ public class MainActivity extends AppCompatActivity {
     private boolean acceptSuggestion() {
         io.github.rosemoe.sora.widget.component.EditorAutoCompletion window = visibleSuggestions();
         if (window == null) return false;
+        if (window instanceof com.ccs.javadroid.completion.IdeaCompletionWindow) {
+            // Tab takes the chosen suggestion — the first one until an arrow
+            // moves — and writes it over the rest of the word under the caret.
+            return ((com.ccs.javadroid.completion.IdeaCompletionWindow) window).accept(true);
+        }
         if (window.select()) return true;
         // The list opens with nothing highlighted, so select() has no position to
         // act on until an arrow key moves it. Tab arriving first is the normal
@@ -2967,7 +2972,7 @@ public class MainActivity extends AppCompatActivity {
             String name = file.getName().toLowerCase(java.util.Locale.ROOT);
             if (name.endsWith(".cpp") || name.endsWith(".c") || name.endsWith(".h") 
                     || name.endsWith(".hpp") || name.endsWith(".cc") || name.endsWith(".cxx")) {
-                ed.setEditorLanguage(new CppLanguage());
+                ed.setEditorLanguage(new CppLanguage(this, file, currentProjectRoot()));
                 return;
             } else if (name.endsWith(".xml") || name.endsWith(".html") || name.endsWith(".htm")
                     || name.endsWith(".svg")) {
@@ -2985,7 +2990,7 @@ public class MainActivity extends AppCompatActivity {
             } else if (name.endsWith(".gradle") || name.endsWith(".gradle.kts")) {
                 // Checked before .kts/.kt so Kotlin-DSL build scripts get the
                 // Gradle highlighter rather than the plain Kotlin one.
-                ed.setEditorLanguage(new GradleLanguage());
+                ed.setEditorLanguage(new GradleLanguage(this, file, currentProjectRoot()));
                 return;
             } else if (name.endsWith(".properties")) {
                 ed.setEditorLanguage(new com.ccs.javadroid.util.languages.PropertiesLanguage());
@@ -2997,7 +3002,7 @@ public class MainActivity extends AppCompatActivity {
                 ed.setEditorLanguage(new BashLanguage());
                 return;
             } else if (name.endsWith(".kt") || name.endsWith(".kts")) {
-                ed.setEditorLanguage(new KotlinLanguage());
+                ed.setEditorLanguage(new KotlinLanguage(this, file, currentProjectRoot()));
                 return;
             } else if (name.endsWith(".md") || name.endsWith(".markdown")) {
                 ed.setEditorLanguage(new MarkdownLanguage());
@@ -3013,6 +3018,11 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         ed.setEditorLanguage(resolveJavaLanguage());
+    }
+
+    @androidx.annotation.Nullable
+    private File currentProjectRoot() {
+        return projectManager != null ? projectManager.getProjectDir() : null;
     }
 
     private io.github.rosemoe.sora.lang.Language resolveJavaLanguage() {
@@ -3390,8 +3400,80 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showQuickFixForCurrentLine() {
+        showEditorActions();
+    }
+
+    /**
+     * The actions for the code at the caret — Alt+Enter, and the lightbulb.
+     *
+     * <p>What the code itself allows (import this class, create this method,
+     * implement what the interface asks for, wrap in try/catch) is worked out
+     * off the main thread first, then listed above whatever there is to do
+     * about a problem reported on the line.</p>
+     */
+    private void showEditorActions() {
         if (ws == null || ws.activeEditor == null) return;
-        CodeEditor editor = ws.activeEditor;
+        final CodeEditor editor = ws.activeEditor;
+        final File activeFile = ws.activeFile();
+        if (activeFile == null || !activeFile.getName().endsWith(".java") || editor.getText() == null) {
+            showEditorActionsMenu(editor, "", java.util.Collections.emptyList());
+            return;
+        }
+        final String snapshot = editor.getText().toString();
+        final int left = editor.getCursor().getLeft();
+        final int right = editor.getCursor().getRight();
+        final File root = projectManager == null ? null : projectManager.getProjectDir();
+        final android.content.Context app = getApplicationContext();
+        com.ccs.javadroid.completion.CompletionServices.run(() -> {
+            java.util.List<com.ccs.javadroid.completion.Intentions.Intention> found;
+            try {
+                found = com.ccs.javadroid.completion.JavaCompletion.intentions(app, root, snapshot, left, right);
+            } catch (Throwable failure) {
+                found = java.util.Collections.emptyList();
+            }
+            final java.util.List<com.ccs.javadroid.completion.Intentions.Intention> intentions = found;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || ws == null || ws.activeEditor != editor) return;
+                showEditorActionsMenu(editor, snapshot, intentions);
+            });
+        });
+    }
+
+    private String intentionLabel(com.ccs.javadroid.completion.Intentions.Intention intention) {
+        switch (intention.kind) {
+            case IMPORT_CLASS: return getString(R.string.intention_import_class, intention.subject);
+            case CREATE_METHOD: return getString(R.string.intention_create_method, intention.subject);
+            case CREATE_FIELD: return getString(R.string.intention_create_field, intention.subject);
+            case CREATE_CLASS: return getString(R.string.intention_create_class, intention.subject);
+            case IMPLEMENT_METHODS: return getString(R.string.intention_implement_methods, intention.subject);
+            default: return getString(R.string.intention_surround_try_catch);
+        }
+    }
+
+    private void applyIntention(CodeEditor editor, String snapshot,
+                                com.ccs.javadroid.completion.Intentions.Intention intention) {
+        if (!com.ccs.javadroid.completion.IntentionApplier.apply(editor, intention, snapshot)) return;
+        File activeFile = ws == null ? null : ws.activeFile();
+        if (intention.newFileName == null || intention.newFileContent == null || activeFile == null) return;
+        File created = new File(activeFile.getParentFile(), intention.newFileName);
+        if (created.exists()) {
+            openFile(created);
+            return;
+        }
+        try (java.io.Writer out = new java.io.OutputStreamWriter(
+                new java.io.FileOutputStream(created), java.nio.charset.StandardCharsets.UTF_8)) {
+            out.write(intention.newFileContent);
+        } catch (java.io.IOException failed) {
+            Toast.makeText(this, getString(R.string.intention_create_failed, intention.newFileName),
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        refreshFileTree();
+        openFile(created);
+    }
+
+    private void showEditorActionsMenu(CodeEditor editor, String snapshot,
+            java.util.List<com.ccs.javadroid.completion.Intentions.Intention> intentions) {
         int currentLine1 = editor.getCursor() != null ? editor.getCursor().getLeftLine() + 1 : 1;
 
         List<ProblemItem> lineProblems = new ArrayList<>();
@@ -3400,18 +3482,39 @@ public class MainActivity extends AppCompatActivity {
                 lineProblems.add(p);
             }
         }
-        if (lineProblems.isEmpty() && !activeFileProblems.isEmpty()) {
-            lineProblems.add(activeFileProblems.get(0));
+        final File activeFile = ws.activeFile();
+        final boolean javaFile = activeFile != null && activeFile.getName().endsWith(".java");
+
+        AnchoredMenu menu = AnchoredMenu.with(this, theme).minWidth(240);
+        for (com.ccs.javadroid.completion.Intentions.Intention intention : intentions) {
+            String glyph;
+            switch (intention.kind) {
+                case IMPORT_CLASS: glyph = "⇪"; break;
+                case IMPLEMENT_METHODS: glyph = "Ⓘ"; break;
+                case SURROUND_TRY_CATCH: glyph = "⟲"; break;
+                default: glyph = "＋"; break;
+            }
+            menu.item(glyph, intentionLabel(intention), () -> applyIntention(editor, snapshot, intention));
         }
-        if (lineProblems.isEmpty()) return;
+        if (javaFile && refactorController != null) {
+            menu.item("⚙", getString(R.string.refactor_menu_generate),
+                    () -> refactorController.showGenerateDialog());
+        }
+        if (editor.getEditorLanguage() instanceof com.ccs.javadroid.completion.ParameterHintProvider) {
+            menu.item("( )", getString(R.string.intention_parameter_info), "Ctrl+P",
+                    () -> com.ccs.javadroid.completion.ParameterHintWindow.show(editor));
+        }
+        if (lineProblems.isEmpty()) {
+            showEditorActionsAtCaret(menu, editor);
+            return;
+        }
+        menu.separator();
 
         final ProblemItem problem = lineProblems.get(0);
-        final File activeFile = ws.activeFile();
 
         // A popup at the lightbulb, not a dialog: the fix belongs next to the
         // problem, and a full-screen sheet for five one-word actions hides the
         // very line it is talking about.
-        AnchoredMenu menu = AnchoredMenu.with(this, theme).minWidth(240);
         menu.custom(quickFixHeader(problem));
         menu.separator();
 
@@ -3442,7 +3545,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         // 1. Auto-import (for Java files)
-        if (activeFile != null && activeFile.getName().endsWith(".java")) {
+        if (javaFile) {
             menu.item("⚡", getString(R.string.quickfix_auto_import), () -> {
                 autoImportBeforeRun();
                 Toast.makeText(MainActivity.this, R.string.refactor_imports_organized, Toast.LENGTH_SHORT).show();
@@ -3495,7 +3598,24 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        menu.showBelow(btnLightbulb);
+        showEditorActionsAtCaret(menu, editor);
+    }
+
+    /** Under the lightbulb when it is showing; otherwise under the caret's line. */
+    private void showEditorActionsAtCaret(AnchoredMenu menu, CodeEditor editor) {
+        if (menu.isEmpty()) {
+            Toast.makeText(this, R.string.intention_none, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (btnLightbulb != null && btnLightbulb.getVisibility() == View.VISIBLE) {
+            menu.showBelow(btnLightbulb);
+            return;
+        }
+        int line = editor.getCursor().getLeftLine();
+        int column = editor.getCursor().getLeftColumn();
+        float x = Math.max(0, Math.min(editor.getCharOffsetX(line, column), editor.getWidth() - dp(48)));
+        float y = Math.max(0, Math.min(editor.getCharOffsetY(line, column) + dp(4), editor.getHeight()));
+        menu.showAt(editor, x, y);
     }
 
     private void goToDefinition() {
@@ -6929,6 +7049,16 @@ public class MainActivity extends AppCompatActivity {
             consumedSuggestionTab = false;
             return true;
         }
+        // Alt+Enter: what can be done about the code at the caret.
+        if (event.isAltPressed() && !event.isCtrlPressed()
+                && (event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                || event.getKeyCode() == KeyEvent.KEYCODE_NUMPAD_ENTER)
+                && ws != null && ws.activeEditor != null && ws.activeEditor.hasFocus()) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                showEditorActions();
+            }
+            return true;
+        }
         // Alt with the vertical arrows moves lines, the way it does in IntelliJ
         // and VS Code. Checked before the Ctrl block because Alt is its own
         // modifier and would otherwise fall through to the caret movement.
@@ -6972,6 +7102,11 @@ public class MainActivity extends AppCompatActivity {
             }
             if (shortcuts.matchesShortcut("delete_line", "Ctrl+Y", event)) {
                 deleteCurrentLine(); return true;
+            }
+            if (shortcuts.matchesShortcut("parameter_info", "Ctrl+P", event)
+                    && ws != null && ws.activeEditor != null && ws.activeEditor.hasFocus()) {
+                com.ccs.javadroid.completion.ParameterHintWindow.show(ws.activeEditor);
+                return true;
             }
             switch (event.getKeyCode()) {
                 case KeyEvent.KEYCODE_D:

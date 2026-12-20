@@ -2,7 +2,7 @@
 
 A full-featured Java IDE for Android — edit, compile, run, and debug Java/Kotlin code directly on your device.
 
-**Version 1.13.0** · Android 8.0+ (API 26) · [Google Play](https://play.google.com/store/apps/details?id=com.ccs.javadroid)
+**Version 1.14.0** · Android 8.0+ (API 26) · [Google Play](https://play.google.com/store/apps/details?id=com.ccs.javadroid)
 
 ## License
 
@@ -17,7 +17,15 @@ This project is licensed under the **GNU General Public License v3.0** — appli
 - **Bracket pair highlighting** — auto-highlights matching `()`, `{}`, `[]`, `<>`
 - **Auto-close pairs** — types `(` → `()`, `{` → `{}`, `<` → `<>`, `"` → `""`, `'` → `''`
 - **Auto-indent** — automatic indentation after `{`
-- **Snippet completion** — type `sout`, `fori`, `psvm`, `try` etc. to expand into full blocks
+- **IDE-style Java completion** — CamelHumps matching (`gUN` → `getUserName`, `NPE` → `NullPointerException`), type-aware members through call chains and generics, relevance ranking, auto-import, constructors after `new`, override/implement from the class body; Enter inserts, Tab replaces the word under the caret
+- **Live and postfix templates** — `sout`, `fori`, `iter`, `psvm`, `tryc` expand into full blocks; `expr.var`, `expr.if`, `expr.for`, `expr.nn`, `expr.sout` rewrite the expression they follow
+- **Learns your habits** — suggestions you pick often or recently move up the list; static methods are found by their own name (`assertE` → `Assert.assertEquals`, `requireNonN` → `Objects.requireNonNull`) and their class is imported
+- **Parameter hints** — while a call's arguments are typed, its overloads show above the line with the current parameter in bold; Ctrl+P shows them on demand
+- **Alt+Enter actions** — import a class, create a missing method, field or class, implement the methods an interface or abstract parent asks for, wrap the statement or selection in try/catch; also from the lightbulb
+- **Tidy imports** — new imports go into their alphabetical place; optionally, adding one also removes the imports nothing uses (Settings → Editor)
+- **C/C++ completion** — locals, members after `.`/`->`/`::` with types followed through `auto` and templates, macros, `#include` paths, labels after `goto`, types only after `static_cast<` and in template arguments, C++20 concepts in `template<…>` and `requires`; picking a library function adds its missing `#include`; C files get C only (no `std::`, no classes)
+- **Kotlin completion** — Kotlin and Java members, stdlib extensions, lambda `it`, `${…}` in strings, imports without semicolons, names suggested from the type (`val |: List<User>` → `users`), a new class named after its file, a class in an expression inserted as a constructor call, and ranking by the type the caret expects, generics and variance included
+- **Gradle completion** (Groovy and Kotlin DSL) — the blocks and properties of the block the caret is in, plugin ids, dependency coordinates and known values, written in the script's own style
 - **9 font families**: Monospace, Sans-serif, Serif, System default, JetBrains Mono, Fira Code, Source Code Pro, DejaVu Sans Mono, Roboto Mono
 - Find & replace (file scope / project scope)
 - Word wrap, line numbers, auto-save, format on save
@@ -260,6 +268,18 @@ Unit tests (JVM, no device needed):
 APK: `app/build/outputs/apk/debug/` · AAB: `app/build/outputs/bundle/release/`
 
 `preBuild` runs `verifyBundledToolchains`, which checksums every bundled payload and asserts that the NDK download pin in `NdkManager.java` still matches what `README.txt` documents. A payload replaced by accident, or a version bumped without its hash, fails the build instead of failing on a user's device.
+
+## Roadmap
+
+Planned extensions of code completion beyond version 1.14.0:
+
+- **C/C++: compiler-backed completion.** Ask the bundled clang for the suggestions at the caret (`-code-completion-at`) once the NDK is installed, and merge them into the instant list. This brings members of dependent types (`T::`, `t.` on a template parameter), template instantiation and full overload resolution.
+- **C/C++: smaller gaps.** Concepts and type traits from more headers; designated initializers (`.field =`); members suggested inside a constructor's initializer list; completion in `CMakeLists.txt`.
+- **Kotlin: compiler-assisted types.** Use the bundled Kotlin compiler to type the receiver where the built-in analyzer cannot (complex inference, delegated properties, generic extension chains).
+- **Kotlin: libraries.** Read Kotlin metadata from library jars, so extension functions and top-level declarations of dependencies (`kotlinx.coroutines`'s `Flow`, `launch`) are offered as Kotlin, not as their compiled Java form.
+- **Kotlin: smarter suggestions.** Smart casts after `is`/`!= null`, `when` branches over sealed classes and enums, and Alt+Enter actions (import, create function, implement members) as in Java.
+- **Gradle:** suggestions from the version catalog (`libs.versions.toml`) and from the project's own tasks and configurations.
+- **All languages:** parameter hints (Ctrl+P) and Alt+Enter actions for C/C++, Kotlin and Gradle, which today exist for Java only.
 
 ## Known Limitations
 

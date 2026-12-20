@@ -130,6 +130,8 @@ import android.view.KeyEvent;
     private static final String K_HIGHLIGHT_LINE       = "highlight_current_line";
     private static final String K_INDENT_GUIDES        = "indent_guides";
     private static final String K_BRACKET_HIGHLIGHT    = "bracket_highlight";
+    private static final String K_PARAMETER_HINTS      = "parameter_hints";
+    private static final String K_TIDY_IMPORTS         = "completion_tidy_imports";
     private static final String K_KEY_BAR_SYMBOLS      = "key_bar_symbols";
     private static final String K_CONTEXTUAL_SYMBOLS   = "contextual_symbols";
     public static final String DEFAULT_KEY_BAR_SYMBOLS = "{ } ( ) [ ] ; . = \" + - * / ▲ ▼ Tab";
@@ -839,6 +841,16 @@ import android.view.KeyEvent;
         } catch (Exception e) {
             return Typeface.MONOSPACE;
         }
+    }
+
+    /** Show the signatures of the call being written above the line. */
+    public boolean isParameterHints() { return prefs.getBoolean(K_PARAMETER_HINTS, true); }
+    public void setParameterHints(boolean v) { prefs.edit().putBoolean(K_PARAMETER_HINTS, v).apply(); }
+
+    /** When completion adds an import, also drop the imports nothing uses. */
+    public boolean isTidyImportsOnCompletion() { return prefs.getBoolean(K_TIDY_IMPORTS, false); }
+    public void setTidyImportsOnCompletion(boolean v) {
+        prefs.edit().putBoolean(K_TIDY_IMPORTS, v).apply();
     }
 
     public boolean isBracketHighlight() { return prefs.getBoolean(K_BRACKET_HIGHLIGHT, true); }

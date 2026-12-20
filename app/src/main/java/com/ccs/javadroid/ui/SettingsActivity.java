@@ -1079,6 +1079,14 @@ public class SettingsActivity extends AppCompatActivity {
                 getString(R.string.settings_bracket_highlight_desc),
                 prefs.isBracketHighlight(), prefs::setBracketHighlight));
 
+        section.addView(buildSwitch(getString(R.string.settings_parameter_hints),
+                getString(R.string.settings_parameter_hints_desc),
+                prefs.isParameterHints(), prefs::setParameterHints));
+
+        section.addView(buildSwitch(getString(R.string.settings_tidy_imports),
+                getString(R.string.settings_tidy_imports_desc),
+                prefs.isTidyImportsOnCompletion(), prefs::setTidyImportsOnCompletion));
+
         section.addView(buildSwitch(getString(R.string.settings_contextual_symbols),
                 getString(R.string.settings_contextual_symbols_desc),
                 prefs.isContextualSymbols(), prefs::setContextualSymbols));
@@ -1091,6 +1099,7 @@ public class SettingsActivity extends AppCompatActivity {
         addShortcutEditor(section, getString(R.string.settings_shortcut_find), "find", "Ctrl+F");
         addShortcutEditor(section, getString(R.string.settings_shortcut_run), "run", "Ctrl+R");
         addShortcutEditor(section, getString(R.string.settings_shortcut_delete_line), "delete_line", "Ctrl+Y");
+        addShortcutEditor(section, getString(R.string.settings_shortcut_parameter_info), "parameter_info", "Ctrl+P");
         TextView resetShortcuts = actionText(getString(R.string.settings_shortcut_reset), theme.accent);
         resetShortcuts.setOnClickListener(v -> { prefs.resetShortcuts(); recreate(); });
         section.addView(resetShortcuts);

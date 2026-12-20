@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.rosemoe.sora.lang.analysis.SimpleAnalyzeManager;
-import io.github.rosemoe.sora.lang.completion.IdentifierAutoComplete;
 import io.github.rosemoe.sora.lang.styling.CodeBlock;
 import io.github.rosemoe.sora.lang.styling.MappedSpans;
 import io.github.rosemoe.sora.lang.styling.Styles;
@@ -22,14 +21,6 @@ import io.github.rosemoe.sora.widget.schemes.EditorColorScheme;
  */
 public class AstJavaAnalyzeManager extends SimpleAnalyzeManager<Void> {
 
-    /** Identifiers harvested from the parse, offered to completion. */
-    private final IdentifierAutoComplete.SyncIdentifiers identifiers =
-            new IdentifierAutoComplete.SyncIdentifiers();
-
-    public IdentifierAutoComplete.SyncIdentifiers getIdentifiers() {
-        return identifiers;
-    }
-
     @Override
     protected Styles analyze(StringBuilder text, Delegate<Void> delegate) {
         List<JavaToken> tokens;
@@ -46,7 +37,6 @@ public class AstJavaAnalyzeManager extends SimpleAnalyzeManager<Void> {
         }
         if (delegate.isCancelled()) return null;
 
-        publishIdentifiers(parser);
 
         MappedSpans.Builder builder = new MappedSpans.Builder(
                 Math.max(16, countLines(text) + 1));
@@ -155,17 +145,6 @@ public class AstJavaAnalyzeManager extends SimpleAnalyzeManager<Void> {
             }
         }
         return blocks;
-    }
-
-    /** Feeds the types and methods declared in this file to auto-completion. */
-    private void publishIdentifiers(JavaAstParser parser) {
-        try {
-            identifiers.clear();
-            for (String name : parser.declaredTypes) identifiers.identifierIncrease(name);
-            for (String name : parser.declaredMethods) identifiers.identifierIncrease(name);
-        } catch (Throwable ignored) {
-            // Completion is a nicety; never let it break highlighting.
-        }
     }
 
     /** A span-per-line document with no colouring, used if the parser fails. */

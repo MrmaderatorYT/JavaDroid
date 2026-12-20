@@ -13,6 +13,11 @@ public final class EditorSettingsApplier {
 
     public static void apply(CodeEditor editor, AppPreferences prefs, AppTheme theme) {
         if (editor == null) return;
+        // Before the colour scheme, so the popup is coloured along with the rest.
+        com.ccs.javadroid.completion.IdeaCompletionWindow.install(editor);
+        com.ccs.javadroid.completion.ParameterHintWindow.install(editor);
+        com.ccs.javadroid.completion.CompletionSettings.parameterHints = prefs.isParameterHints();
+        com.ccs.javadroid.completion.CompletionSettings.tidyImports = prefs.isTidyImportsOnCompletion();
         editor.setColorScheme(theme.buildEditorScheme());
         editor.setTextSize(prefs.getFontSize());
         // One face for both, so the renderer measures text against a single

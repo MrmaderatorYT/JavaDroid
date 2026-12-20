@@ -48,9 +48,28 @@ public class CppLanguage implements Language {
         "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq"
     };
 
+    /** Set when the language knows where it is; completion then uses the IDE-style engine. */
+    @Nullable private final android.content.Context appContext;
+    @Nullable private final java.io.File file;
+    @Nullable private final java.io.File projectRoot;
+
+    /** Highlighting, and completion from the words of the file only. */
     public CppLanguage() {
+        this(null, null, null);
+    }
+
+    /**
+     * @param context     any context of the app; only its application context is kept
+     * @param file        the file being edited, when it has been saved
+     * @param projectRoot the open project's directory
+     */
+    public CppLanguage(@Nullable android.content.Context context, @Nullable java.io.File file,
+            @Nullable java.io.File projectRoot) {
         manager = new CppAnalyzeManager();
         autoComplete = new IdentifierAutoComplete(CPP_KEYWORDS);
+        this.appContext = context == null ? null : context.getApplicationContext();
+        this.file = file;
+        this.projectRoot = projectRoot;
     }
 
     @NonNull
@@ -77,6 +96,20 @@ public class CppLanguage implements Language {
     @Override
     public void requireAutoComplete(@NonNull ContentReference content, @NonNull CharPosition position,
                                     @NonNull CompletionPublisher publisher, @NonNull Bundle extraArguments) {
+        if (appContext != null) {
+            try {
+                com.ccs.javadroid.completion.LanguageCompletions.cpp(appContext, file, projectRoot, content, position, publisher);
+                return;
+            } catch (io.github.rosemoe.sora.lang.completion.CompletionCancelledException cancelled) {
+                // The next keystroke superseded this request.
+                throw cancelled;
+            } catch (Throwable failure) {
+                // Completion must never take the editor down; fall back to the words of the file.
+                if (com.ccs.javadroid.BuildConfig.DEBUG) {
+                    android.util.Log.w("Completion", "completion failed", failure);
+                }
+            }
+        }
         String prefix = io.github.rosemoe.sora.lang.completion.CompletionHelper.computePrefix(
                 content, position, Character::isJavaIdentifierPart);
         autoComplete.requireAutoComplete(content, position, prefix, publisher, null);

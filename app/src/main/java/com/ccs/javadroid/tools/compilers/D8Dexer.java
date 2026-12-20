@@ -30,7 +30,10 @@ public final class D8Dexer {
      * copy left over from an older install silently keeps compiling against the
      * old one, and a fix shipped in an update never arrives.</p>
      */
-    public static File ensureAndroidJar(Context context, File cacheDir) throws Exception {
+    // Synchronized: the build, the live analyser and completion's indexer can
+    // all ask for the same copy at once, and two unpackings into one file
+    // would leave it corrupt behind a valid stamp.
+    public static synchronized File ensureAndroidJar(Context context, File cacheDir) throws Exception {
         if (cacheDir != null && !cacheDir.exists() && !cacheDir.mkdirs()) {
             throw new IOException("Cannot create directory: " + cacheDir.getAbsolutePath());
         }

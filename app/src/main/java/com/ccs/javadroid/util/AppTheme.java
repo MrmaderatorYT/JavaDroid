@@ -132,6 +132,13 @@ public final class AppTheme {
         base.setColor(EditorColorScheme.HTML_TAG,                editorKeyword);
         base.setColor(EditorColorScheme.BLOCK_LINE,               withAlpha(textDim, 0x33));
         base.setColor(EditorColorScheme.BLOCK_LINE_CURRENT,       withAlpha(accent, 0x99));
+        // The suggestion popup. Left to the preset, it kept the preset's own
+        // panel and a light-grey selection bar that swallowed white text.
+        base.setColor(EditorColorScheme.COMPLETION_WND_BACKGROUND,     shade(bg, dark ? 0.09f : -0.03f));
+        base.setColor(EditorColorScheme.COMPLETION_WND_CORNER,         separator);
+        base.setColor(EditorColorScheme.COMPLETION_WND_TEXT_PRIMARY,   text);
+        base.setColor(EditorColorScheme.COMPLETION_WND_TEXT_SECONDARY, textDim);
+        base.setColor(EditorColorScheme.COMPLETION_WND_ITEM_CURRENT,   withAlpha(accent, dark ? 0x4D : 0x33));
         return base;
     }
 

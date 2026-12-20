@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="parameter_hint_no_parameters">&lt;без параметрів&gt;</string>
+    <string name="settings_parameter_hints">Підказка параметрів</string>
+    <string name="settings_parameter_hints_desc">Під час набору аргументів виклику показує над рядком його перевантаження, поточний параметр — жирним. Ctrl+P показує їх на вимогу.</string>
+    <string name="settings_tidy_imports">Прибирати зайві імпорти під час доповнення</string>
+    <string name="settings_tidy_imports_desc">Коли підказка додає імпорт, заразом прибирає імпорти, якими у файлі ніщо не користується.</string>
+    <string name="intention_import_class">Імпортувати %1$s</string>
+    <string name="intention_create_method">Створити метод «%1$s»</string>
+    <string name="intention_create_field">Створити поле «%1$s»</string>
+    <string name="intention_create_class">Створити клас «%1$s»</string>
+    <string name="intention_implement_methods">Реалізувати методи (%1$s)</string>
+    <string name="intention_surround_try_catch">Обгорнути в try/catch</string>
+    <string name="intention_parameter_info">Показати параметри</string>
+    <string name="intention_none">Тут нічого запропонувати</string>
+    <string name="intention_create_failed">Не вдалося створити %1$s</string>
+    <string name="settings_shortcut_parameter_info">Підказка параметрів</string>
+</resources>

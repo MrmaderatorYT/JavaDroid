@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="parameter_hint_no_parameters">&lt;no parameters&gt;</string>
+    <string name="settings_parameter_hints">Parameter hints</string>
+    <string name="settings_parameter_hints_desc">While you type a call\'s arguments, show its overloads above the line with the current parameter in bold. Ctrl+P shows them on demand.</string>
+    <string name="settings_tidy_imports">Remove unused imports on completion</string>
+    <string name="settings_tidy_imports_desc">When a suggestion adds an import, also drop the imports that nothing in the file uses.</string>
+    <string name="intention_import_class">Import %1$s</string>
+    <string name="intention_create_method">Create method \'%1$s\'</string>
+    <string name="intention_create_field">Create field \'%1$s\'</string>
+    <string name="intention_create_class">Create class \'%1$s\'</string>
+    <string name="intention_implement_methods">Implement methods (%1$s)</string>
+    <string name="intention_surround_try_catch">Surround with try/catch</string>
+    <string name="intention_parameter_info">Show parameters</string>
+    <string name="intention_none">Nothing to do here</string>
+    <string name="intention_create_failed">Could not create %1$s</string>
+    <string name="settings_shortcut_parameter_info">Parameter hints</string>
+</resources>
