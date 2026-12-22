@@ -20,7 +20,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import io.github.rosemoe.sora.lang.completion.CompletionItem;
 import io.github.rosemoe.sora.lang.completion.CompletionPublisher;
 import io.github.rosemoe.sora.text.CharPosition;
 import io.github.rosemoe.sora.text.ContentReference;
@@ -210,6 +209,8 @@ public final class JavaCompletion {
         JarIndex built = null;
         try {
             built = JarIndex.of(jar, platformOnly);
+            // Reading a Kotlin library's declarations takes a moment too; better here than on a key press.
+            if (built != null) built.kotlin();
         } catch (Throwable unreadable) {
             // Falls through: recorded below so the same file is not tried on every key press.
         }

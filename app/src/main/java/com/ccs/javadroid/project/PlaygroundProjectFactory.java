@@ -4,7 +4,6 @@ import android.content.Context;
 
 import android.content.ContentValues;
 import android.database.sqlite.SQLiteDatabase;
-import android.content.Context;
 
 import com.ccs.javadroid.maven.MavenPaths;
 

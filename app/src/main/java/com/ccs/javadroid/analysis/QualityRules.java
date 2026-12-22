@@ -1,241 +1,136 @@
 package com.ccs.javadroid.analysis;
 
-import android.content.Context;
-import java.io.File;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
+import com.ccs.javadroid.R;
+
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.ccs.javadroid.R;
-
+/** Numbers, logging, repetition, old classes and tests. */
 final class QualityRules {
 
-    private static final int MAX_ENUM_CONSTANTS = 20;
-    /** One nesting level of <...>; spaces inside are fine because > ends it. */
-    private static final String GENERIC = "<[^<>]*(?:<[^<>]*>[^<>]*)*>";
+    private static final int MAX_CHAIN = 5;
+    private static final int MIN_REPEATED_LENGTH = 20;
 
-    private static final Pattern P_MAGIC_NUMBER = Pattern.compile("(?<!=|!|<|>|\\+|-|\\*|/|%|\\||&|\\^|~|<<|>>)\\s*(\\d{2,})\\b");
-    private static final Pattern P_SYSOUT = Pattern.compile("System\\.out\\.print(ln)?\\s*\\(");
-    private static final Pattern P_SYSE = Pattern.compile("System\\.err\\.print(ln)?\\s*\\(");
-    private static final Pattern P_METHOD_DECL = Pattern.compile(
-            // The type part must not be a character class that contains \\s while the
-            // next token is \\s+ — the two can claim the same spaces, and the engine
-            // then tries every split. That is what this used to be, and on real Java
-            // it did not finish: one pass over eight source files ran for minutes,
-            // which is why the Problems panel stayed empty on any project of size.
-            // Generics keep their spaces here because <...> delimits them, so nothing
-            // is ambiguous. The rewrite is also stricter — it no longer reports "if"
-            // from `if (x > 0) {` — and it now handles array and qualified return
-            // types, which the old one missed.
-            "^\\s*(?:(?:public|private|protected|static|final|synchronized|abstract"
-            + "|native|default|strictfp)\\s+)*"
-            + "(?:" + GENERIC + "\\s+)?"
-            + "[\\w.$\\[\\]]+(?:" + GENERIC + ")?(?:\\[\\])*"
-            + "\\s+(\\w+)\\s*\\(");
-    private static final Pattern P_FIELD_DECL = Pattern.compile(
-            "^\\s*(?:private|protected|public)\\s+(?:static\\s+)?(?:final\\s+)?[\\w<>,\\[\\]]+\\s+(\\w+)\\s*[=;]");
+    private static final Pattern P_NUMBER = Pattern.compile("(?<![\\w.])0*[1-9]\\d+(?![\\w.])");
+    private static final Pattern P_SYSOUT = Pattern.compile("\\bSystem\\.out\\.print");
+    private static final Pattern P_SYSERR = Pattern.compile("\\bSystem\\.err\\.print");
+    private static final Pattern P_TO_STRING = Pattern.compile("\\+\\s*[\\w.]+\\.toString\\(\\)|\\.toString\\(\\)\\s*\\+");
+    private static final Pattern P_INDEX_OF = Pattern.compile("\\.indexOf\\([^()]*\\)\\s*[=!]=\\s*-1");
+    private static final Pattern P_LENGTH = Pattern.compile("\\.length\\(\\)\\s*(?:==|>|!=)\\s*0\\b");
+    private static final Pattern P_SIZE = Pattern.compile("\\.size\\(\\)\\s*(?:==|>|!=)\\s*0\\b");
+    private static final Pattern P_CHAINED_CALL = Pattern.compile("\\)\\s*\\.\\s*\\w+\\s*\\(");
+    private static final Pattern P_OLD_CLASS = Pattern.compile("\\bnew\\s+(?:Hashtable|Vector|StringBuffer)\\b");
+    private static final Pattern P_SWITCH = Pattern.compile("\\bswitch\\s*\\(");
+    private static final Pattern P_DEFAULT = Pattern.compile("\\bdefault\\b");
+    private static final Pattern P_LOCAL_VAR = Pattern.compile(
+            "^(?:[A-Z][\\w<>\\[\\],]*|int|boolean|byte|char|short|long|float|double|var)\\s+(\\w+)\\s*=");
+    private static final Pattern P_CHECKS = Pattern.compile(
+            "(?i)assert|verify|expect|should|\\bfail\\s*\\(|\\btimeout\\b|\\bcheck");
 
     private QualityRules() {}
 
-    static void analyze(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        analyzeMagicNumbers(ctx, lines, f, out);
-        analyzeSysout(ctx, lines, f, out);
-        analyzeProductivity(ctx, lines, f, out);
-        analyzeArchitecture(ctx, lines, f, out);
-        analyzeApiDesign(ctx, lines, f, out);
-        analyzeCopyPaste(ctx, lines, f, out);
-        analyzeDeprecated(ctx, lines, f, out);
-        analyzeCollections(ctx, lines, f, out);
-        analyzeImmutability(ctx, lines, f, out);
-        analyzeEnums(ctx, lines, f, out);
-        analyzeTesting(ctx, lines, f, out);
-        analyzeSwitch(ctx, lines, f, out);
-        analyzeInline(ctx, lines, f, out);
-        analyzeFinalLocal(ctx, lines, f, out);
+    static void analyze(JavaText text, String fileName, Findings out) {
+        for (int i = 0; i < text.code.length; i++) {
+            String code = text.code[i].trim();
+            if (code.isEmpty() || code.startsWith("import") || code.startsWith("package")) continue;
+            magicNumbers(code, i, out);
+            output(code, i, out);
+            shorterWays(text, code, i, out);
+            chain(code, i, out);
+            missingDefault(text, code, i, out);
+            finalLocal(text, code, i, out);
+        }
+        repeatedLines(text, out);
+        if (fileName.contains("Test")) testWithoutChecks(text, out);
     }
 
-    private static void analyzeMagicNumbers(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*") || l.startsWith("import")) continue;
-            Matcher m = P_MAGIC_NUMBER.matcher(l);
-            while (m.find()) {
-                int val = Integer.parseInt(m.group(1));
-                if (val == 0 || val == 1 || val == -1) continue;
-                if (l.contains("static final") || l.contains("@") || l.contains("new int[")
-                        || l.contains("case ") || l.contains("0x")) continue;
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, "Magic number " + m.group(1) + " — винесіть у константу", f, i + 1));
-            }
+    private static void magicNumbers(String code, int i, Findings out) {
+        if (!hasLongNumber(code) || code.contains("static final") || code.startsWith("@")
+                || code.contains("new int[") || code.startsWith("case ")) return;
+        Matcher m = P_NUMBER.matcher(code);
+        while (m.find()) out.tip(i, R.string.sa_magic_number, m.group());
+    }
+
+    /** Two digits in a row: without them there is nothing to start the pattern for. */
+    private static boolean hasLongNumber(String line) {
+        for (int i = 1; i < line.length(); i++) {
+            if (Character.isDigit(line.charAt(i)) && Character.isDigit(line.charAt(i - 1))) return true;
+        }
+        return false;
+    }
+
+    static void output(String code, int i, Findings out) {
+        if (code.contains("System.out") && P_SYSOUT.matcher(code).find()) out.tip(i, R.string.sa_system_out);
+        if (code.contains("System.err") && P_SYSERR.matcher(code).find()) out.tip(i, R.string.sa_system_err);
+        if (code.contains(".printStackTrace()")) out.tip(i, R.string.sa_print_stacktrace);
+    }
+
+    private static void shorterWays(JavaText text, String code, int i, Findings out) {
+        if (code.contains(".toString()") && code.indexOf('"') >= 0 && P_TO_STRING.matcher(code).find()) {
+            out.tip(i, R.string.sa_redundant_tostring);
+        }
+        if (code.contains(".indexOf(") && P_INDEX_OF.matcher(code).find()) out.tip(i, R.string.sa_indexof_contains);
+        if (code.contains(".length()") && P_LENGTH.matcher(code).find()) out.tip(i, R.string.sa_length_zero);
+        if (code.contains(".size()") && P_SIZE.matcher(code).find()) out.tip(i, R.string.sa_size_zero);
+        if (code.contains("new ") && P_OLD_CLASS.matcher(code).find()) out.tip(i, R.string.sa_hashtable_vector);
+        if (code.contains(".keySet()") && code.startsWith("for") && i + 1 < text.code.length
+                && text.code[i + 1].contains(".get(")) {
+            out.tip(i, R.string.sa_keyset_get);
+        }
+        if (code.contains(".ordinal()")) out.tip(i, R.string.sa_enum_ordinal);
+    }
+
+    private static void chain(String code, int i, Findings out) {
+        int calls = 1;
+        Matcher m = P_CHAINED_CALL.matcher(code);
+        while (m.find()) calls++;
+        if (calls > MAX_CHAIN) out.tip(i, R.string.sa_long_chain, calls);
+    }
+
+    private static void missingDefault(JavaText text, String code, int i, Findings out) {
+        if (!code.contains("switch") || !P_SWITCH.matcher(code).find()) return;
+        int end = text.blockEnd(i);
+        if (end < 0) return;
+        for (int k = i; k <= end; k++) {
+            if (text.code[k].contains("default") && P_DEFAULT.matcher(text.code[k]).find()) return;
+        }
+        out.tip(i, R.string.sa_switch_no_default);
+    }
+
+    private static void finalLocal(JavaText text, String code, int i, Findings out) {
+        if (!LineShape.mayDeclareLocal(code)) return;
+        Matcher m = P_LOCAL_VAR.matcher(code);
+        // The declaration is the last to write to it.
+        if (m.find() && text.names.lastWrite(m.group(1)) <= i) out.tip(i, R.string.sa_final_local, m.group(1));
+    }
+
+    private static void repeatedLines(JavaText text, Findings out) {
+        /* Where a line is first met and how many times. */
+        Map<String, int[]> seen = new LinkedHashMap<>();
+        for (int i = 0; i < text.raw.length; i++) {
+            String code = text.code[i].trim();
+            if (code.length() < MIN_REPEATED_LENGTH || code.startsWith("import") || code.startsWith("@")) continue;
+            String line = text.raw[i].trim();
+            int[] at = seen.get(line);
+            if (at == null) seen.put(line, new int[]{i, 1});
+            else at[1]++;
+        }
+        for (Map.Entry<String, int[]> e : seen.entrySet()) {
+            if (e.getValue()[1] < 3) continue;
+            String line = e.getKey();
+            out.tip(e.getValue()[0], R.string.sa_duplicate_line, e.getValue()[1],
+                    line.substring(0, Math.min(40, line.length())));
         }
     }
 
-    private static void analyzeSysout(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (P_SYSOUT.matcher(l).find()) out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_system_out), f, i + 1));
-            if (P_SYSE.matcher(l).find()) out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_system_err), f, i + 1));
-            if (l.contains(".printStackTrace()"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_print_stacktrace), f, i + 1));
+    static void testWithoutChecks(JavaText text, Findings out) {
+        int first = -1;
+        for (int i = 0; i < text.code.length; i++) {
+            if (P_CHECKS.matcher(text.code[i]).find()) return;
+            if (first < 0 && text.code[i].trim().startsWith("@Test")) first = i;
         }
-    }
-
-    private static void analyzeProductivity(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (l.contains("+") && l.contains(".toString()"))
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_redundant_tostring), f, i + 1));
-            if (l.contains(".indexOf(") && (l.contains("== -1") || l.contains("!= -1")))
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_indexof_contains), f, i + 1));
-            if (l.contains(".length() == 0") || l.contains(".length() > 0") || l.contains(".length() != 0"))
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_length_zero), f, i + 1));
-            if (l.contains(".size() == 0") || l.contains(".size() > 0") || l.contains(".size() != 0"))
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_size_zero), f, i + 1));
-        }
-    }
-
-    private static void analyzeArchitecture(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            int dots = 0;
-            for (char c : l.toCharArray()) { if (c == '.') dots++; }
-            if (dots > 4)
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, "Довгий ланцюжок викликів (" + dots + ")", f, i + 1));
-        }
-    }
-
-    private static void analyzeApiDesign(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (l.contains("public ") && (l.contains("List<") || l.contains("Map<") || l.contains("Set<"))
-                    && l.contains(";") && !l.contains("Collections.unmodifiable"))
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, "Публічний метод повертає мутабельну колекцію", f, i + 1));
-        }
-    }
-
-    private static void analyzeCopyPaste(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        Map<String, Integer> lineCounts = new HashMap<>();
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.length() < 20 || trimmed.startsWith("//") || trimmed.startsWith("*")) continue;
-            lineCounts.merge(trimmed, 1, Integer::sum);
-        }
-        for (Map.Entry<String, Integer> e : lineCounts.entrySet()) {
-            if (e.getValue() >= 3)
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, "Дубльований код (" + e.getValue() + " разів): " + e.getKey().substring(0, Math.min(40, e.getKey().length())), f, 1));
-        }
-    }
-
-    private static void analyzeDeprecated(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (l.contains("new Hashtable") || l.contains("new Vector") || l.contains("new StringBuffer"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Застарілий клас — використовуйте сучасні аналоги", f, i + 1));
-            if (l.contains(".toString().equals("))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_tostring_equals), f, i + 1));
-        }
-    }
-
-    private static void analyzeCollections(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (l.contains(".keySet()") && i + 1 < lines.length && lines[i + 1].contains(".get("))
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_keyset_get), f, i + 1));
-        }
-    }
-
-    private static void analyzeImmutability(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (l.contains("private String ") && !l.contains("final") && l.contains(";"))
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, "Приватне поле String без final — розгляньте immutability", f, i + 1));
-        }
-    }
-
-    private static void analyzeEnums(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (l.contains(".ordinal()"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_enum_ordinal), f, i + 1));
-        }
-    }
-
-    private static void analyzeTesting(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        String name = f.getName();
-        if (!name.contains("Test") && !name.contains("test")) return;
-        boolean hasAssertion = false;
-        for (String line : lines) {
-            if (line.contains("assert") || line.contains("verify")) { hasAssertion = true; break; }
-        }
-        if (!hasAssertion && lines.length > 5)
-            out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_test_no_assert), f, 1));
-    }
-
-    private static void analyzeSwitch(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (l.contains("switch") && l.contains("(") && !l.contains("default"))
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_switch_no_default), f, i + 1));
-        }
-    }
-
-    private static void analyzeInline(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            Matcher m = P_METHOD_DECL.matcher(lines[i]);
-            if (m.find() && !lines[i].trim().startsWith("//") && !lines[i].trim().startsWith("*")) {
-                String methodName = m.group(1);
-                if (methodName == null) continue;
-                int callCount = 0;
-                for (String line : lines) {
-                    if (line.contains(methodName + "(")) callCount++;
-                }
-                if (callCount == 1) {
-                    out.add(new ProblemItem(ProblemItem.Severity.INFO, "Метод '" + methodName + "' викликається 1 раз — розгляньте inline", f, i + 1));
-                }
-            }
-        }
-    }
-
-    private static void analyzeFinalLocal(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        Pattern pLocalVar = Pattern.compile(
-                "^\\s*(?:final\\s+)?(?:[A-Z][\\w<>\\[\\],]*|int|boolean|byte|char|short|long|float|double|var)\\s+(\\w+)\\s*[=;]");
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            Matcher m = pLocalVar.matcher(l);
-            if (m.find() && !l.contains("final ")) {
-                String varName = m.group(1);
-                boolean reassigned = false;
-                for (int j = i + 1; j < lines.length; j++) {
-                    if (lines[j].contains(varName + " =") || lines[j].contains(varName + "=")) {
-                        reassigned = true;
-                        break;
-                    }
-                }
-                if (!reassigned)
-                    out.add(new ProblemItem(ProblemItem.Severity.INFO, "Змінна '" + varName + "' не перезаписується — зробіть final", f, i + 1));
-            }
-        }
-    }
-
-    private static String str(Context ctx, int resId) {
-        if (ctx != null) return ctx.getString(resId);
-        return "";
-    }
-
-    private static String str(Context ctx, int resId, Object... args) {
-        if (ctx != null) return ctx.getString(resId, args);
-        return "";
+        if (first >= 0) out.warn(first, R.string.sa_test_no_assert);
     }
 }

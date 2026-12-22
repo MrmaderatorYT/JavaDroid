@@ -1,8 +1,6 @@
 package com.ccs.javadroid.tools.compilers;
 
 import android.content.Context;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.Log;
 
 import java.io.File;

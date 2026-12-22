@@ -2,7 +2,7 @@
 
 A full-featured Java IDE for Android — edit, compile, run, and debug Java/Kotlin code directly on your device.
 
-**Version 1.14.0** · Android 8.0+ (API 26) · [Google Play](https://play.google.com/store/apps/details?id=com.ccs.javadroid)
+**Version 1.15.0** · Android 8.0+ (API 26) · [Google Play](https://play.google.com/store/apps/details?id=com.ccs.javadroid)
 
 ## License
 
@@ -24,8 +24,12 @@ This project is licensed under the **GNU General Public License v3.0** — appli
 - **Alt+Enter actions** — import a class, create a missing method, field or class, implement the methods an interface or abstract parent asks for, wrap the statement or selection in try/catch; also from the lightbulb
 - **Tidy imports** — new imports go into their alphabetical place; optionally, adding one also removes the imports nothing uses (Settings → Editor)
 - **C/C++ completion** — locals, members after `.`/`->`/`::` with types followed through `auto` and templates, macros, `#include` paths, labels after `goto`, types only after `static_cast<` and in template arguments, C++20 concepts in `template<…>` and `requires`; picking a library function adds its missing `#include`; C files get C only (no `std::`, no classes)
-- **Kotlin completion** — Kotlin and Java members, stdlib extensions, lambda `it`, `${…}` in strings, imports without semicolons, names suggested from the type (`val |: List<User>` → `users`), a new class named after its file, a class in an expression inserted as a constructor call, and ranking by the type the caret expects, generics and variance included
-- **Gradle completion** (Groovy and Kotlin DSL) — the blocks and properties of the block the caret is in, plugin ids, dependency coordinates and known values, written in the script's own style
+- **Kotlin completion** — Kotlin and Java members, stdlib extensions, lambda `it`, `${…}` in strings, imports without semicolons, names suggested from the type (`val |: List<User>` → `users`), a new class named after its file, a class in an expression inserted as a constructor call, and ranking by the type the caret expects, generics and variance included; smart casts after `is`/`!is`/`as`, the missing branches of a `when` over an enum or a sealed type, and functions of Kotlin libraries (`launch`, `Flow.map`) read from their metadata
+- **Kotlin parameter hints and Alt+Enter** — the parameters of the call being written, named arguments included; import, create function/property/class, implement members, add remaining `when` branches, surround with try/catch
+- **C/C++ parameter hints and Alt+Enter** — overloads, constructors, macros and library functions; add the missing `#include`, create a function that is called but not there, write the definition of a declared one, surround with try/catch (C++)
+- **Gradle completion** (Groovy and Kotlin DSL) — the blocks and properties of the block the caret is in, plugin ids, dependency coordinates and known values, written in the script's own style; libraries, bundles, plugins and versions from `gradle/libs.versions.toml`
+- **Gradle parameter hints and Alt+Enter** — what the common calls of a script take, with or without parentheses; replace names Gradle has dropped (`compile`, `jcenter()`), join `group:`/`name:`/`version:` into one string, use the version catalog's entry
+- **Quick fixes** — from the lightbulb or Alt+Enter on a line with a problem: remove an unused import or field, compare strings with `equals`, simplify a condition, turn a `var` that never changes into `val`
 - **9 font families**: Monospace, Sans-serif, Serif, System default, JetBrains Mono, Fira Code, Source Code Pro, DejaVu Sans Mono, Roboto Mono
 - Find & replace (file scope / project scope)
 - Word wrap, line numbers, auto-save, format on save
@@ -53,7 +57,7 @@ Two execution backends, chosen per project at creation time:
 - Selectable Java target via the JDK picker; Java SE projects target 21
 - `System.exit()` in your code ends the guest process, not the IDE — Java SE mode isolates the program you are running
 - Maven project support: `pom.xml`, dependency sync, package, test-compile, test-run, clean, install
-- Gradle project layout and script parsing
+- Gradle project layout and script parsing, `libs.*` dependencies from the version catalog included
 - Kotlin compilation via a repacked `kotlin-compiler-embeddable` 2.0.21
 - JNI / native C and C++ compilation: built-in **TCC** for C, **NDK r29 clang++** for C++
 - Console output with coloured error/success messages and exit code display
@@ -111,7 +115,7 @@ See [`app/src/main/assets/toolchains/README.txt`](app/src/main/assets/toolchains
 - ECJ compilation problems — real-time compile error detection on the editor buffer, not the copy on disk
 - Java SE 21 projects use symbols from the bundled Java SE runtime for live diagnostics, including standard Java SE APIs; Android APIs are not part of that runtime
 - Rule sets covering structure, quality, safety, security and modernisation
-- **Problems panel** with per-severity checkbox filters (Error / Security / Warning / Info), a **this file / all files** scope switch, and clickable items that move the cursor to the reported line
+- **Problems panel** with per-severity checkbox filters (Error / Security / Warning / Info; Info is style advice and is off until ticked), a **this file / all files** scope switch, and clickable items that move the cursor to the reported line
 
 ### Project Management
 - **4 project types**: Java (Maven or Gradle), Kotlin, Bytecode (pure `.class`/`.asm`), Playground
@@ -271,15 +275,12 @@ APK: `app/build/outputs/apk/debug/` · AAB: `app/build/outputs/bundle/release/`
 
 ## Roadmap
 
-Planned extensions of code completion beyond version 1.14.0:
+Planned extensions of code completion beyond version 1.15.0:
 
 - **C/C++: compiler-backed completion.** Ask the bundled clang for the suggestions at the caret (`-code-completion-at`) once the NDK is installed, and merge them into the instant list. This brings members of dependent types (`T::`, `t.` on a template parameter), template instantiation and full overload resolution.
 - **C/C++: smaller gaps.** Concepts and type traits from more headers; designated initializers (`.field =`); members suggested inside a constructor's initializer list; completion in `CMakeLists.txt`.
 - **Kotlin: compiler-assisted types.** Use the bundled Kotlin compiler to type the receiver where the built-in analyzer cannot (complex inference, delegated properties, generic extension chains).
-- **Kotlin: libraries.** Read Kotlin metadata from library jars, so extension functions and top-level declarations of dependencies (`kotlinx.coroutines`'s `Flow`, `launch`) are offered as Kotlin, not as their compiled Java form.
-- **Kotlin: smarter suggestions.** Smart casts after `is`/`!= null`, `when` branches over sealed classes and enums, and Alt+Enter actions (import, create function, implement members) as in Java.
-- **Gradle:** suggestions from the version catalog (`libs.versions.toml`) and from the project's own tasks and configurations.
-- **All languages:** parameter hints (Ctrl+P) and Alt+Enter actions for C/C++, Kotlin and Gradle, which today exist for Java only.
+- **Gradle:** suggestions from the project's own tasks and configurations.
 
 ## Known Limitations
 

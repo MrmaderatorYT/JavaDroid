@@ -1,7 +1,6 @@
 package com.ccs.javadroid.ai;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.format.DateUtils;
@@ -14,7 +13,6 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import com.ccs.javadroid.R;
 import com.ccs.javadroid.util.AppPreferences;

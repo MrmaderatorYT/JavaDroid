@@ -2,9 +2,7 @@ package com.ccs.javadroid.ui;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
@@ -15,7 +13,6 @@ import com.ccs.javadroid.profiler.ProfilerBridge;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,10 +29,8 @@ public class FlameChartView extends View {
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint selectedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint headerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF hitRect = new RectF();
 
     private float offsetX = 0;
-    private float offsetX2 = 0;
     private float scale = 1f;
     private FlameNode selectedNode = null;
 

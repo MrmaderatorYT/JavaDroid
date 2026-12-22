@@ -149,7 +149,7 @@ public class TutorialActivity extends AppCompatActivity {
             wvTheory.loadDataWithBaseURL("file:///android_asset/tutorials/", styledHtml, "text/html", "UTF-8", null);
 
         } catch (Exception e) {
-            Toast.makeText(this, "Помилка завантаження матеріалу: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, getString(R.string.tutorial_load_failed, e.getMessage()), Toast.LENGTH_LONG).show();
             finish();
         }
     }
@@ -177,12 +177,12 @@ public class TutorialActivity extends AppCompatActivity {
 
     private void resetCode() {
         playgroundEditor.setText(originalCode);
-        playgroundConsole.setText("Код відновлено до початкового стану.");
+        playgroundConsole.setText(R.string.tutorial_code_reset);
     }
 
     private void runCode() {
         String code = playgroundEditor.getText().toString();
-        playgroundConsole.setText("Компіляція та запуск...\n");
+        playgroundConsole.setText(getString(R.string.tutorial_running) + "\n");
 
         ProjectCompiler.runSingleSource(this, code, new ProjectCompiler.Callback() {
             @Override
@@ -194,9 +194,9 @@ public class TutorialActivity extends AppCompatActivity {
             public void onResult(String output) {
                 runOnUiThread(() -> {
                     if (output == null || output.trim().isEmpty()) {
-                        playgroundConsole.append("\nПрограма завершилась успішно.");
+                        playgroundConsole.append("\n" + getString(R.string.tutorial_finished));
                     } else {
-                        playgroundConsole.append("\n--- Вивід програми ---\n" + output.trim());
+                        playgroundConsole.append("\n" + getString(R.string.tutorial_output) + "\n" + output.trim());
                     }
                 });
             }
@@ -205,9 +205,9 @@ public class TutorialActivity extends AppCompatActivity {
             public void onProblems(List<ProblemItem> problems) {
                 if (problems != null && !problems.isEmpty()) {
                     runOnUiThread(() -> {
-                        playgroundConsole.append("\n--- Помилки компіляції ---\n");
+                        playgroundConsole.append("\n" + getString(R.string.tutorial_errors) + "\n");
                         for (ProblemItem p : problems) {
-                            playgroundConsole.append("Рядок " + p.line + ": " + p.message + "\n");
+                            playgroundConsole.append(getString(R.string.tutorial_error_line, p.line, p.message) + "\n");
                         }
                     });
                 }

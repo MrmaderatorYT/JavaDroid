@@ -90,6 +90,8 @@ public class ErrorStripeOverlay extends View {
                 if (problem == null || problem.line <= 0) continue;
                 marks.add(new Mark(problem.line - 1, problem.severity));
             }
+            // Drawn in this order, so on a line with several the worst stays on top.
+            marks.sort((a, b) -> Integer.compare(weight(a.severity), weight(b.severity)));
         }
         setVisibility(marks.isEmpty() ? GONE : VISIBLE);
         invalidate();
@@ -118,6 +120,11 @@ public class ErrorStripeOverlay extends View {
             paint.setColor(colorOf(m.severity));
             canvas.drawRoundRect(mark, thickness * 0.5f, thickness * 0.5f, paint);
         }
+    }
+
+    private static int weight(ProblemItem.Severity severity) {
+        if (severity == ProblemItem.Severity.INFO) return 0;
+        return severity == ProblemItem.Severity.WARNING ? 1 : 2;
     }
 
     private int colorOf(ProblemItem.Severity severity) {

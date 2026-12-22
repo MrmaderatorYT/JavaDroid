@@ -18,7 +18,6 @@ import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 
-import androidx.annotation.NonNull;
 
 import com.ccs.javadroid.R;
 import com.ccs.javadroid.util.AppPreferences;

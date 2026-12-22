@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Consumer;
 
 /**
  * Manages a debug session: compilation with instrumentation, launching,
@@ -53,7 +52,6 @@ public class DebuggerController {
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<DebugListener> listeners = new CopyOnWriteArrayList<>();
     private volatile boolean debugging = false;
-    private Thread debugThread;
     private Thread monitorThread;
     /** key = 1-індексований рядок; value = умова (порожня = безумовний брейкпоінт).
      *  Note: ConcurrentHashMap does NOT allow null values, so we use "" instead. */

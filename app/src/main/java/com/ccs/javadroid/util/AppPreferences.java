@@ -767,8 +767,10 @@ import android.view.KeyEvent;
         prefs.edit().putBoolean("problems_scope_current", v).apply();
     }
 
+    /** Advice on style is left out until it is asked for; everything else is shown. */
     public boolean isProblemSeverityShown(String severityName) {
-        return prefs.getBoolean("problems_show_" + severityName, true);
+        boolean advice = com.ccs.javadroid.analysis.ProblemItem.Severity.INFO.name().equals(severityName);
+        return prefs.getBoolean("problems_show_" + severityName, !advice);
     }
 
     public void setProblemSeverityShown(String severityName, boolean shown) {

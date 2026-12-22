@@ -7,20 +7,14 @@ import org.xmlpull.v1.XmlPullParserFactory;
 import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.Reader;
-import java.net.HttpURLConnection;
 import java.net.URL;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Full pom.xml parser: coordinates, properties, dependencies (with scope, exclusions),
  * parent POM, repositories, profiles, dependencyManagement.
  */
 public final class PomParser {
-
-    private static final String MAVEN_CENTRAL = "https://repo1.maven.org/maven2/";
 
     private PomParser() {}
 
@@ -32,13 +26,24 @@ public final class PomParser {
         }
     }
 
+    /** Reads a POM and fills in what it says about itself. */
     public static PomModel parse(Reader reader) throws XmlPullParserException, IOException {
+        return finish(read(reader));
+    }
+
+    /**
+     * Reads a POM as it is written: placeholders stay, and a group or version it
+     * does not name is null. That is what its parents have to be combined with.
+     */
+    static PomModel read(Reader reader) throws XmlPullParserException, IOException {
         XmlPullParserFactory f = XmlPullParserFactory.newInstance();
         f.setNamespaceAware(true);
         XmlPullParser p = f.newPullParser();
         p.setInput(reader);
 
         PomModel model = new PomModel();
+        model.groupId = null;
+        model.version = null;
 
         // State machine flags
         boolean inProperties = false;
@@ -67,6 +72,14 @@ public final class PomParser {
             if (event == XmlPullParser.START_TAG) {
                 String name = localName(p);
                 int depth = p.getDepth();
+
+                // How a library was built is no concern of those who use it, and
+                // the dependencies in there are those of Maven's own plugins.
+                if (name.equals("build") && (depth == 2 || inProfile) || name.equals("reporting") && depth == 2) {
+                    skip(p);
+                    event = p.next();
+                    continue;
+                }
 
                 switch (name) {
                     case "parent":
@@ -342,10 +355,23 @@ public final class PomParser {
             event = p.next();
         }
 
-        // ── Post-processing ─────────────────────────────────────────────────
+        return model;
+    }
 
+    /** Leaves the parser at the end of the element it is at the start of. */
+    private static void skip(XmlPullParser p) throws XmlPullParserException, IOException {
+        int depth = p.getDepth();
+        while (p.next() != XmlPullParser.END_DOCUMENT) {
+            if (p.getEventType() == XmlPullParser.END_TAG && p.getDepth() == depth) return;
+        }
+    }
+
+    private static PomModel finish(PomModel model) {
         // Inherit missing groupId/version from parent
         model.inheritFromParent();
+        PomModel defaults = new PomModel();
+        if (model.groupId == null) model.groupId = defaults.groupId;
+        if (model.version == null) model.version = defaults.version;
 
         // Resolve mainClass property
         String mc = model.properties.get("mainClass");
@@ -388,70 +414,6 @@ public final class PomParser {
         }
 
         return model;
-    }
-
-    /**
-     * Download and parse a parent POM from Maven Central.
-     * Returns null if not found or on error.
-     */
-    public static PomModel parseRemoteParent(String groupId, String artifactId, String version) {
-        String path = groupId.replace('.', '/') + "/" + artifactId + "/" + version + "/"
-                + artifactId + "-" + version + ".pom";
-        String urlStr = MAVEN_CENTRAL + path;
-        try {
-            HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(30000);
-            c.setRequestMethod("GET");
-            if (c.getResponseCode() != 200) {
-                c.disconnect();
-                return null;
-            }
-            try (InputStream is = c.getInputStream()) {
-                return parse(new java.io.InputStreamReader(is, "UTF-8"));
-            } finally {
-                c.disconnect();
-            }
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    /**
-     * Download and parse a dependency's POM from a list of repositories (including Central).
-     * Returns null if not found.
-     */
-    public static PomModel parseRemoteDependencyPom(List<PomModel.MavenRepository> repos,
-                                                     String groupId, String artifactId,
-                                                     String version) {
-        String fileName = artifactId + "-" + version + ".pom";
-        String path = groupId.replace('.', '/') + "/" + artifactId + "/" + version + "/" + fileName;
-
-        // Try custom repos first, then Central
-        List<String> urls = new ArrayList<>();
-        for (PomModel.MavenRepository repo : repos) {
-            urls.add(repo.url + "/" + path);
-        }
-        urls.add(MAVEN_CENTRAL + path);
-
-        for (String urlStr : urls) {
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
-                c.setConnectTimeout(10000);
-                c.setReadTimeout(20000);
-                c.setRequestMethod("GET");
-                if (c.getResponseCode() != 200) {
-                    c.disconnect();
-                    continue;
-                }
-                try (InputStream is = c.getInputStream()) {
-                    return parse(new java.io.InputStreamReader(is, "UTF-8"));
-                } finally {
-                    c.disconnect();
-                }
-            } catch (Exception ignored) {}
-        }
-        return null;
     }
 
     private static String localName(XmlPullParser p) {

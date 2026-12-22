@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -38,6 +39,8 @@ final class JarIndex {
         final String packageName;
         final String entryName;
         final boolean nested;
+        /** The letters of the simple name, for {@link CamelHumpMatcher#mayMatch}. */
+        final int letters;
         /** Access flags; -1 until the class header has been read. */
         volatile int access = -1;
 
@@ -48,6 +51,7 @@ final class JarIndex {
             this.packageName = packageName;
             this.entryName = entryName;
             this.nested = nested;
+            this.letters = CamelHumpMatcher.letters(simpleName);
         }
     }
 
@@ -68,6 +72,10 @@ final class JarIndex {
         }
     };
     private JarFile open;
+    /** The files that list a Kotlin library's packages. */
+    private final List<String> kotlinModules = new ArrayList<>();
+    private boolean kotlinRead;
+    @Nullable private KotlinLibraryIndex kotlin;
 
     private JarIndex(File jar, long stamp) {
         this.jar = jar;
@@ -108,6 +116,9 @@ final class JarIndex {
             Enumeration<JarEntry> all = archive.entries();
             while (all.hasMoreElements()) {
                 String path = all.nextElement().getName();
+                if (path.startsWith("META-INF/") && path.endsWith(".kotlin_module") && !platformOnly) {
+                    kotlinModules.add(path);
+                }
                 if (!path.endsWith(".class") || path.startsWith("META-INF/")) continue;
                 if (platformOnly && !(path.startsWith("java/") || path.startsWith("javax/"))) continue;
                 int slash = path.lastIndexOf('/');
@@ -149,7 +160,7 @@ final class JarIndex {
     }
 
     /** Implementation packages nobody is meant to import. */
-    private static boolean isInternalPackage(String pkg) {
+    static boolean isInternalPackage(String pkg) {
         return pkg.startsWith("sun.") || pkg.startsWith("com.sun.") || pkg.startsWith("jdk.internal")
                 || pkg.startsWith("com.android.internal") || pkg.contains(".internal.")
                 || pkg.endsWith(".internal");
@@ -208,6 +219,47 @@ final class JarIndex {
                 types.put(qualifiedName, type);
             }
             return type;
+        } catch (IOException | RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    @NonNull
+    List<String> kotlinModules() {
+        return kotlinModules;
+    }
+
+    /** What the jar declares in Kotlin, read on first use; null for a library that is not written in it. */
+    @Nullable
+    KotlinLibraryIndex kotlin() {
+        if (kotlinModules.isEmpty()) return null;
+        synchronized (kotlinModules) {
+            if (!kotlinRead) {
+                kotlinRead = true;
+                try {
+                    kotlin = KotlinLibraryIndex.read(this);
+                } catch (RuntimeException | LinkageError unreadable) {
+                    kotlin = null;
+                }
+            }
+            return kotlin;
+        }
+    }
+
+    /** The contents of one entry, or null when there is none or it cannot be read. */
+    @Nullable
+    synchronized byte[] bytes(@NonNull String entryName) {
+        try {
+            if (open == null) open = new JarFile(jar);
+            JarEntry entry = open.getJarEntry(entryName);
+            if (entry == null) return null;
+            try (InputStream in = open.getInputStream(entry)) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(1024, (int) entry.getSize()));
+                byte[] buffer = new byte[8192];
+                int n;
+                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                return out.toByteArray();
+            }
         } catch (IOException | RuntimeException unreadable) {
             return null;
         }

@@ -6,6 +6,7 @@ import android.os.Looper;
 
 import com.ccs.javadroid.project.ProjectManager;
 import com.ccs.javadroid.analysis.ProblemItem;
+import com.ccs.javadroid.analysis.ProblemReport;
 import com.ccs.javadroid.analysis.StaticAnalyzer;
 import com.ccs.javadroid.util.languages.ast.JavaAstParser;
 import com.ccs.javadroid.util.languages.ast.JavaLexer;
@@ -208,7 +209,7 @@ public class GeminiAgent {
                 + "To add an import, field, method, or block, replace a stable nearby anchor with "
                 + "that same anchor plus the new code in `replace`. Never use a cursor position. "
                 + "Never rewrite a whole file to make a local change. Before finishing, call "
-                + "getDiagnostics for changed Java files and fix relevant errors or new warnings.\n"
+                + "getDiagnostics for changed Java and Kotlin files and fix relevant errors or new warnings.\n"
                 + "All editFile and createFile calls are staged in one proposed change set; nothing "
                 + "is written until the user reviews and applies that complete set. After editFile "
                 + "succeeds, its changed content becomes the latest version for later tool calls. "
@@ -256,9 +257,9 @@ public class GeminiAgent {
 
         JSONObject diagnosticProps = new JSONObject();
         diagnosticProps.put("path", stringProperty(
-                "Optional project-relative Java file. Omit to check the current file."));
+                "Optional project-relative Java or Kotlin file. Omit to check the current file."));
         declarations.put(declaration("getDiagnostics",
-                "Run the project's static source analyzer on the latest staged Java contents.",
+                "Run the project's static source analyzer on the latest staged contents of a Java or Kotlin file.",
                 diagnosticProps, new JSONArray()));
 
         JSONObject symbolsProps = new JSONObject();
@@ -603,19 +604,12 @@ public class GeminiAgent {
         File file = requested.isEmpty() && !currentFilePath.isEmpty()
                 ? new File(currentFilePath) : resolveProjectFile(requested, true);
         if ((!file.isFile() && !createdFiles.contains(file.getCanonicalPath()))
-                || !"java".equalsIgnoreCase(extension(file.getName()))) {
-            return "getDiagnostics supports Java source files only.";
+                || !StaticAnalyzer.handles(file)) {
+            return "getDiagnostics supports Java and Kotlin source files only.";
         }
         List<ProblemItem> findings = StaticAnalyzer.analyzeSource(context, file, latestContents(file));
         if (findings.isEmpty()) return "No static analysis findings for " + relativePath(file) + ".";
-        StringBuilder out = new StringBuilder("Diagnostics for ").append(relativePath(file)).append(":\n");
-        int count = 0;
-        for (ProblemItem finding : findings) {
-            out.append(finding.severity.name()).append(" line ").append(finding.line)
-                    .append(": ").append(finding.message).append('\n');
-            if (++count >= 80) { out.append("... findings truncated\n"); break; }
-        }
-        return out.toString();
+        return "Diagnostics for " + relativePath(file) + ":\n" + ProblemReport.of(findings, 80);
     }
 
     private String executeListSymbols(JSONObject args) throws Exception {

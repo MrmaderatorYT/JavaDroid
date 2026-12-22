@@ -71,6 +71,20 @@ public class ProblemsAdapter extends RecyclerView.Adapter<ProblemsAdapter.VH> {
         return !hidden.contains(severity);
     }
 
+    /**
+     * What the editor marks in a file: every finding of the severities that are
+     * shown, whichever files the list itself is narrowed to or cut at.
+     */
+    public List<ProblemItem> shownIn(java.io.File file) {
+        List<ProblemItem> found = new ArrayList<>();
+        if (file == null) return found;
+        String path = file.getAbsolutePath();
+        for (ProblemItem p : all) {
+            if (p.file != null && !hidden.contains(p.severity) && path.equals(p.file.getAbsolutePath())) found.add(p);
+        }
+        return found;
+    }
+
     public void setSeverityShown(ProblemItem.Severity severity, boolean shown) {
         boolean changed = shown ? hidden.remove(severity) : hidden.add(severity);
         if (changed) refilter();

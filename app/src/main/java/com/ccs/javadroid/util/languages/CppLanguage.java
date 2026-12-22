@@ -27,7 +27,7 @@ import java.util.Set;
  * C/C++ language support class for Sora Editor.
  * Provides syntax highlighting and basic keyword auto-completion.
  */
-public class CppLanguage implements Language {
+public class CppLanguage implements Language, com.ccs.javadroid.completion.ParameterHintProvider {
 
     private final CppAnalyzeManager manager;
     private final IdentifierAutoComplete autoComplete;
@@ -70,6 +70,13 @@ public class CppLanguage implements Language {
         this.appContext = context == null ? null : context.getApplicationContext();
         this.file = file;
         this.projectRoot = projectRoot;
+    }
+
+    @Nullable
+    @Override
+    public com.ccs.javadroid.completion.ParameterInfo parameterInfo(@NonNull CharSequence source, int caret) {
+        return appContext == null ? null : com.ccs.javadroid.completion.LanguageCompletions
+                .cppParameterInfo(appContext, file, projectRoot, source, caret);
     }
 
     @NonNull

@@ -9,10 +9,26 @@
     <string name="intention_create_method">Create method \'%1$s\'</string>
     <string name="intention_create_field">Create field \'%1$s\'</string>
     <string name="intention_create_class">Create class \'%1$s\'</string>
+    <string name="intention_create_function">Create function \'%1$s\'</string>
+    <string name="intention_create_property">Create property \'%1$s\'</string>
+    <string name="intention_implement_members">Implement members (%1$s)</string>
+    <string name="intention_add_when_branches">Add remaining \'when\' branches (%1$s)</string>
     <string name="intention_implement_methods">Implement methods (%1$s)</string>
+    <string name="intention_remove_import">Remove import \'%1$s\'</string>
+    <string name="intention_remove_unused_imports">Remove all unused imports (%1$s)</string>
+    <string name="intention_remove_field">Remove unused \'%1$s\'</string>
+    <string name="intention_use_equals">Compare with equals()</string>
+    <string name="intention_simplify_condition">Simplify the condition</string>
+    <string name="intention_rename_to_ignored">Rename \'%1$s\' to \'ignored\'</string>
+    <string name="intention_make_val">Make \'%1$s\' a val</string>
+    <string name="intention_add_include">Add #include %1$s</string>
+    <string name="intention_define_function">Write the definition of \'%1$s\'</string>
+    <string name="intention_replace_with">Replace with %1$s</string>
+    <string name="intention_trim_line">Remove trailing spaces</string>
     <string name="intention_surround_try_catch">Surround with try/catch</string>
     <string name="intention_parameter_info">Show parameters</string>
     <string name="intention_none">Nothing to do here</string>
     <string name="intention_create_failed">Could not create %1$s</string>
     <string name="settings_shortcut_parameter_info">Parameter hints</string>
+    <string name="definition_not_found">Definition not found</string>
 </resources>

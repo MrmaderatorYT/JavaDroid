@@ -141,6 +141,56 @@ public class OtherLanguagesInstrumentedTest {
         assertTrue(text(), text().contains("    strlen()"));
     }
 
+    @Test
+    public void aCppCallShowsItsParameters() throws Exception {
+        open(new CppLanguage(activity, new File(root, "main.cpp"), root),
+                "int area(int w, int h);\n\nint main() {\n    return area(1, |);\n}\n");
+        assertEquals("[area(int w, int h)] 1", hint());
+        open(new CppLanguage(activity, new File(root, "main.c"), root),
+                "#include <string.h>\nint main(void) {\n    return strcmp(\"a\", |);\n}\n");
+        assertTrue(hint(), hint().startsWith("[strcmp(") && hint().endsWith("] 1"));
+    }
+
+    @Test
+    public void altEnterInCppChangesTheFile() throws Exception {
+        File source = new File(root, "main.cpp");
+        open(new CppLanguage(activity, source, root), "int main() {\n    std::vec|tor<int> v;\n}\n");
+        String before = text();
+        int caret = before.indexOf("tor<");
+        applyFirst(LanguageCompletions.cppIntentions(context, source, root, before, caret, caret),
+                Intentions.Kind.ADD_INCLUDE, before);
+        assertEquals("#include <vector>\n\n" + before, text());
+    }
+
+    @Test
+    public void aBuildScriptShowsParametersAndActions() throws Exception {
+        File script = new File(root, "build.gradle");
+        open(new GradleLanguage(activity, script, root),
+                "android {\n    defaultConfig {\n        buildConfigField 'String', |\n    }\n}\n");
+        assertEquals("[buildConfigField(type: String, name: String, value: String)] 1", hint());
+
+        open(new GradleLanguage(activity, script, root), "dependencies {\n    compile| 'a:b:1'\n}\n");
+        String before = text();
+        applyFirst(LanguageCompletions.gradleIntentions(script, before, before.indexOf(" 'a")),
+                Intentions.Kind.REPLACE_WITH, before);
+        assertEquals("    implementation 'a:b:1'", line(1));
+    }
+
+    /** The signatures shown, and which argument the caret is at. */
+    private String hint() throws Exception {
+        CompletionSettings.parameterHints = true;
+        assertTrue(onUi(() -> ParameterHintWindow.show(editor)));
+        await("the hint", () -> ParameterHintWindow.shownIn(editor) != null);
+        ParameterInfo info = onUi(() -> ParameterHintWindow.shownIn(editor));
+        return info.signatures + " " + info.currentIn(info.signatures.get(0));
+    }
+
+    private void applyFirst(List<Intentions.Intention> offered, Intentions.Kind kind, String before) {
+        assertFalse("nothing is offered", offered.isEmpty());
+        assertEquals(kind, offered.get(0).kind);
+        assertTrue(onUi(() -> IntentionApplier.apply(editor, offered.get(0), before)));
+    }
+
     // ── Kotlin ──────────────────────────────────────────────────────────────
 
     @Test
@@ -190,6 +240,100 @@ public class OtherLanguagesInstrumentedTest {
             }
             return false;
         });
+    }
+
+    @Test
+    public void afterACheckAValueHasTheMembersOfItsNewType() throws Exception {
+        open(new KotlinLanguage(activity, new File(root, "Main.kt"), root),
+                "fun f(x: Any) {\n    if (x is String) {\n        |\n    }\n}\n");
+        type("x.substr");
+        awaitFirst("substring");
+    }
+
+    @Test
+    public void aBranchOfWhenIsWrittenWithItsArrow() throws Exception {
+        open(new KotlinLanguage(activity, new File(root, "Main.kt"), root),
+                "enum class Color { RED, GREEN }\n\nfun f(c: Color) = when (c) {\n    Color.RED -> 1\n    |\n}\n");
+        type("GR");
+        awaitFirst("GREEN");
+        key(KeyEvent.KEYCODE_ENTER);
+        assertEquals("    Color.GREEN -> ", line(4));
+    }
+
+    @Test
+    public void aKotlinCallShowsItsParameters() throws Exception {
+        CompletionSettings.parameterHints = true;
+        open(new KotlinLanguage(activity, new File(root, "Main.kt"), root),
+                "fun send(to: String, times: Int = 1) {}\n\nfun main() {\n    send(\"a\", |)\n}\n");
+        assertTrue(onUi(() -> ParameterHintWindow.show(editor)));
+        await("the hint", () -> ParameterHintWindow.shownIn(editor) != null);
+        ParameterInfo info = onUi(() -> ParameterHintWindow.shownIn(editor));
+        assertEquals("[send(to: String, times: Int = …)]", info.signatures.toString());
+        assertEquals(1, info.currentIn(info.signatures.get(0)));
+    }
+
+    @Test
+    public void altEnterInKotlinChangesTheFile() throws Exception {
+        open(new KotlinLanguage(activity, new File(root, "Main.kt"), root),
+                "package demo\n\nval f = Fi|le(\"x\")\n");
+        String before = text();
+        int caret = before.indexOf("le(");
+        Intentions.Intention found = null;
+        long end = SystemClock.elapsedRealtime() + TIMEOUT_MS;
+        // The platform's classes are read in the background the first time.
+        while (found == null && SystemClock.elapsedRealtime() < end) {
+            for (Intentions.Intention i : LanguageCompletions.kotlinIntentions(context, root, before, caret, caret)) {
+                if (i.kind == Intentions.Kind.IMPORT_CLASS && i.subject.equals("java.io.File")) found = i;
+            }
+            SystemClock.sleep(50);
+        }
+        assertTrue("import java.io.File is offered", found != null);
+        final Intentions.Intention intention = found;
+        assertTrue(onUi(() -> IntentionApplier.apply(editor, intention, before)));
+        assertEquals("package demo\n\nimport java.io.File\n\nval f = File(\"x\")\n", text());
+    }
+
+    @Test
+    public void aBuildScriptOffersTheVersionCatalog() throws Exception {
+        File toml = new File(root, "gradle/libs.versions.toml");
+        assertTrue(toml.getParentFile().mkdirs());
+        Files.write(toml.toPath(), "[libraries]\nretrofit-core = \"com.squareup.retrofit2:retrofit:2.11.0\"\n".getBytes());
+        open(new GradleLanguage(activity, new File(root, "build.gradle.kts"), root),
+                "dependencies {\n    implementation(|)\n}\n");
+        type("retro");
+        awaitFirst("libs.retrofit.core");
+        key(KeyEvent.KEYCODE_ENTER);
+        assertEquals("    implementation(libs.retrofit.core)", line(1));
+    }
+
+    /**
+     * Needs a jar of kotlinx.coroutines on the device; without one it is skipped:
+     * {@code adb push kotlinx-coroutines-core-jvm.jar /data/local/tmp/} and
+     * {@code am instrument -e kotlinLibrary /data/local/tmp/kotlinx-coroutines-core-jvm.jar …}.
+     */
+    @Test
+    public void aKotlinLibrarysFunctionsAreOfferedAsKotlin() throws Exception {
+        String path = InstrumentationRegistry.getArguments().getString("kotlinLibrary");
+        org.junit.Assume.assumeTrue("no library given", path != null);
+        File repository = com.ccs.javadroid.maven.MavenPaths.localRepoDir(root);
+        assertTrue(repository.mkdirs());
+        Files.copy(new File(path).toPath(), new File(repository, "coroutines.jar").toPath());
+        long started = SystemClock.elapsedRealtime();
+        KotlinLibraryIndex library = JarIndex.of(new File(repository, "coroutines.jar"), false).kotlin();
+        long took = SystemClock.elapsedRealtime() - started;
+        android.util.Log.i("Completion", "read the library in " + took + " ms");
+        assertFalse("launch is read from the metadata",
+                library.extensionsOf("kotlinx.coroutines.CoroutineScope").isEmpty());
+        JavaCompletion.warmUp(context, root);
+        await("the library to be indexed", () -> JavaCompletion.World.of(context, root).jars.stream()
+                .anyMatch(jar -> jar.kotlin() != null));
+        open(new KotlinLanguage(activity, new File(root, "Main.kt"), root),
+                "import kotlinx.coroutines.runBlocking\n\nfun main() = runBlocking {\n    |\n}\n");
+        type("laun");
+        awaitFirst("launch");
+        key(KeyEvent.KEYCODE_ENTER);
+        assertTrue(text(), text().contains("import kotlinx.coroutines.launch\n"));
+        assertTrue(text(), line(4).startsWith("    launch {") || line(5).startsWith("    launch {"));
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────

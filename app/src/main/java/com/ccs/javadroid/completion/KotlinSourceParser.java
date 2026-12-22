@@ -68,6 +68,8 @@ final class KotlinSourceParser {
         @Nullable String type;
         /** Receiver type of an extension. */
         @Nullable String receiver;
+        /** For a library's {@code fun <T : Bound> T.name()}: the bound, which says who it is for. */
+        @Nullable String receiverBound;
         List<String> typeParameters = new ArrayList<>();
         List<Param> params = new ArrayList<>();
         boolean mutable;
@@ -141,6 +143,8 @@ final class KotlinSourceParser {
         final List<KtCallable> members = new ArrayList<>();
         final List<KtClass> nested = new ArrayList<>();
         @Nullable KtClass companionObject;
+        /** Qualified names of a sealed class's subclasses; known only for classes of libraries. */
+        final List<String> sealedSubclasses = new ArrayList<>();
         boolean hasPrimaryConstructor;
         /** {@code out}, {@code in} or empty for each of {@link #typeParameters}, as declared. */
         final List<String> typeParameterVariance = new ArrayList<>();

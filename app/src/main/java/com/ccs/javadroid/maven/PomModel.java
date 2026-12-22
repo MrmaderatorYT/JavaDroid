@@ -33,47 +33,55 @@ public class PomModel {
     public String resolveProperty(String raw) {
         if (raw == null) return null;
         String s = raw.trim();
-        if (s.startsWith("${") && s.endsWith("}")) {
-            String key = s.substring(2, s.length() - 1);
-
-            // Built-in project.* properties
-            switch (key) {
-                case "project.version":
-                    return version != null ? version : s;
-                case "project.groupId":
-                    return groupId != null ? groupId : s;
-                case "project.artifactId":
-                    return artifactId != null ? artifactId : s;
-                // A BOM refers to its own parent this way, and jackson-databind
-                // pins jackson-bom with it. Answerable now that the parent
-                // coordinates are actually read out of the pom.
-                case "project.parent.version":
-                    return parentVersion != null ? parentVersion : s;
-                case "project.parent.groupId":
-                    return parentGroupId != null ? parentGroupId : s;
-                case "project.parent.artifactId":
-                    return parentArtifactId != null ? parentArtifactId : s;
-                case "project.basedir":
-                    return ".";
-                case "project.build.sourceEncoding":
-                case "project.encoding":
-                    return properties.get("project.build.sourceEncoding") != null
-                            ? properties.get("project.build.sourceEncoding")
-                            : "UTF-8";
+        // One placeholder may lead to another; the limit is for those that lead in a circle.
+        for (int round = 0; round < 10 && s.contains("${"); round++) {
+            StringBuilder sb = new StringBuilder();
+            int from = 0;
+            for (int at = s.indexOf("${"); at >= 0; at = s.indexOf("${", from)) {
+                int end = s.indexOf('}', at);
+                if (end < 0) break;
+                String value = property(s.substring(at + 2, end));
+                sb.append(s, from, at).append(value != null ? value : s.substring(at, end + 1));
+                from = end + 1;
             }
-
-            // User-defined properties
-            String v = properties.get(key);
-            if (v != null) {
-                // Recursive resolution: ${${x}} chains
-                if (v.startsWith("${") && v.endsWith("}")) {
-                    return resolveProperty(v);
-                }
-                return v;
-            }
-            return s;
+            String replaced = sb.append(s.substring(from)).toString().trim();
+            if (replaced.equals(s)) break;
+            s = replaced;
         }
         return s;
+    }
+
+    /** The value behind a name, or null when nothing defines it. */
+    private String property(String key) {
+        switch (key) {
+            case "project.version":
+            case "pom.version":
+            case "version":
+                return version;
+            case "project.groupId":
+            case "pom.groupId":
+            case "groupId":
+                return groupId;
+            case "project.artifactId":
+            case "pom.artifactId":
+                return artifactId;
+            // A BOM refers to its own parent this way, and jackson-databind
+            // pins jackson-bom with it.
+            case "project.parent.version":
+                return parentVersion;
+            case "project.parent.groupId":
+                return parentGroupId;
+            case "project.parent.artifactId":
+                return parentArtifactId;
+            case "project.basedir":
+                return ".";
+            case "project.build.sourceEncoding":
+            case "project.encoding":
+                String encoding = properties.get("project.build.sourceEncoding");
+                return encoding != null ? encoding : "UTF-8";
+            default:
+                return properties.get(key);
+        }
     }
 
     /** Inherit missing coordinates from parent (if parent is set). */

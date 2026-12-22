@@ -5,13 +5,16 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /**
  * Full Maven dependency resolver: direct + transitive dependencies,
@@ -20,8 +23,6 @@ import java.util.Set;
 public final class MavenDependencyResolver {
 
     private static final String CENTRAL = "https://repo1.maven.org/maven2/";
-    /** Maximum recursion depth for transitive resolution */
-    private static final int MAX_DEPTH = 5;
 
     public interface Log {
         void onLine(String line);
@@ -44,11 +45,7 @@ public final class MavenDependencyResolver {
         repo.mkdirs();
 
         // Build a flat list of all resolved dependencies (deduplicated)
-        Set<String> visited = new HashSet<>();
-        List<ResolvedDep> all = new ArrayList<>();
-
-        List<PomModel.MavenDependency> directDeps = pom.compileDependencies();
-        resolveRecursive(projectRoot, repo, pom, directDeps, all, visited, 0, MAX_DEPTH, log);
+        List<DependencyGraph.Library> all = DependencyGraph.resolve(pom, false, poms(repo, pom, log), log);
 
         // Download JARs (and verify SHA1) for all resolved deps
         List<File> jars = downloadAll(repo, pom.repositories, all, log);
@@ -82,136 +79,31 @@ public final class MavenDependencyResolver {
         File repo = MavenPaths.localRepoDir(projectRoot);
         repo.mkdirs();
 
-        Set<String> visited = new HashSet<>();
-        List<ResolvedDep> all = new ArrayList<>();
-
-        List<PomModel.MavenDependency> testDeps = new ArrayList<>();
-        for (PomModel.MavenDependency d : pom.dependencies) {
-            String sc = d.scope == null ? "" : d.scope.trim();
-            if ("test".equalsIgnoreCase(sc)) testDeps.add(d);
-        }
-        resolveRecursive(projectRoot, repo, pom, testDeps, all, visited, 0, MAX_DEPTH, log);
-
+        List<DependencyGraph.Library> all = DependencyGraph.resolve(pom, true, poms(repo, pom, log), log);
         return downloadAll(repo, pom.repositories, all, log);
         } finally {
             if (timer != null) timer.close();
         }
     }
 
-    // ─── Transitive resolution ──────────────────────────────────────────────
-
-    /**
-     * Recursively resolve dependencies.
-     * @param visited keys in format "groupId:artifactId" — prevents infinite recursion
-     */
-    private static void resolveRecursive(File projectRoot, File repo, PomModel pom,
-                                          List<PomModel.MavenDependency> deps,
-                                          List<ResolvedDep> result,
-                                          Set<String> visited,
-                                          int depth, int maxDepth,
-                                          Log log) {
-        if (depth >= maxDepth) return;
-
-        for (PomModel.MavenDependency d : deps) {
-            if (d.version == null || d.version.isEmpty()) {
-                // Try to fill version from dependencyManagement
-                String managedVersion = findManagedVersion(pom, d.groupId, d.artifactId);
-                if (managedVersion != null) {
-                    d.version = managedVersion;
-                } else {
-                    if (log != null) log.onLine("Skip (no version): " + d.key());
-                    continue;
-                }
-            }
-
-            String key = d.key();
-            if (visited.contains(key)) continue;
-            visited.add(key);
-
-            result.add(new ResolvedDep(d.groupId, d.artifactId, d.version));
-
-            if (log != null) log.onLine("Resolving: " + d.groupId + ":" + d.artifactId + ":" + d.version);
-
-            // Download and parse the dependency's own POM to find transitive deps
-            File depPomFile = cacheDependencyPom(repo, d.groupId, d.artifactId, d.version, pom.repositories, log);
-            if (depPomFile != null && depPomFile.exists()) {
-                try {
-                    PomModel depPom = PomParser.parse(depPomFile);
-                    // Walk the whole parent chain, not one step of it: a version
-                    // like ${jackson.version.core} is declared in a BOM two or
-                    // three POMs up, and stopping at the immediate parent leaves
-                    // the placeholder in the download URL — which 404s.
-                    PomModel ancestor = depPom;
-                    for (int up = 0; up < MAX_PARENT_DEPTH && ancestor.parentGroupId != null; up++) {
-                        PomModel parentPom = PomParser.parseRemoteParent(
-                                ancestor.parentGroupId, ancestor.parentArtifactId,
-                                ancestor.parentVersion);
-                        if (parentPom == null) break;
-                        depPom.mergeParentProperties(parentPom.properties);
-                        ancestor = parentPom;
-                    }
-                    // Parsing already substituted once, before any of those
-                    // properties existed, so the versions have to be resolved
-                    // again now that they do.
-                    depPom.applyProperties();
-                    if (log != null) {
-                        // Says which property could not be found, rather than
-                        // letting a literal ${...} reach a download URL and come
-                        // back as an unexplained 404.
-                        for (PomModel.MavenDependency t : depPom.compileDependencies()) {
-                            if (t.version != null && t.version.contains("${")) {
-                                log.onLine("Unresolved property in " + key + " → "
-                                        + t.groupId + ":" + t.artifactId + ":" + t.version);
-                            }
-                        }
-                    }
-
-                    List<PomModel.MavenDependency> transitive = depPom.compileDependencies();
-
-                    // Apply this dependency's exclusions
-                    transitive = filterExclusions(transitive, d.exclusions);
-
-                    resolveRecursive(projectRoot, repo, pom, transitive, result, visited,
-                            depth + 1, maxDepth, log);
+    /** POMs from the local repository, fetched into it when they are not there yet. */
+    private static EffectivePom.Source poms(File repo, PomModel project, Log log) {
+        Map<String, PomModel> read = new HashMap<>();
+        return (groupId, artifactId, version) -> {
+            String id = groupId + ":" + artifactId + ":" + version;
+            if (read.containsKey(id)) return read.get(id);
+            PomModel pom = null;
+            File file = cacheDependencyPom(repo, groupId, artifactId, version, project.repositories, log);
+            if (file != null) {
+                try (Reader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
+                    pom = PomParser.read(reader);
                 } catch (Exception e) {
-                    if (log != null) log.onLine("Warning: could not parse POM for " + key + ": " + e.getMessage());
+                    if (log != null) log.onLine("Warning: could not parse POM for " + id + ": " + e.getMessage());
                 }
             }
-        }
-    }
-
-    /**
-     * Find a managed version in dependencyManagement for the given artifact.
-     */
-    private static String findManagedVersion(PomModel pom, String groupId, String artifactId) {
-        for (PomModel.MavenDependency dm : pom.dependencyManagement) {
-            if (groupId.equals(dm.groupId) && artifactId.equals(dm.artifactId) && dm.version != null) {
-                return pom.resolveProperty(dm.version);
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Remove transitive dependencies that match any exclusion.
-     */
-    /** Parent chains are short; this only stops a cycle from spinning. */
-    private static final int MAX_PARENT_DEPTH = 8;
-
-    private static List<PomModel.MavenDependency> filterExclusions(
-            List<PomModel.MavenDependency> deps, List<PomModel.MavenDependency> exclusions) {
-        if (exclusions == null || exclusions.isEmpty()) return deps;
-        List<PomModel.MavenDependency> filtered = new ArrayList<>();
-        outer:
-        for (PomModel.MavenDependency d : deps) {
-            for (PomModel.MavenDependency ex : exclusions) {
-                boolean matchG = "*".equals(ex.groupId) || ex.groupId.equals(d.groupId);
-                boolean matchA = "*".equals(ex.artifactId) || ex.artifactId.equals(d.artifactId);
-                if (matchG && matchA) continue outer;
-            }
-            filtered.add(d);
-        }
-        return filtered;
+            read.put(id, pom);
+            return pom;
+        };
     }
 
     // ─── POM caching ────────────────────────────────────────────────────────
@@ -269,10 +161,11 @@ public final class MavenDependencyResolver {
      */
     private static List<File> downloadAll(File localRepoRoot,
                                           List<PomModel.MavenRepository> customRepos,
-                                          List<ResolvedDep> deps,
+                                          List<DependencyGraph.Library> deps,
                                           Log log) throws IOException {
         List<File> jars = new ArrayList<>();
-        for (ResolvedDep d : deps) {
+        for (DependencyGraph.Library d : deps) {
+            if (!d.hasJar) continue;
             File jar = downloadJarWithVerify(localRepoRoot, customRepos, d, log);
             if (jar != null && jar.exists()) jars.add(jar);
         }
@@ -281,8 +174,9 @@ public final class MavenDependencyResolver {
 
     private static File downloadJarWithVerify(File localRepoRoot,
                                                List<PomModel.MavenRepository> customRepos,
-                                               ResolvedDep d, Log log) {
-        String jarFileName = d.artifactId + "-" + d.version + ".jar";
+                                               DependencyGraph.Library d, Log log) {
+        String jarFileName = d.artifactId + "-" + d.version
+                + (d.classifier == null ? "" : "-" + d.classifier) + ".jar";
         String path = d.groupId.replace('.', '/') + "/" + d.artifactId + "/" + d.version + "/" + jarFileName;
 
         File destDir = new File(localRepoRoot, d.groupId.replace('.', '/') + "/" + d.artifactId + "/" + d.version);
@@ -429,11 +323,5 @@ public final class MavenDependencyResolver {
             c.disconnect();
         }
         return dest;
-    }
-
-    /** Internal representation of a resolved dependency (deduplicated). */
-    private static class ResolvedDep {
-        final String groupId, artifactId, version;
-        ResolvedDep(String g, String a, String v) { groupId = g; artifactId = a; version = v; }
     }
 }

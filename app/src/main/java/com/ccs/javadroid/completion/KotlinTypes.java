@@ -79,6 +79,8 @@ final class KotlinTypes {
         List<String> paramTypes = Collections.emptyList();
         List<Boolean> paramDefaults = Collections.emptyList();
         boolean vararg;
+        /** Which parameter is the vararg, when it is not the last. */
+        int varargAt = -1;
         List<String> typeParameters = Collections.emptyList();
         int depth;
         boolean isStatic;
@@ -108,6 +110,11 @@ final class KotlinTypes {
         Member(Kind kind, String name) {
             this.kind = kind;
             this.name = name;
+        }
+
+        /** Which parameter takes any number of arguments, or -1. */
+        int varargIndex() {
+            return !vararg ? -1 : varargAt >= 0 ? varargAt : paramTypes.size() - 1;
         }
 
         boolean isCallable() {
@@ -219,18 +226,35 @@ final class KotlinTypes {
     @NonNull final KtFile buffer;
     @Nullable final KotlinProjectIndex project;
     @NonNull final TypeEnvironment env;
+    /** The libraries that are written in Kotlin. */
+    final List<KotlinLibraryIndex> libraries = new ArrayList<>();
     /** Classes declared inside function bodies around the caret. */
     final List<KtClass> localClasses = new ArrayList<>();
     private final Map<String, Object> resolved = new HashMap<>();
     private final Map<String, List<Member>> memberCache = new HashMap<>();
     private final Map<String, Set<String>> javaSupers = new HashMap<>();
     private static final Object ABSENT = new Object();
+    private boolean strict;
 
     KotlinTypes(@NonNull KtFile buffer, @Nullable KotlinProjectIndex project,
                 @NonNull TypeEnvironment env) {
         this.buffer = buffer;
         this.project = project;
         this.env = env;
+        for (JarIndex jar : env.jars) {
+            KotlinLibraryIndex library = jar.kotlin();
+            if (library != null) libraries.add(library);
+        }
+    }
+
+    /** Whether the buffer can use a top-level declaration of another file by its bare name. */
+    boolean isVisible(@NonNull KtCallable c) {
+        String pkg = c.file.packageName;
+        if (pkg.equals(buffer.packageName)) return true;
+        for (Import imp : buffer.imports) {
+            if (imp.alias == null && (imp.name.equals(pkg + "." + c.name) || imp.name.equals(pkg + ".*"))) return true;
+        }
+        return false;
     }
 
     // ── Types as text ───────────────────────────────────────────────────────
@@ -460,6 +484,7 @@ final class KotlinTypes {
         TypeInfo lang = env.findQualified("java.lang." + name);
         if (lang != null) return new ClassRef(null, lang);
 
+        if (strict) return null;
         // Past this point the code would not compile as written.
         if (project != null) {
             KtClass unique = project.uniqueBySimpleName(name);
@@ -482,6 +507,7 @@ final class KotlinTypes {
         }
         KtClass k = buffer.byQualifiedName(qualifiedName);
         if (k == null && project != null) k = project.find(qualifiedName);
+        for (int i = 0; k == null && i < libraries.size(); i++) k = libraries.get(i).find(qualifiedName);
         if (k == null && qualifiedName.startsWith("kotlin.")) {
             k = KotlinStdLibrary.file().byQualifiedName(qualifiedName);
             if (k == null && KotlinStdLibrary.isDefaultPackage(Types.packageOf(qualifiedName))) {
@@ -496,6 +522,15 @@ final class KotlinTypes {
                 if (!file.packageName.equals(pkg)) continue;
                 String alias = file.typeAliases.get(simple);
                 if (alias != null) return resolveName(Types.erasure(stripNullable(alias)), file, null, 3);
+            }
+        }
+        if (!libraries.isEmpty()) {
+            for (KotlinLibraryIndex library : libraries) {
+                KtFile file = library.file(Types.packageOf(qualifiedName));
+                String alias = file == null ? null : file.typeAliases.get(Types.simpleName(qualifiedName));
+                if (alias != null && !isFunctionType(alias)) {
+                    return resolveName(Types.erasure(stripNullable(alias)), file, null, 3);
+                }
             }
         }
         TypeInfo java = env.findQualified(qualifiedName);
@@ -552,6 +587,17 @@ final class KotlinTypes {
     }
 
     // ── Members ─────────────────────────────────────────────────────────────
+
+    /** A class name as the language itself resolves it, with no guessing at a missing import. */
+    @Nullable
+    ClassRef resolveAsWritten(@NonNull String name, @Nullable KtClass enclosing) {
+        strict = true;
+        try {
+            return resolveName(name, buffer, enclosing, 0);
+        } finally {
+            strict = false;
+        }
+    }
 
     /** Everything reachable through a value of {@code type}: its own members, inherited ones, extensions. */
     @NonNull
@@ -635,6 +681,9 @@ final class KotlinTypes {
                 c.add(type);
             }
             for (Member m : c.out) m.isStatic = true;
+            // The object is a value too: GlobalScope.launch, Json.decodeFromString.
+            KtClass value = k.isObject() ? k : k.companionObject;
+            if (value != null) c.extensions(value.qualifiedName);
         } else {
             TypeInfo info = ref.java;
             for (MemberCollector.Found f : MemberCollector.collect(env, info.qualifiedName,
@@ -678,7 +727,10 @@ final class KotlinTypes {
                 out.paramNames.add(p.name);
                 out.paramTypes.add(p.type == null ? "" : substitute(p.type, bindings));
                 out.paramDefaults.add(p.hasDefault);
-                if (p.vararg) out.vararg = true;
+                if (p.vararg) {
+                    out.vararg = true;
+                    out.varargAt = out.paramNames.size() - 1;
+                }
             }
         }
         out.typeParameters = m.typeParameters;
@@ -955,6 +1007,20 @@ final class KotlinTypes {
         /** Extension functions and properties the user's own code declares for this type. */
         void extensions(String receiverType) {
             extensions(buffer.callables, receiverType);
+            projectExtensions(receiverType);
+            for (KotlinLibraryIndex library : libraries) {
+                extensions(library.extensionsOf("Any"), receiverType);
+                for (String name : new ArrayList<>(visited)) {
+                    extensions(library.extensionsOf(name), receiverType);
+                    // Kotlin's own types go by their simple names there.
+                    if (name.startsWith("kotlin.")) {
+                        extensions(library.extensionsOf(Types.simpleName(name)), receiverType);
+                    }
+                }
+            }
+        }
+
+        private void projectExtensions(String receiverType) {
             if (project == null) return;
             List<KtCallable> candidates = new ArrayList<>();
             for (KtCallable c : project.callables()) {

@@ -3,6 +3,7 @@ package com.ccs.javadroid.completion;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.ccs.javadroid.gradle.GradleVersionCatalog;
 import com.ccs.javadroid.completion.GradleDsl.Entry;
 import com.ccs.javadroid.completion.GradleDsl.Node;
 import com.ccs.javadroid.completion.GradleDsl.Value;
@@ -114,6 +115,8 @@ final class GradleCompletionEngine {
     /** The blocks around the caret, the script itself first; null where a block is unknown. */
     private final List<Node> path = new ArrayList<>();
     private final Map<String, Candidate> found = new LinkedHashMap<>();
+    /** What {@code libs} stands for in this script; null when the build has no version catalog. */
+    @Nullable private final GradleVersionCatalog catalog;
     /** The quote the script's own strings use. */
     private final char quote;
 
@@ -126,7 +129,10 @@ final class GradleCompletionEngine {
     private int replaceFrom = -1;
     @Nullable private Boolean assigns;
 
-    private GradleCompletionEngine(CharSequence source, int caret, boolean kotlin, boolean settings) {
+    private GradleCompletionEngine(CharSequence source, int caret, boolean kotlin, boolean settings,
+                                   @Nullable GradleVersionCatalog catalog) {
+        // The catalog is made by the settings script, so it does not exist inside it.
+        this.catalog = settings ? null : catalog;
         this.kotlin = kotlin;
         this.settings = settings;
         this.scan = GradleScriptScanner.scan(source, caret, kotlin);
@@ -144,7 +150,15 @@ final class GradleCompletionEngine {
     @NonNull
     static JavaCompletionEngine.Result complete(@NonNull CharSequence source, int caret,
                                                 boolean kotlinDsl, boolean settingsScript) {
-        return new GradleCompletionEngine(source, caret, kotlinDsl, settingsScript).run();
+        return complete(source, caret, kotlinDsl, settingsScript, null);
+    }
+
+    /** The same, for a script of a build that has a version catalog. */
+    @NonNull
+    static JavaCompletionEngine.Result complete(@NonNull CharSequence source, int caret,
+                                                boolean kotlinDsl, boolean settingsScript,
+                                                @Nullable GradleVersionCatalog catalog) {
+        return new GradleCompletionEngine(source, caret, kotlinDsl, settingsScript, catalog).run();
     }
 
     private JavaCompletionEngine.Result run() {
@@ -563,6 +577,15 @@ final class GradleCompletionEngine {
         }
         // name().member: what the call returns is not something the model knows.
         boolean partial = first >= 1 && statement.get(first - 1).is(".");
+        if (catalog != null && !partial && !qualifier.isEmpty() && qualifier.get(0).equals("libs")) {
+            Value wanted = Value.NONE;
+            if (first >= 1 && statement.get(0).type == GradleScriptScanner.IDENT) {
+                Entry assigned = lookup(Collections.<String>emptyList(), statement.get(0).text);
+                if (assigned != null) wanted = assigned.value;
+            }
+            catalogEntries(qualifier.subList(1, qualifier.size()), wanted);
+            return result(true);
+        }
         Node node = qualifier.isEmpty() || partial ? null : resolve(qualifier);
         if (node == null) {
             words();
@@ -696,7 +719,9 @@ final class GradleCompletionEngine {
                 || last.is(",") || last.is(":");
         if (direct && key != null) {
             Entry entry = lookup(owner, key);
-            expected(entry != null ? entry.value : GradleDsl.valueOf(key), statement, inParentheses);
+            Value wanted = entry != null ? entry.value : GradleDsl.valueOf(key);
+            catalogValues(key, wanted);
+            expected(wanted, statement, inParentheses);
         }
         // With nothing typed only the values that are certain: a list of everything
         // that could be an expression would open after every space.
@@ -722,6 +747,87 @@ final class GradleCompletionEngine {
         keywords(kotlin ? KOTLIN_EXPRESSIONS : GROOVY_EXPRESSIONS, T_KEYWORD);
         words();
         return result(true);
+    }
+
+    // ── The version catalog ─────────────────────────────────────────────────
+
+    /** What follows {@code libs.}, the kind of entry that belongs in this place first. */
+    private void catalogEntries(List<String> qualifier, Value wanted) {
+        StringBuilder path = new StringBuilder();
+        for (String part : qualifier) path.append(part).append('.');
+        String prefix = path.toString();
+        Node inner = innermost();
+        String block = inner == null ? "" : inner.label;
+        int order = 0;
+        for (GradleVersionCatalog.Item item : catalog.items) {
+            if (!item.accessor.startsWith(prefix)) continue;
+            boolean fits;
+            switch (item.kind) {
+                case PLUGIN: fits = block.equals("plugins"); break;
+                case VERSION: fits = !block.equals("plugins") && !block.equals("dependencies"); break;
+                default: fits = block.equals("dependencies"); break;
+            }
+            Candidate c = catalogEntry(item, item.accessor.substring(prefix.length()), wanted);
+            c.tier = fits ? T_VALUE : T_VALUE_NAME;
+            c.depth = order++;
+            offerAnywhere(c);
+        }
+    }
+
+    /**
+     * Catalog entries written in full where one is expected: a library in
+     * {@code implementation(…)}, a plugin in {@code alias(…)}, a version where
+     * a number or a string goes. Any part of the name finds them, so
+     * {@code implementation(retro} is enough for {@code libs.squareup.retrofit}.
+     */
+    private void catalogValues(String key, Value wanted) {
+        if (catalog == null) return;
+        Node inner = innermost();
+        String block = inner == null ? "" : inner.label;
+        boolean plugins = key.equals("alias") && block.equals("plugins");
+        boolean libraries = wanted == Value.DEPENDENCY || block.equals("dependencies")
+                && (key.equals("platform") || key.equals("enforcedPlatform"));
+        // A version is one value among many that would do, so it waits for a letter.
+        boolean versions = (wanted == Value.NUMBER || wanted == Value.STRING) && !typed.isEmpty();
+        int order = 0;
+        for (GradleVersionCatalog.Item item : catalog.items) {
+            order++;
+            boolean fits;
+            switch (item.kind) {
+                case PLUGIN: fits = plugins; break;
+                case VERSION: fits = versions; break;
+                default: fits = libraries; break;
+            }
+            if (!fits) continue;
+            Candidate c = catalogEntry(item, "libs." + item.accessor, wanted);
+            c.tier = T_VALUE;
+            c.bonus += 10;
+            c.depth = order;
+            offerAnywhere(c);
+        }
+    }
+
+    private Candidate catalogEntry(GradleVersionCatalog.Item item, String name, Value wanted) {
+        Candidate c = new Candidate(Candidate.Kind.PROPERTY, name);
+        c.typeText = item.description;
+        if (item.kind == GradleVersionCatalog.Kind.VERSION) {
+            // An accessor holds a provider; the value has to be taken out of it.
+            c.tail = ".get()";
+            if (wanted == Value.NUMBER) c.tail += kotlin ? ".toInt()" : ".toInteger()";
+            c.insertText = name + c.tail;
+        }
+        return c;
+    }
+
+    /** Offers a dotted name that any part of may have been typed. */
+    private void offerAnywhere(Candidate c) {
+        boolean before = anywhere;
+        anywhere = true;
+        try {
+            offer(c);
+        } finally {
+            anywhere = before;
+        }
     }
 
     private boolean matchesMember(Node node) {

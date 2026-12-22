@@ -47,6 +47,11 @@ final class SecurityRules {
             Pattern.compile("-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     };
 
+    /** What each of the formats above begins with, in the same order. */
+    private static final String[] KNOWN_KEY_PREFIXES = {
+            "\"AKIA", "\"gh", "\"sk-", "\"AIza", "\"xox", "\"eyJ", "-----BEGIN ",
+    };
+
     /** A credentials-bearing URL: scheme://user:password@host */
     private static final Pattern P_URL_CREDENTIALS = Pattern.compile(
             "\"[a-zA-Z][a-zA-Z0-9+.-]*://[^\"/\\s:@]+:[^\"/\\s:@]+@");
@@ -76,6 +81,9 @@ final class SecurityRules {
 
     /** String concatenation joining a literal to an expression. */
     private static final Pattern P_CONCAT = Pattern.compile("\"\\s*\\+|\\+\\s*\"");
+
+    /** Kotlin: a value inside the text. A constant, such as the name of a table, is written in capitals. */
+    private static final Pattern P_SQL_TEMPLATE = Pattern.compile("\\$\\{?[a-z]");
 
     /** String.format / printf-style building of a statement. */
     private static final Pattern P_SQL_FORMAT = Pattern.compile(
@@ -146,16 +154,19 @@ final class SecurityRules {
         // same line: `apiKey = "AKIA…"` matches both, and reporting one line
         // twice makes the list look padded. The vendor message is the more
         // useful of the two anyway — it says revoke the key, not just move it.
+        // Most lines have neither a string nor a key block, and nothing below applies to them.
+        boolean literal = line.indexOf('"') >= 0;
+        if (!literal && !line.contains("-----BEGIN")) return;
         boolean vendorKey = false;
-        for (Pattern p : P_KNOWN_KEY_FORMATS) {
-            if (p.matcher(line).find()) {
+        for (int i = 0; i < P_KNOWN_KEY_FORMATS.length; i++) {
+            if (line.contains(KNOWN_KEY_PREFIXES[i]) && P_KNOWN_KEY_FORMATS[i].matcher(line).find()) {
                 out.add(item(ctx, R.string.sec_vendor_key, f, lineNo));
                 vendorKey = true;
                 break;
             }
         }
 
-        if (!vendorKey) {
+        if (!vendorKey && literal && line.indexOf('=') >= 0) {
             Matcher m = P_SECRET_ASSIGN.matcher(line);
             while (m.find()) {
                 String value = m.group(2);
@@ -167,13 +178,14 @@ final class SecurityRules {
             }
         }
 
-        if (P_URL_CREDENTIALS.matcher(line).find()) {
+        if (line.contains("://") && P_URL_CREDENTIALS.matcher(line).find()) {
             out.add(item(ctx, R.string.sec_url_credentials, f, lineNo));
         }
     }
 
     private static void checkSqlInjection(Context ctx, String line, File f, int lineNo,
                                           List<ProblemItem> out) {
+        if (line.indexOf('"') < 0) return;
         boolean hasSqlLiteral = P_SQL_LITERAL.matcher(line).find();
 
         // The point of the rule: SQL text alone is fine — a fully parameterised
@@ -181,48 +193,58 @@ final class SecurityRules {
         // being glued to an expression.
         if (hasSqlLiteral && P_CONCAT.matcher(line).find()) {
             out.add(item(ctx, R.string.sec_sql_concat, f, lineNo));
-        } else if (P_SQL_FORMAT.matcher(line).find()) {
+        } else if (LineShape.containsIgnoreCase(line, "format") && P_SQL_FORMAT.matcher(line).find()) {
             out.add(item(ctx, R.string.sec_sql_format, f, lineNo));
         } else if (hasSqlLiteral && P_RAW_EXEC.matcher(line).find()
                 && line.contains("+")) {
             out.add(item(ctx, R.string.sec_sql_raw_exec, f, lineNo));
+        } else if (hasSqlLiteral && line.indexOf('$') >= 0 && StaticAnalyzer.isKotlin(f)
+                && P_SQL_TEMPLATE.matcher(line).find() && P_RAW_EXEC.matcher(line).find()) {
+            out.add(item(ctx, R.string.sec_sql_concat, f, lineNo));
         }
     }
 
     private static void checkCrypto(Context ctx, String line, File f, int lineNo,
                                     List<ProblemItem> out) {
-        Matcher hash = P_WEAK_HASH.matcher(line);
-        if (hash.find()) {
-            out.add(item(ctx, R.string.sec_weak_hash, f, lineNo, hash.group(1)));
+        boolean call = line.indexOf('(') >= 0;
+        if (call && line.indexOf('"') >= 0 && LineShape.containsIgnoreCase(line, "getInstance")) {
+            Matcher hash = P_WEAK_HASH.matcher(line);
+            if (hash.find()) {
+                out.add(item(ctx, R.string.sec_weak_hash, f, lineNo, hash.group(1)));
+            }
+            Matcher cipher = P_WEAK_CIPHER.matcher(line);
+            if (cipher.find()) {
+                out.add(item(ctx, R.string.sec_weak_cipher, f, lineNo, cipher.group(1)));
+            }
         }
-        Matcher cipher = P_WEAK_CIPHER.matcher(line);
-        if (cipher.find()) {
-            out.add(item(ctx, R.string.sec_weak_cipher, f, lineNo, cipher.group(1)));
-        }
-        if (P_TRUST_ALL.matcher(line).find()) {
+        boolean trust = call && (line.indexOf('}') >= 0 || line.contains("->"))
+                || line.indexOf('_') >= 0 && LineShape.containsIgnoreCase(line, "ALLOW_ALL");
+        if (trust && P_TRUST_ALL.matcher(line).find()) {
             out.add(item(ctx, R.string.sec_trust_all_certs, f, lineNo));
         }
-        if (P_HTTP_URL.matcher(line).find()) {
+        if (line.contains("\"http://") && P_HTTP_URL.matcher(line).find()) {
             out.add(item(ctx, R.string.sec_cleartext_http, f, lineNo));
         }
         // Only flagged where the surrounding line says it is security-relevant;
         // Random() in a game loop is nobody's problem.
-        if (P_INSECURE_RANDOM_SEC.matcher(line).find() && looksSecurityRelevant(line)) {
+        if (call && LineShape.containsIgnoreCase(line, "random") && looksSecurityRelevant(line)
+                && P_INSECURE_RANDOM_SEC.matcher(line).find()) {
             out.add(item(ctx, R.string.sec_insecure_random, f, lineNo));
         }
     }
 
     private static void checkAndroid(Context ctx, String line, File f, int lineNo,
                                      List<ProblemItem> out) {
-        if (P_WORLD_MODE.matcher(line).find()) {
+        if (line.contains("MODE_WORLD_") && P_WORLD_MODE.matcher(line).find()) {
             out.add(item(ctx, R.string.sec_world_accessible, f, lineNo));
         }
         if (line.contains("addJavascriptInterface(")) {
             out.add(item(ctx, R.string.sec_js_interface, f, lineNo));
-        } else if (P_WEBVIEW_JS.matcher(line).find() && line.contains("loadUrl")) {
+        } else if (line.contains("loadUrl") && P_WEBVIEW_JS.matcher(line).find()) {
             out.add(item(ctx, R.string.sec_webview_js, f, lineNo));
         }
-        if (P_EXTERNAL_STORAGE_SECRET.matcher(line).find() && looksSecurityRelevant(line)) {
+        if (LineShape.containsIgnoreCase(line, "getExternalStorage") && looksSecurityRelevant(line)
+                && P_EXTERNAL_STORAGE_SECRET.matcher(line).find()) {
             out.add(item(ctx, R.string.sec_secret_on_external, f, lineNo));
         }
     }
@@ -250,6 +272,6 @@ final class SecurityRules {
             // no resources, and an empty message beats a crash.
             message = "";
         }
-        return new ProblemItem(ProblemItem.Severity.SECURITY, message, f, line);
+        return new ProblemItem(ProblemItem.Severity.SECURITY, message, f, line, res);
     }
 }

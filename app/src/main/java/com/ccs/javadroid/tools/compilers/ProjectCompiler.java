@@ -700,12 +700,12 @@ public final class ProjectCompiler {
         new Handler(Looper.getMainLooper()).post(() -> cb.onResult(r));
     }
 
-    public static List<ProblemItem> buildProblemsList(File projectRoot, String ecjErr, File remapSourceFile) {
+    public static List<ProblemItem> buildProblemsList(Context ctx, File projectRoot, String ecjErr, File remapSourceFile) {
         List<ProblemItem> problems = new ArrayList<>(EcjProblemParser.remapToLogicalFile(
                 EcjProblemParser.parse(ecjErr, projectRoot), remapSourceFile));
         if (projectRoot != null) {
             List<File> sources = ProjectScanner.listJavaSources(projectRoot);
-            problems.addAll(StaticAnalyzer.analyze(projectRoot, sources));
+            problems.addAll(StaticAnalyzer.analyze(ctx, projectRoot, sources));
         }
         return problems;
     }
@@ -713,7 +713,7 @@ public final class ProjectCompiler {
     public static void postCompileFailure(Callback cb, Context ctx, File projectRoot, String ecjErr,
                                           File remapSourceFile, String fullResultText) {
         if (cb == null) return;
-        final List<ProblemItem> toPost = buildProblemsList(projectRoot, ecjErr, remapSourceFile);
+        final List<ProblemItem> toPost = buildProblemsList(ctx, projectRoot, ecjErr, remapSourceFile);
         new Handler(Looper.getMainLooper()).post(() -> {
             cb.onProblems(toPost);
             cb.onResult(fullResultText);
@@ -723,7 +723,7 @@ public final class ProjectCompiler {
     public static void postProblems(Callback cb, Context ctx, File projectRoot, String ecjErr,
                                     File remapSourceFile) {
         if (cb == null) return;
-        final List<ProblemItem> toPost = buildProblemsList(projectRoot, ecjErr, remapSourceFile);
+        final List<ProblemItem> toPost = buildProblemsList(ctx, projectRoot, ecjErr, remapSourceFile);
         new Handler(Looper.getMainLooper()).post(() -> cb.onProblems(toPost));
     }
 

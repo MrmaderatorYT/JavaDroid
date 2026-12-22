@@ -228,6 +228,73 @@ final class CppCompletionEngine {
         return new CppCompletionEngine(source, caret, world).run();
     }
 
+    /** A declaration that a name in the text may mean, and what it takes to mean it. */
+    static final class Meaning {
+        @NonNull final CppSymbol symbol;
+        /** The template arguments of the class it is a member of. */
+        @Nullable final Map<String, CppType> bindings;
+        /** The header still to be included, or null. */
+        @Nullable final String include;
+        /** What has to stand before the name, {@code std::}; empty when nothing does. */
+        @NonNull final String qualifier;
+
+        Meaning(CppSymbol symbol, @Nullable Map<String, CppType> bindings, @Nullable String include,
+                String qualifier) {
+            this.symbol = symbol;
+            this.bindings = bindings;
+            this.include = include;
+            this.qualifier = qualifier;
+        }
+    }
+
+    /** What the name that ends at the caret means, when that is what was asked for instead of suggestions. */
+    @Nullable private List<Meaning> meanings;
+
+    /** Reads the text around the name that ends at {@code nameEnd}: {@link #meanings()}, {@link #typer()}. */
+    @NonNull
+    static CppCompletionEngine analysis(@NonNull CharSequence source, int nameEnd, @NonNull CppWorld world) {
+        CppCompletionEngine engine = new CppCompletionEngine(source, nameEnd, world);
+        engine.meanings = new ArrayList<>();
+        engine.run();
+        return engine;
+    }
+
+    @NonNull
+    List<Meaning> meanings() {
+        return meanings == null ? Collections.<Meaning>emptyList() : meanings;
+    }
+
+    /** Null where there is no code, as in a comment. */
+    @Nullable
+    CppTyper typer() {
+        return typer;
+    }
+
+    @Nullable
+    CppUnit.Region function() {
+        return function;
+    }
+
+    CppUnit buffer() {
+        return buffer;
+    }
+
+    CppIndex index() {
+        return index;
+    }
+
+    /** Whether the name is a variable or a template parameter of the code around it. */
+    boolean namesLocal() {
+        if (scope == null || scope.find(prefix) != null) return true;
+        for (TemplateParam tp : templateParams) if (tp.name.equals(prefix)) return true;
+        return false;
+    }
+
+    private void note(CppSymbol s, @Nullable Map<String, CppType> bindings, @Nullable String include,
+                      String qualifier) {
+        if (meanings != null && s.name.equals(prefix)) meanings.add(new Meaning(s, bindings, include, qualifier));
+    }
+
     private JavaCompletionEngine.Result run() {
         if (inComment() || inLiteral()) return none();
         Token directive = directiveAtCaret();
@@ -1109,6 +1176,7 @@ final class CppCompletionEngine {
                 || s.name.startsWith("~")) {
             return null;
         }
+        note(s, m.owner.bindings, null, "");
         Candidate c = new Candidate(memberKind(s), s.name);
         c.tier = T_MEMBER - Math.min(4, m.depth) * 20;
         c.depth = m.depth;
@@ -1472,6 +1540,7 @@ final class CppCompletionEngine {
                 include = header;
             }
         }
+        note(s, null, include, qualifier);
         Candidate c = new Candidate(s.kind == CppSymbol.Kind.FUNCTION ? Candidate.Kind.FUNCTION
                 : s.kind == CppSymbol.Kind.VARIABLE ? Candidate.Kind.FIELD
                 : s.kind == CppSymbol.Kind.ENUMERATOR ? Candidate.Kind.ENUM_CONSTANT

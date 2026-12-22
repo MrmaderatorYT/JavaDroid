@@ -25,4 +25,10 @@
     <string name="maven_phase_no_site">Site generation needs the Maven site plugin, which does not run on device.</string>
     <string name="maven_phase_no_deploy">Deploying to a remote repository is not supported. Use install for the local repository.</string>
 
+    <string name="maven_no_sources">The project has no source files (.java or .kt)</string>
+    <string name="maven_no_classes">Compilation produced no .class files</string>
+    <string name="maven_compile_first">Run compile first.</string>
+    <string name="maven_no_tests">No tests in src/test/java or src/test/kotlin</string>
+    <string name="maven_template_main">The main class of the program (src/main/java).</string>
+    <string name="maven_template_tests">Tests (src/test/java): run them with Maven Test in the menu.</string>
 </resources>

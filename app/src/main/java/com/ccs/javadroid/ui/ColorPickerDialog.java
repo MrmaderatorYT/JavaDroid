@@ -12,10 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AlertDialog;
 
-import com.ccs.javadroid.R;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 public class ColorPickerDialog {
 

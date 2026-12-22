@@ -7,7 +7,6 @@ import androidx.annotation.NonNull;
 
 import com.ccs.javadroid.R;
 import com.ccs.javadroid.analysis.ProblemItem;
-import com.ccs.javadroid.analysis.ProblemsAdapter;
 import com.ccs.javadroid.project.BuildSystem;
 import com.ccs.javadroid.project.ProjectManager;
 import com.ccs.javadroid.ui.panels.BottomPanel;

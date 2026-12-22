@@ -694,6 +694,7 @@ public final class JavaCompletionEngine {
         }
         for (JarIndex jar : env.jars) {
             for (JarIndex.Entry entry : jar.entries()) {
+                if (!matcher.mayMatch(entry.letters)) continue;
                 CamelHumpMatcher.Match match = matcher.match(entry.simpleName);
                 if (match == null) continue;
                 boolean inScope = inScope(entry.qualifiedName, entry.packageName, entry.nested);

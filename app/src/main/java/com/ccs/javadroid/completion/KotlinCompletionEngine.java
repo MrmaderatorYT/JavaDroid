@@ -106,13 +106,13 @@ final class KotlinCompletionEngine {
             "kotlin.properties", "kotlin.random", "kotlin.ranges", "kotlin.reflect", "kotlin.sequences",
             "kotlin.text", "kotlin.concurrent", "kotlin.jvm", "kotlin.time", "kotlin.system"};
 
-    private final CharSequence source;
+    final CharSequence source;
     private final Lexed lx;
     private final KtFile file;
-    private final KotlinScope scope;
+    final KotlinScope scope;
     private final TypeEnvironment env;
-    private final KotlinTypes types;
-    private final KotlinTyper typer;
+    final KotlinTypes types;
+    final KotlinTyper typer;
     @Nullable private final KotlinProjectIndex project;
     /** The file's name without its folder and extension: {@code UserRepository.kt} → {@code UserRepository}. */
     @Nullable private final String fileBaseName;
@@ -120,8 +120,8 @@ final class KotlinCompletionEngine {
     private final Map<String, Candidate> found = new HashMap<>();
     /** Where a jar type came from, so its kind can be read once it has made the list. */
     private final Map<Candidate, Object[]> jarOrigins = new HashMap<>();
-    @Nullable private KotlinTyper.Context cx;
-    @Nullable private final KtClass enclosing;
+    @Nullable KotlinTyper.Context cx;
+    @Nullable final KtClass enclosing;
     /** Whether the list ends up with an item Enter may accept. */
     private boolean focused = true;
     /** Members left out on purpose; the word fallback must not bring them back. */
@@ -214,6 +214,22 @@ final class KotlinCompletionEngine {
         }
     }
 
+    /**
+     * An engine that knows what names mean at {@code caret}, for what else
+     * the editor asks about the code there. It completes nothing.
+     */
+    @NonNull
+    static KotlinCompletionEngine analysis(@NonNull CharSequence source, int caret, @NonNull Lexed lx,
+                                           @NonNull KtFile file, @Nullable File projectRoot,
+                                           @Nullable ProjectIndex javaProject, @Nullable List<JarIndex> jars,
+                                           boolean platformIndexed, @Nullable ClassLoader loader) {
+        KotlinCompletionEngine engine = new KotlinCompletionEngine(source, lx, file,
+                KotlinScope.analyze(source, caret, lx, file), null, projectRoot, javaProject,
+                jars == null ? new ArrayList<JarIndex>() : new ArrayList<>(jars), platformIndexed, loader);
+        engine.cx = engine.context();
+        return engine;
+    }
+
     /** Where the popup may open before a letter has been typed. */
     private static boolean opensWithoutPrefix(KotlinScope scope) {
         switch (scope.place) {
@@ -227,6 +243,9 @@ final class KotlinCompletionEngine {
                 return true;
             case IMPORT:
                 return !scope.importQualifier.isEmpty();
+            case CODE:
+                // An empty line in when (color) { }: the colors that have no branch yet.
+                return scope.whenBranch;
             default:
                 return false;
         }
@@ -248,6 +267,7 @@ final class KotlinCompletionEngine {
                 annotations();
                 break;
             case TYPE:
+                whenBranches();
                 typeParameters();
                 types(false);
                 break;
@@ -255,7 +275,8 @@ final class KotlinCompletionEngine {
                 names();
                 break;
             case CODE:
-                code();
+                if (scope.prefix.isEmpty()) whenBranches();
+                else code();
                 break;
             case CLASS_BODY:
                 declarations(false);
@@ -276,7 +297,13 @@ final class KotlinCompletionEngine {
         List<String> receivers = new ArrayList<>();
         KotlinTyper.Context context = new KotlinTyper.Context(lx, file, enclosing, scope.variables,
                 scope.localFunctions, receivers, null);
+        // when (this) { is Circle -> … }: inside the branch "this" is a Circle as well.
+        List<KotlinSmartCasts.Fact> checked = typer.casts(lx).at("this", scope.limit);
+        int next = checked.size() - 1;                          // the earliest check is last
         for (Frame frame : scope.frames) {
+            while (next >= 0 && frame.kind == Frame.Kind.LAMBDA && checked.get(next).from <= frame.open) {
+                receivers.add(checked.get(next--).type);
+            }
             switch (frame.kind) {
                 case CLASS:
                     if (frame.type != null) receivers.add(frame.type.selfType());
@@ -299,6 +326,7 @@ final class KotlinCompletionEngine {
         if (expression != null && expression.receiver != null && !receivers.contains(expression.receiver)) {
             receivers.add(expression.receiver);
         }
+        while (next >= 0) receivers.add(checked.get(next--).type);
         return context;
     }
 
@@ -335,6 +363,7 @@ final class KotlinCompletionEngine {
             boolean viaSuper = scope.receiverTo - scope.receiverFrom == 1
                     && lx.at(scope.receiverFrom).is("super");
             valueMembers(type, viaSuper);
+            if (receiver.declared != null) valueMembers(receiver.declared, false);
         }
         if (dot.is(".")) postfixTemplates(type);
     }
@@ -541,8 +570,28 @@ final class KotlinCompletionEngine {
         for (JarIndex jar : env.jars) {
             collectSubPackages(jar.packages(), prefix, packages);
             if (!jar.hasPackage(qualifier)) continue;
+            KotlinLibraryIndex library = jar.kotlin();
+            KtFile declarations = library == null ? null : library.file(qualifier);
+            if (declarations != null) {
+                Set<String> names = new HashSet<>();
+                for (KtCallable f : declarations.callables) {
+                    // In code a full name reaches what is called on nothing; an import takes extensions too.
+                    if (!forImport && f.receiver != null || !names.add(f.name)) continue;
+                    Candidate c = forImport ? new Candidate(f.isFunction() ? Candidate.Kind.FUNCTION
+                            : Candidate.Kind.PROPERTY, f.name) : member(types.fromCallable(f));
+                    if (forImport) c.typeText = qualifier;
+                    c.tier = T_TYPE_IN_SCOPE - 10;
+                    offer(c);
+                }
+                for (String alias : declarations.typeAliases.keySet()) {
+                    Candidate c = new Candidate(Candidate.Kind.TYPEDEF, alias);
+                    c.typeText = qualifier;
+                    packageType(c);
+                }
+            }
             for (JarIndex.Entry entry : jar.entries()) {
                 if (entry.nested || !entry.packageName.equals(qualifier)) continue;
+                if (library != null && library.isFacade(entry.qualifiedName)) continue;
                 if (!seen.add(entry.qualifiedName)) continue;
                 Candidate c = new Candidate(Candidate.Kind.CLASS, entry.simpleName);
                 c.typeText = entry.packageName;
@@ -747,7 +796,10 @@ final class KotlinCompletionEngine {
             }
         }
         for (JarIndex jar : env.jars) {
+            KotlinLibraryIndex library = jar.kotlin();
+            if (library != null && !annotationsOnly) libraryAliases(library, wide, seen);
             for (JarIndex.Entry entry : jar.entries()) {
+                if (!matcher.mayMatch(entry.letters)) continue;
                 CamelHumpMatcher.Match match = matcher.match(entry.simpleName);
                 if (match == null) continue;
                 boolean inScope = inScope(entry.qualifiedName, entry.packageName, entry.nested);
@@ -756,6 +808,7 @@ final class KotlinCompletionEngine {
                     if (!classNameTyped && !match.fromStart) continue;
                 }
                 if (hiddenJavaType(entry.qualifiedName) || !seen.add(entry.qualifiedName)) continue;
+                if (library != null && library.isFacade(entry.qualifiedName)) continue;
                 Candidate c = new Candidate(Candidate.Kind.CLASS, entry.simpleName);
                 c.typeText = entry.nested ? Types.packageOf(entry.qualifiedName) : entry.packageName;
                 c.importName = inScope ? null : entry.qualifiedName;
@@ -788,6 +841,22 @@ final class KotlinCompletionEngine {
             c.typeText = Types.packageOf(imp.name);
             c.tier = T_TYPE_IN_SCOPE;
             offer(c);
+        }
+    }
+
+    private void libraryAliases(KotlinLibraryIndex library, boolean wide, Set<String> seen) {
+        for (KtFile declarations : library.files()) {
+            for (Map.Entry<String, String> alias : declarations.typeAliases.entrySet()) {
+                String qualified = declarations.packageName + "." + alias.getKey();
+                boolean inScope = inScope(qualified, declarations.packageName, false);
+                if (!inScope && !wide || matcher.match(alias.getKey()) == null || !seen.add(qualified)) continue;
+                Candidate c = new Candidate(Candidate.Kind.TYPEDEF, alias.getKey());
+                c.typeText = KotlinTypes.display(alias.getValue());
+                c.importName = inScope ? null : qualified;
+                c.importStyle = Candidate.ImportStyle.KOTLIN;
+                c.tier = inScope ? T_TYPE_IN_SCOPE : T_TYPE_OTHER;
+                offer(c);
+            }
         }
     }
 
@@ -1076,23 +1145,8 @@ final class KotlinCompletionEngine {
             String type = typer.typeOfMember(m);
             String returns = type == null ? "Unit" : KotlinTypes.display(type);
 
-            StringBuilder params = new StringBuilder();
             StringBuilder args = new StringBuilder();
-            Set<String> used = new HashSet<>();
-            for (int i = 0; i < m.paramTypes.size(); i++) {
-                if (i > 0) {
-                    params.append(", ");
-                    args.append(", ");
-                }
-                String name = i < m.paramNames.size() ? m.paramNames.get(i) : "";
-                if (name.isEmpty()) {
-                    List<String> ideas = KotlinTemplates.names(m.paramTypes.get(i));
-                    name = ideas.isEmpty() ? "p" + i : ideas.get(0);
-                }
-                while (!used.add(name)) name = name + (i + 1);
-                params.append(name).append(": ").append(KotlinTypes.display(m.paramTypes.get(i)));
-                args.append(name);
-            }
+            String params = parameterList(m, args);
             Candidate c = new Candidate(Candidate.Kind.OVERRIDE, m.name);
             c.typeText = returns;
             String lead = overrideWritten ? "" : "override ";
@@ -1122,6 +1176,27 @@ final class KotlinCompletionEngine {
         }
     }
 
+    /** The parameters of {@code m} as an override declares them; their names go to {@code args}. */
+    static String parameterList(Member m, StringBuilder args) {
+        StringBuilder params = new StringBuilder();
+        Set<String> used = new HashSet<>();
+        for (int i = 0; i < m.paramTypes.size(); i++) {
+            if (i > 0) {
+                params.append(", ");
+                args.append(", ");
+            }
+            String name = i < m.paramNames.size() ? m.paramNames.get(i) : "";
+            if (name.isEmpty()) {
+                List<String> ideas = KotlinTemplates.names(m.paramTypes.get(i));
+                name = ideas.isEmpty() ? "p" + i : ideas.get(0);
+            }
+            while (!used.add(name)) name = name + (i + 1);
+            params.append(name).append(": ").append(KotlinTypes.display(m.paramTypes.get(i)));
+            args.append(name);
+        }
+        return params.toString();
+    }
+
     // ── Code ────────────────────────────────────────────────────────────────
 
     private void code() {
@@ -1132,6 +1207,7 @@ final class KotlinCompletionEngine {
         expectedType = expectedType();
         constructorCalls = true;
         namedArguments();
+        whenBranches();
         locals();
         implicitReceiverMembers(false);
         topLevel(false);
@@ -1163,6 +1239,74 @@ final class KotlinCompletionEngine {
         words();
     }
 
+    /**
+     * The cases {@code when (subject)} has no branch for yet, each with its
+     * arrow: the entries of an enum, the subclasses of a sealed type. On an
+     * empty line there is also one suggestion that writes all of them.
+     */
+    private void whenBranches() {
+        Frame when = scope.innermost();
+        if (when == null || when.kind != Frame.Kind.WHEN) return;
+        Token p = lx.at(scope.prev);
+        boolean afterIs = p.is("is") && (scope.prev - 1 == when.open || p.newlineBefore || lx.at(scope.prev - 1).is(","));
+        if (!scope.whenBranch && !p.is(",") && !afterIs) return;
+        KotlinWhenBranches branches = KotlinWhenBranches.of(when.open, cx, types, typer);
+        if (branches == null) return;
+        String arrow = arrowFollows() ? "" : " -> ";
+        int order = 0;
+        for (KotlinWhenBranches.Branch b : branches.missing) {
+            order++;
+            if (afterIs && !b.isClass) continue;
+            String lead = afterIs ? "" : b.lead;
+            // Found by its own name, or by what is written in front of it: RED, or Color.
+            boolean byName = matcher.match(b.name) != null;
+            Candidate c = new Candidate(b.isClass ? Candidate.Kind.CLASS : b.qualifier.isEmpty() && b.importName == null
+                    && KotlinLexer.HARD_KEYWORDS.contains(b.name) ? Candidate.Kind.KEYWORD : Candidate.Kind.ENUM_CONSTANT,
+                    byName ? b.name : lead + b.qualifier + b.name);
+            if (byName) c.qualifier = lead + b.qualifier;
+            c.tail = b.tail;
+            c.insertText = lead + b.qualifier + b.name + b.tail + arrow;
+            c.importName = b.importName;
+            c.importStyle = Candidate.ImportStyle.KOTLIN;
+            c.tier = T_LOCAL + 30;
+            c.bonus = Math.max(0, 40 - order);
+            offer(c);
+        }
+        if (!scope.prefix.isEmpty()) return;
+        // Enter on this line has to stay a new line: nothing has been asked for yet.
+        focused = false;
+        allBranches(branches);
+    }
+
+    private void allBranches(KotlinWhenBranches branches) {
+        if (branches.missing.size() < 2 || branches.hasElse || arrowFollows()) return;
+        String importName = null;
+        StringBuilder body = new StringBuilder();
+        for (KotlinWhenBranches.Branch b : branches.missing) {
+            if (b.importName != null) {
+                if (importName != null && !importName.equals(b.importName)) return;    // one suggestion, one import
+                importName = b.importName;
+            }
+            if (body.length() > 0) body.append('\n');
+            body.append(Templates.escape(b.condition())).append(" -> ${")
+                    .append(branches.missing.indexOf(b) + 1).append(":TODO()}");
+        }
+        Candidate all = new Candidate(Candidate.Kind.TEMPLATE, "all branches");
+        all.typeText = String.valueOf(branches.missing.size());
+        all.snippet = body.append("$0").toString();
+        all.importName = importName;
+        all.importStyle = Candidate.ImportStyle.KOTLIN;
+        all.tier = T_LOCAL + 100;
+        offer(all);
+    }
+
+    /** Whether the condition being written has its arrow already. */
+    private boolean arrowFollows() {
+        int i = scope.limit;
+        if (lx.at(i).start == scope.prefixStart && lx.at(i).isIdentifier() && scope.suffixLength + scope.prefix.length() > 0) i++;
+        return lx.at(i).is("->") && !lx.at(i).newlineBefore;
+    }
+
     /** After an operand and a space: what can stand between two operands. */
     private void infix() {
         for (String word : INFIX_KEYWORDS) keyword(word, T_KEYWORD);
@@ -1192,7 +1336,7 @@ final class KotlinCompletionEngine {
         for (int i = scope.variables.size() - 1; i >= 0; i--) {
             Variable v = scope.variables.get(i);
             Candidate c = new Candidate(v.parameter ? Candidate.Kind.PARAMETER : Candidate.Kind.LOCAL, v.name);
-            String type = typer.typeOfVariable(v, cx);
+            String type = typer.typeOfVariableAt(v, scope.limit, cx);
             c.typeText = KotlinTypes.display(type);
             c.tier = T_LOCAL;
             if (type != null) valueTypes.put(c, type);
@@ -1271,6 +1415,20 @@ final class KotlinCompletionEngine {
                 }
             }
         }
+        for (KotlinLibraryIndex library : types.libraries) {
+            for (KtFile declarations : library.files()) {
+                for (KtCallable f : declarations.callables) {
+                    if (f.receiver != null) continue;
+                    CamelHumpMatcher.Match match = matcher.match(f.name);
+                    if (match == null) continue;
+                    if (types.isVisible(f)) {
+                        offerTopLevel(f, T_TOP_LEVEL - 10, null, reference);
+                    } else if (scope.prefix.length() >= 2 && match.fromStart) {
+                        offerTopLevel(f, T_FUNCTION_ELSEWHERE - 20, f.file.packageName + "." + f.name, reference);
+                    }
+                }
+            }
+        }
         for (KtCallable f : KotlinStdLibrary.file().callables) {
             if (f.receiver != null || local.contains(f.name)) continue;
             offerTopLevel(f, T_STDLIB, null, reference);
@@ -1315,45 +1473,119 @@ final class KotlinCompletionEngine {
      * of: a member after a dot, a function by its name, or a class's
      * constructors, with their parameters.
      */
-    private List<Member> calleeCandidates(int open) {
+    List<Member> calleeCandidates(int open) {
         List<Member> candidates = new ArrayList<>();
         int callee = open - 1;
         if (lx.at(callee).is(">") && lx.openAngle(callee) > 0) callee = lx.openAngle(callee) - 1;
         Token name = lx.at(callee);
-        if (callee < 0 || !name.isName()) return candidates;
-        Token before = lx.at(callee - 1);
-        if (before.is(".") || before.is("?.")) {
-            int from = KotlinScope.receiverStart(lx, callee - 2);
-            String type = from <= callee - 2 ? typer.typeOf(from, callee - 1, cx) : null;
-            if (type != null) {
-                for (Member m : types.membersOf(type, file, enclosing)) {
-                    if (m.isCallable() && m.name.equals(name.text)) candidates.add(m);
+        if (callee < 0) return candidates;
+        if ((name.is("this") || name.is("super")) && enclosing != null) {
+            // constructor(…) : this(…)
+            if (name.is("this")) {
+                constructors(new ClassRef(enclosing, null), candidates);
+            } else {
+                for (String parent : enclosing.superTypes) {
+                    ClassRef ref = types.resolve(parent, file, enclosing.outer);
+                    if (ref != null) constructors(ref, candidates);
                 }
             }
             return candidates;
         }
-        candidates.addAll(typer.functionsNamed(name.text, cx));
-        if (!candidates.isEmpty() || !Character.isUpperCase(name.text.charAt(0))) return candidates;
-        ClassRef ref = types.resolve(name.text, file, enclosing);
-        if (ref == null) return candidates;
-        if (ref.kotlin != null) {
-            candidates.add(constructor(ref.kotlin.primaryParams));
-            for (KtCallable m : ref.kotlin.members) {
-                if (m.kind == KtCallable.Kind.CONSTRUCTOR) candidates.add(constructor(m.params));
+        if (!name.isName()) return candidates;
+        Token before = lx.at(callee - 1);
+        if (before.is(".") || before.is("?.")) {
+            int from = KotlinScope.receiverStart(lx, callee - 2);
+            KotlinTyper.Typed receiver = from <= callee - 2 ? typer.expression(from, callee - 1, cx) : null;
+            if (receiver == null) return candidates;
+            if (receiver.packageName != null) {
+                ClassRef ref = types.findQualified(receiver.packageName + "." + name.text);
+                if (ref != null) constructors(ref, candidates);
+            } else if (receiver.classRef != null) {
+                called(types.staticMembersOf(receiver.classRef), name.text, candidates);
+                ClassRef nested = types.nested(receiver.classRef, name.text);
+                if (nested != null) constructors(nested, candidates);
+            } else {
+                called(types.membersOf(receiver.type, file, enclosing), name.text, candidates);
+                if (receiver.declared != null) {
+                    called(types.membersOf(receiver.declared, file, enclosing), name.text, candidates);
+                }
             }
-        } else if (ref.java != null) {
-            for (TypeInfo.Member m : ref.java.members) {
-                if (m.kind != TypeInfo.Member.Kind.CONSTRUCTOR || m.isPrivate()) continue;
-                Member ctor = new Member(Member.Kind.METHOD, ref.java.simpleName);
-                ctor.paramTypes = new ArrayList<>();
-                for (String t : m.paramTypes) ctor.paramTypes.add(KotlinStdLibrary.toKotlin(t));
-                ctor.paramNames = m.paramNames;
-                ctor.vararg = m.varargs;
-                ctor.javaOwner = ref.java;
-                candidates.add(ctor);
-            }
+            return candidates;
         }
+        KotlinScope.Variable variable = cx.variable(name.text);
+        if (variable != null) {
+            invoked(typer.typeOfVariable(variable, cx), candidates);
+            if (!candidates.isEmpty()) return candidates;
+        }
+        candidates.addAll(typer.functionsNamed(name.text, cx));
+        if (!candidates.isEmpty()) return candidates;
+        if (!Character.isUpperCase(name.text.charAt(0))) {
+            KotlinTyper.Typed property = typer.named(name.text, cx);
+            if (property != null) invoked(property.type, candidates);
+            return candidates;
+        }
+        ClassRef ref = types.resolve(name.text, file, enclosing);
+        if (ref != null) constructors(ref, candidates);
         return candidates;
+    }
+
+    /** The functions called {@code name}, and what a property of that name holds when it can be called. */
+    private void called(List<Member> members, String name, List<Member> out) {
+        for (Member m : members) {
+            if (!m.name.equals(name) || m.hidden) continue;
+            if (m.isCallable()) out.add(m);
+            else if (m.kind != Member.Kind.TYPE) invoked(typer.typeOfMember(m), out);
+        }
+    }
+
+    /** A value of a function type is called with what the type says. */
+    private void invoked(@Nullable String type, List<Member> out) {
+        KotlinTypes.FunctionType function = KotlinTypes.FunctionType.parse(type);
+        if (function == null) return;
+        Member invoke = new Member(Member.Kind.FUNCTION, "invoke");
+        invoke.type = function.returnType;
+        invoke.paramTypes = function.params;
+        out.add(invoke);
+    }
+
+    private void constructors(ClassRef ref, List<Member> out) {
+        if (ref.kotlin != null) {
+            KtClass c = ref.kotlin;
+            if (c.isInterface() || c.isObject()) return;
+            int before = out.size();
+            boolean hidden = c.primaryConstructorHidden && enclosing != c;
+            boolean secondary = false;
+            for (KtCallable m : c.members) {
+                if (m.kind != KtCallable.Kind.CONSTRUCTOR) continue;
+                secondary = true;
+                if (!m.isPrivate || enclosing == c) out.add(constructor(m.params));
+            }
+            // Without any written constructor there is still the one that takes nothing.
+            if (!hidden && (c.hasPrimaryConstructor || !c.primaryParams.isEmpty() || !secondary)) {
+                out.add(before, constructor(c.primaryParams));
+            }
+            return;
+        }
+        boolean any = false;
+        for (TypeInfo.Member m : ref.java.members) {
+            if (m.kind != TypeInfo.Member.Kind.CONSTRUCTOR) continue;
+            any = true;
+            if (m.isPrivate()) continue;
+            Member ctor = new Member(Member.Kind.METHOD, ref.java.simpleName);
+            ctor.paramTypes = new ArrayList<>();
+            for (int i = 0; i < m.paramTypes.size(); i++) {
+                String type = m.paramTypes.get(i);
+                if (m.varargs && i == m.paramTypes.size() - 1 && type.endsWith("[]")) {
+                    type = type.substring(0, type.length() - 2);
+                }
+                ctor.paramTypes.add(KotlinStdLibrary.toKotlin(type));
+            }
+            ctor.paramNames = m.paramNames;
+            ctor.vararg = m.varargs;
+            ctor.javaOwner = ref.java;
+            out.add(ctor);
+        }
+        if (!any && ref.java.kind == TypeInfo.Kind.CLASS) out.add(constructor(Collections.<Param>emptyList()));
     }
 
     private static Member constructor(List<Param> params) {
@@ -1365,7 +1597,10 @@ final class KotlinCompletionEngine {
             ctor.paramNames.add(p.name);
             ctor.paramTypes.add(p.type == null ? "" : p.type);
             ctor.paramDefaults.add(p.hasDefault);
-            if (p.vararg) ctor.vararg = true;
+            if (p.vararg) {
+                ctor.vararg = true;
+                ctor.varargAt = ctor.paramNames.size() - 1;
+            }
         }
         return ctor;
     }
@@ -1514,7 +1749,7 @@ final class KotlinCompletionEngine {
     }
 
     /** Abstract, or a member of an interface that has no body. */
-    private static boolean isAbstract(Member m) {
+    static boolean isAbstract(Member m) {
         if (m.isAbstract) return true;
         KtCallable d = m.decl;
         return d != null && m.owner != null && m.owner.isInterface()
@@ -1599,7 +1834,7 @@ final class KotlinCompletionEngine {
     }
 
     @Nullable
-    private String expectedType0() {
+    String expectedType0() {
         return expectedAt(scope.prev, scope.frames.size() - 1, 0);
     }
 

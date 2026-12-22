@@ -3,6 +3,8 @@ package com.ccs.javadroid.completion;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.ccs.javadroid.util.languages.OperatorTable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -116,12 +118,12 @@ final class CppLexer {
             "__extension__", "__attribute__", "__declspec", "__typeof__", "typeof",
             "__volatile__", "__const", "__signed__", "__asm__", "__int128"));
 
-    private static final String[] PUNCTUATORS = {
+    private static final OperatorTable PUNCTUATORS = new OperatorTable(
             // Longest first. ">>" is left out on purpose: it is two tokens, so
             // that the end of "map<int, vector<int>>" closes two lists.
             "<<=", ">>=", "...", "->*", "<=>",
             "->", "::", "++", "--", "<<", "<=", ">=", "==", "!=", "&&", "||",
-            "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", ".*", "##"};
+            "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", ".*", "##");
 
     private final CharSequence src;
     private final int n;
@@ -219,24 +221,13 @@ final class CppLexer {
             } else if (c == '"' || c == '\'') {
                 i = quoted(start, i, to, c);
             } else {
-                int len = 1;
-                for (String p : PUNCTUATORS) {
-                    if (c == p.charAt(0) && i + p.length() <= to && matches(i, p)) {
-                        len = p.length();
-                        break;
-                    }
-                }
-                add(PUNCT, start, i + len, first);
-                i += len;
+                String punctuator = PUNCTUATORS.at(src, i, to);
+                i += punctuator.length();
+                Token t = new Token(PUNCT, punctuator, start, i);
+                t.atLineStart = first;
+                out.tokens.add(t);
             }
         }
-    }
-
-    private boolean matches(int i, String p) {
-        for (int k = 1; k < p.length(); k++) {
-            if (src.charAt(i + k) != p.charAt(k)) return false;
-        }
-        return true;
     }
 
     private Token add(int kind, int start, int end, boolean first) {

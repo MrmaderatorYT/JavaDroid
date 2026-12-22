@@ -46,15 +46,31 @@ final class KotlinTyper {
         @Nullable final String type;
         @Nullable final ClassRef classRef;
         @Nullable final String packageName;
+        /** After a smart cast, the type the value was declared with: its members are there too. */
+        @Nullable final String declared;
+        /** A property that may change between a check and the next read; the compiler does not cast those. */
+        final boolean unstable;
 
         private Typed(@Nullable String type, @Nullable ClassRef classRef, @Nullable String packageName) {
+            this(type, classRef, packageName, null, false);
+        }
+
+        private Typed(@Nullable String type, @Nullable ClassRef classRef, @Nullable String packageName,
+                      @Nullable String declared, boolean unstable) {
             this.type = type;
             this.classRef = classRef;
             this.packageName = packageName;
+            this.declared = declared;
+            this.unstable = unstable;
         }
 
         static Typed value(@Nullable String type) {
             return type == null || type.isEmpty() ? null : new Typed(type, null, null);
+        }
+
+        /** The value of a property or a field. */
+        static Typed property(@Nullable String type, Member m) {
+            return type == null || type.isEmpty() ? null : new Typed(type, null, null, null, m.mutable || m.synthetic);
         }
     }
 
@@ -138,6 +154,7 @@ final class KotlinTyper {
     private final Map<Variable, String> variableTypes = new IdentityHashMap<>();
     private final Map<KtCallable, String> inferred = new IdentityHashMap<>();
     private final Map<String, LambdaInfo> lambdas = new HashMap<>();
+    private final Map<Lexed, KotlinSmartCasts> casts = new IdentityHashMap<>();
     private int budget = 5000;
     private int depth;
 
@@ -189,6 +206,48 @@ final class KotlinTyper {
         }
         variableTypes.put(v, type == null ? UNKNOWN : type);
         return type;
+    }
+
+    /** The type of the variable at token {@code index}: narrower than declared after a check. */
+    @Nullable
+    String typeOfVariableAt(@NonNull Variable v, int index, @NonNull Context cx) {
+        String declared = typeOfVariable(v, cx);
+        String narrowed = cast(v.name, index, cx);
+        return narrowed != null && cx.variable(v.name) == v ? narrowed : declared;
+    }
+
+    /** The checks made in the source {@code lx} came from. */
+    @NonNull
+    KotlinSmartCasts casts(@NonNull Lexed lx) {
+        KotlinSmartCasts known = casts.get(lx);
+        if (known == null) casts.put(lx, known = KotlinSmartCasts.of(lx));
+        return known;
+    }
+
+    /** The type {@code path} has been checked to be at token {@code index}, or null. */
+    @Nullable
+    private String cast(String path, int index, Context cx) {
+        List<KotlinSmartCasts.Fact> facts = casts(cx.lx).at(path, index);
+        if (facts.isEmpty()) return null;
+        int dot = path.indexOf('.');
+        Variable v = cx.variable(dot < 0 ? path : path.substring(0, dot));
+        int declaredAt = v == null ? -1 : v.nameIndex >= 0 ? v.nameIndex : v.lambdaOpen >= 0 ? v.lambdaOpen : v.initFrom;
+        for (KotlinSmartCasts.Fact fact : facts) {
+            // Declared after the check: another variable of the same name, such as an inner "it".
+            if (declaredAt <= fact.origin) return fact.type;
+        }
+        return null;
+    }
+
+    /** {@code typed}, the value of the path in tokens {@code from..to}, as the checks made before it leave it. */
+    @Nullable
+    private Typed narrowed(@Nullable Typed typed, int from, int to, Context cx) {
+        if (typed != null && (typed.type == null || typed.unstable)) return typed;
+        String path = KotlinSmartCasts.path(cx.lx, from, to);
+        // What "this" has been checked to be is among the receivers.
+        String type = path == null || path.equals("this") ? null : cast(path, from, cx);
+        if (type == null) return typed;
+        return new Typed(type, null, null, typed == null ? null : typed.type, false);
     }
 
     /** The type of a member as code in the buffer would write it. */
@@ -583,22 +642,29 @@ final class KotlinTyper {
             int[] next = {i};
             cur = nameOrCall(null, i, to, cx, next);
             i = next[0];
+            if (i == from + 1) cur = narrowed(cur, from, i, cx);
         } else {
             return null;
         }
 
+        boolean path = i == from + 1;                 // only names and dots so far
         while (i < to && cur != null) {
             tok = lx.at(i);
+            if (!tok.is(".") && !tok.is("?.")) path = false;
             if (tok.is(".") || tok.is("?.")) {
                 if (i + 1 >= to || !lx.at(i + 1).isIdentifier()) break;
                 boolean safe = tok.is("?.");
                 int[] next = {i + 1};
                 Typed result = nameOrCall(cur, i + 1, to, cx, next);
-                i = next[0];
-                if (result != null && safe && result.type != null && !result.type.endsWith("?")) {
-                    result = Typed.value(result.type + "?");
+                if (result == null && cur.declared != null) {
+                    result = nameOrCall(Typed.value(cur.declared), i + 1, to, cx, next);
                 }
-                cur = result;
+                if (result != null && safe && result.type != null && !result.type.endsWith("?")) {
+                    result = new Typed(result.type + "?", null, null, null, result.unstable);
+                }
+                path = path && next[0] == i + 2;
+                i = next[0];
+                cur = path ? narrowed(result, from, i, cx) : result;
             } else if (tok.is("!!")) {
                 if (cur.type != null) cur = Typed.value(KotlinTypes.stripNullable(cur.type));
                 i++;
@@ -696,7 +762,7 @@ final class KotlinTyper {
         for (Member m : members) {
             if (!m.name.equals(name) || m.isCallable()) continue;
             if (m.kind == Member.Kind.TYPE && m.nested != null) return new Typed(null, m.nested, null);
-            return Typed.value(typeOfMember(m));
+            return Typed.property(typeOfMember(m), m);
         }
         return null;
     }
@@ -722,7 +788,9 @@ final class KotlinTyper {
         for (int i = cx.receivers.size() - 1; i >= 0; i--) {
             String receiver = cx.receivers.get(i);
             for (Member m : types.membersOf(receiver, cx.file, cx.enclosing)) {
-                if (m.name.equals(name) && !m.isCallable() && !m.extension) return Typed.value(typeOfMember(m));
+                if (m.name.equals(name) && !m.isCallable() && !m.extension) {
+                    return Typed.property(typeOfMember(m), m);
+                }
             }
             ClassRef ref = types.resolve(receiver, cx.file, cx.enclosing);
             if (ref != null && ref.kotlin != null) {
@@ -746,7 +814,7 @@ final class KotlinTyper {
     }
 
     /** Top-level declarations called {@code name}: the buffer's first, then the nearest in the project. */
-    private List<KtCallable> topLevel(String name, Context cx) {
+    List<KtCallable> topLevel(String name, Context cx) {
         List<KtCallable> out = new ArrayList<>();
         for (KtCallable c : types.buffer.callables) {
             if (c.name.equals(name)) out.add(c);
@@ -765,9 +833,14 @@ final class KotlinTyper {
             }
             out.addAll(elsewhere);
         }
+        List<KtCallable> notImported = new ArrayList<>();
+        for (KotlinLibraryIndex library : types.libraries) {
+            for (KtCallable c : library.named(name)) (types.isVisible(c) ? out : notImported).add(c);
+        }
         for (KtCallable c : KotlinStdLibrary.file().callables) {
             if (c.name.equals(name)) out.add(c);
         }
+        if (out.isEmpty()) out.addAll(notImported);
         return out;
     }
 
@@ -873,7 +946,7 @@ final class KotlinTyper {
     }
 
     /** Token ranges of the arguments between the parentheses at {@code open}; names of named ones skipped. */
-    private static List<int[]> arguments(Lexed lx, int open) {
+    static List<int[]> arguments(Lexed lx, int open) {
         List<int[]> out = new ArrayList<>();
         int close = lx.match[open];
         if (close < open) return out;
@@ -1065,6 +1138,9 @@ final class KotlinTyper {
                     : receiver.type != null ? types.membersOf(receiver.type, cx.file, cx.enclosing)
                     : Collections.<Member>emptyList();
             candidates = named(members, name, true);
+            if (candidates.isEmpty() && receiver.declared != null) {
+                candidates = named(types.membersOf(receiver.declared, cx.file, cx.enclosing), name, true);
+            }
         } else {
             candidates = functionsNamed(name, cx);
         }

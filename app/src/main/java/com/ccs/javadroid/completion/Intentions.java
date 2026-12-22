@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 public final class Intentions {
 
     public enum Kind {
-        /** {@link Intention#subject} is the class's qualified name. */
+        /** {@link Intention#subject} is the class's qualified name; in Kotlin also a function's or a property's. */
         IMPORT_CLASS,
         /** {@link Intention#subject} is the method's name. */
         CREATE_METHOD,
@@ -42,7 +42,34 @@ public final class Intentions {
         CREATE_CLASS,
         /** {@link Intention#subject} is how many methods will be added. */
         IMPLEMENT_METHODS,
-        SURROUND_TRY_CATCH
+        SURROUND_TRY_CATCH,
+        /** {@link Intention#subject} is the name imported. */
+        REMOVE_IMPORT,
+        /** {@link Intention#subject} is how many imports will go. */
+        REMOVE_UNUSED_IMPORTS,
+        /** {@link Intention#subject} is the field's or the property's name. */
+        REMOVE_FIELD,
+        USE_EQUALS,
+        SIMPLIFY_CONDITION,
+        /** {@link Intention#subject} is what the exception is called now. */
+        RENAME_TO_IGNORED,
+        TRIM_LINE,
+        /** C and C++. {@link Intention#subject} is the header, brackets or quotes included. */
+        ADD_INCLUDE,
+        /** C and C++. {@link Intention#subject} is the function's name. */
+        DEFINE_FUNCTION,
+        /** {@link Intention#subject} is what will stand there. */
+        REPLACE_WITH,
+        /** Kotlin. {@link Intention#subject} is the variable's name. */
+        MAKE_VAL,
+        /** Kotlin. {@link Intention#subject} is the function's name. */
+        CREATE_FUNCTION,
+        /** Kotlin. {@link Intention#subject} is the property's name. */
+        CREATE_PROPERTY,
+        /** Kotlin. {@link Intention#subject} is how many members will be added. */
+        IMPLEMENT_MEMBERS,
+        /** Kotlin. {@link Intention#subject} is how many branches will be added. */
+        ADD_WHEN_BRANCHES
     }
 
     /** One change that can be applied to the file. */
@@ -65,6 +92,21 @@ public final class Intentions {
             this.caret = caret;
             this.newFileName = newFileName;
             this.newFileContent = newFileContent;
+        }
+
+        /**
+         * A change to parts of the file.
+         *
+         * @param ranges from where to where, in order; each is replaced by {@code text}
+         */
+        @NonNull
+        public static Intention change(@NonNull Kind kind, @NonNull String subject, @NonNull int[][] ranges,
+                                       @NonNull String text, int caret) {
+            List<ImportInserter.Edit> edits = new ArrayList<>(ranges.length);
+            for (int i = ranges.length - 1; i >= 0; i--) {
+                edits.add(new ImportInserter.Edit(ranges[i][0], ranges[i][1] - ranges[i][0], text));
+            }
+            return new Intention(kind, subject, edits, caret, null, null);
         }
 
         /** The file's text with the change made. */
@@ -234,7 +276,11 @@ public final class Intentions {
 
     /** Lower is likelier to be the class that was meant. */
     private int rank(String qualifiedName) {
-        if (project != null && project.find(qualifiedName) != null) return 0;
+        return project != null && project.find(qualifiedName) != null ? 0 : libraryRank(qualifiedName);
+    }
+
+    /** The same for a class that is not the project's own. */
+    static int libraryRank(String qualifiedName) {
         if (KnownClasses.isCommon(qualifiedName)) return 1;
         if (qualifiedName.startsWith("java.util.") || qualifiedName.startsWith("java.io.")) return 2;
         if (qualifiedName.startsWith("android.") || qualifiedName.startsWith("androidx.")) return 3;
@@ -828,7 +874,7 @@ public final class Intentions {
         return sb.toString();
     }
 
-    private static void sort(List<ImportInserter.Edit> edits) {
+    static void sort(List<ImportInserter.Edit> edits) {
         Collections.sort(edits, new Comparator<ImportInserter.Edit>() {
             @Override
             public int compare(ImportInserter.Edit a, ImportInserter.Edit b) {
@@ -840,7 +886,7 @@ public final class Intentions {
     }
 
     /** Where an offset ends up once the edits above it are made. */
-    private static int shifted(int offset, List<ImportInserter.Edit> edits) {
+    static int shifted(int offset, List<ImportInserter.Edit> edits) {
         int shift = 0;
         for (ImportInserter.Edit e : edits) {
             if (e.offset < offset) shift += e.text.length() - e.remove;

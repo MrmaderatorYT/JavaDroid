@@ -261,8 +261,8 @@ public final class ParameterHintWindow extends EditorPopupWindow {
         Context context = editor.getContext();
         for (int i = from; i < to; i++) {
             ParameterInfo.Signature signature = info.signatures.get(i);
-            boolean fits = signature.accepts(info.argumentIndex);
-            rows.addView(row(context, describe(context, signature, info.argumentIndex,
+            boolean fits = info.fits(signature);
+            rows.addView(row(context, describe(context, signature, info.currentIn(signature),
                     fits ? primary : secondary, accent, fits), fits ? primary : secondary));
         }
         if (to - from < count) {
@@ -270,12 +270,12 @@ public final class ParameterHintWindow extends EditorPopupWindow {
         }
     }
 
-    private CharSequence describe(Context context, ParameterInfo.Signature signature, int argument,
+    private CharSequence describe(Context context, ParameterInfo.Signature signature, int parameter,
                                   int color, int accent, boolean fits) {
         if (signature.parameters.isEmpty()) {
             return context.getString(R.string.parameter_hint_no_parameters);
         }
-        int current = fits ? signature.parameterAt(argument) : -1;
+        int current = fits ? parameter : -1;
         SpannableStringBuilder text = new SpannableStringBuilder();
         for (int i = 0; i < signature.parameters.size(); i++) {
             if (i > 0) text.append(", ");

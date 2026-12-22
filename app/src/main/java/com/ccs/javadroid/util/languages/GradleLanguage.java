@@ -33,7 +33,7 @@ import java.util.Set;
  * coordinates, method calls, annotations, and {@code ${…}} interpolation inside
  * GStrings.</p>
  */
-public class GradleLanguage implements Language {
+public class GradleLanguage implements Language, com.ccs.javadroid.completion.ParameterHintProvider {
 
     private final GradleAnalyzeManager manager;
     private final IdentifierAutoComplete autoComplete;
@@ -120,6 +120,13 @@ public class GradleLanguage implements Language {
             at += g.length;
         }
         return out;
+    }
+
+    @Nullable
+    @Override
+    public com.ccs.javadroid.completion.ParameterInfo parameterInfo(@NonNull CharSequence source, int caret) {
+        return appContext == null ? null : com.ccs.javadroid.completion.LanguageCompletions
+                .gradleParameterInfo(file, source, caret);
     }
 
     @NonNull

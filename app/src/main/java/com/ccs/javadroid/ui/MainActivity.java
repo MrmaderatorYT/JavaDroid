@@ -8,10 +8,6 @@ import com.ccs.javadroid.util.AppTheme;
 import com.ccs.javadroid.util.FullScreenHelper;
 import com.ccs.javadroid.util.EditorSettingsApplier;
 import com.ccs.javadroid.util.languages.JavaDroidLanguage;
-import com.ccs.javadroid.tools.bytecode.InstructionAdapter;
-import com.ccs.javadroid.tools.bytecode.Deobfuscator;
-import com.ccs.javadroid.tools.bytecode.CallGraphModel;
-import com.ccs.javadroid.tools.bytecode.BytecodeModel;
 import com.ccs.javadroid.project.ProjectManager;
 import com.ccs.javadroid.analysis.ProblemsAdapter;
 import com.ccs.javadroid.analysis.LiveProblemsScheduler;
@@ -19,15 +15,11 @@ import com.ccs.javadroid.project.ProjectScanner;
 import com.ccs.javadroid.ai.AiChatActivity;
 import com.ccs.javadroid.ai.ExactTextEdit;
 import com.ccs.javadroid.ai.PendingEdits;
-import com.ccs.javadroid.tools.bytecode.BytecodeEditorActivity;
-import com.ccs.javadroid.tools.bytecode.BytecodeEditor;
 import com.ccs.javadroid.analysis.ProblemItem;
 import com.ccs.javadroid.analysis.ProblemsWorkspaceAnalyzer;
 import com.ccs.javadroid.tools.compilers.ProjectCompiler;
 import com.ccs.javadroid.maven.PomModel;
-import com.ccs.javadroid.maven.PomParser;
 import com.ccs.javadroid.maven.MavenPaths;
-import com.ccs.javadroid.maven.MavenDependencyResolver;
 import com.ccs.javadroid.maven.MavenProjectFactory;
 import com.ccs.javadroid.project.ProjectLayoutHelper;
 import com.ccs.javadroid.git.GitManager;
@@ -35,11 +27,9 @@ import com.ccs.javadroid.git.GitActivity;
 import com.ccs.javadroid.util.AutoImportHelper;
 import com.ccs.javadroid.util.JavaFormatter;
 import com.ccs.javadroid.util.JsonXmlFormatter;
-import com.ccs.javadroid.util.MarkdownRenderer;
 import com.ccs.javadroid.util.PastebinHelper;
 import com.ccs.javadroid.util.PowerSavingManager;
 import com.ccs.javadroid.util.SessionState;
-import com.ccs.javadroid.util.FileTemplates;
 import com.ccs.javadroid.util.languages.CppLanguage;
 import com.ccs.javadroid.util.languages.XmlLanguage;
 import com.ccs.javadroid.util.languages.CssLanguage;
@@ -57,9 +47,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 
 import com.ccs.javadroid.debug.DebuggerController;
-import com.ccs.javadroid.debug.DebugVariable;
-import com.ccs.javadroid.debug.WatchExpression;
-import com.ccs.javadroid.debug.ExpressionEvaluator;
 import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -67,19 +54,11 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.Editable;
-import android.text.Spannable;
 import android.text.SpannableStringBuilder;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.TextWatcher;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
-import android.view.Window;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
@@ -110,7 +89,6 @@ import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -126,8 +104,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -246,12 +222,9 @@ public class MainActivity extends AppCompatActivity {
     private static final int PANEL_RUN           = BottomPanel.RUN.mode;
     private static final int PANEL_PROBLEMS      = BottomPanel.PROBLEMS.mode;
     private static final int PANEL_BYTECODE      = BottomPanel.BYTECODE.mode;
-    private static final int PANEL_DEBUG         = BottomPanel.DEBUG.mode;
     private static final int PANEL_DEBUG_CONSOLE = BottomPanel.DEBUG_CONSOLE.mode;
-    private static final int PANEL_CALL_GRAPH    = BottomPanel.CALL_GRAPH.mode;
     private static final int PANEL_BOOKMARKS     = BottomPanel.BOOKMARKS.mode;
     private static final int PANEL_DEPS          = BottomPanel.DEPS.mode;
-    private static final int PANEL_PROFILER      = BottomPanel.PROFILER.mode;
     private static final int PANEL_TODO          = BottomPanel.TODO.mode;
     private static final int PANEL_CONSOLE       = BottomPanel.CONSOLE.mode;
 
@@ -358,7 +331,6 @@ public class MainActivity extends AppCompatActivity {
     private boolean isRunning        = false;
     /** Set when Tab was swallowed to accept a suggestion, so its release is too. */
     private boolean consumedSuggestionTab = false;
-    private File    copiedFile       = null;
 
     private static final int REQ_SETTINGS      = 4001;
     private static final int REQ_OPEN_FILE     = ProjectTransferController.REQ_OPEN_FILE;
@@ -371,9 +343,6 @@ public class MainActivity extends AppCompatActivity {
     private static final int REQ_LOAD_MAPPING  = BytecodePanelManager.REQ_LOAD_MAPPING;
     private static final int REQ_CLASS_BROWSER = 9001;
     private static final int REQ_ARCHIVE_FOLDER = 9002;
-
-    private static final int MD_COLOR_TEXT = 0xFFDFE1E5;
-    private static final int MD_COLOR_TEXT_LIGHT = 0xFF3C3F41;
 
     private static final String DEFAULT_CODE =
             "public class Main {\n" +
@@ -491,7 +460,7 @@ public class MainActivity extends AppCompatActivity {
         if (projectManager != null && projectManager.getProjectDir() != null) {
             refreshProblemsMergedAsync();
         }
-        applyInlineDiagnostics(problemsAdapter != null ? problemsAdapter.getItems() : null);
+        applyInlineDiagnostics();
         // Any Git operation happens in another activity, so coming back is the
         // one reliable moment to re-diff against the new HEAD.
         if (gitGutter != null) gitGutter.refreshAll();
@@ -1172,7 +1141,7 @@ public class MainActivity extends AppCompatActivity {
             @Override public void setConsoleText(String text) { if (consoleManager != null) consoleManager.setText(text); }
             @Override public void setProblemsItems(List<ProblemItem> items) {
                 problemsAdapter.setItems(items);
-                applyInlineDiagnostics(items);
+                applyInlineDiagnostics();
             }
             @Override public void saveCurrentToActiveTab() { MainActivity.this.saveCurrentToActiveTab(); }
             @Override public Activity getActivity() { return MainActivity.this; }
@@ -1975,7 +1944,7 @@ public class MainActivity extends AppCompatActivity {
         // Diagnostics belong to the editor pane's current file. Reapply the
         // latest list immediately when focus moves so a split editor cannot
         // leave markers from the other pane visible.
-        applyInlineDiagnostics(problemsAdapter != null ? problemsAdapter.getItems() : null);
+        applyInlineDiagnostics();
         updateActiveEditorBorders();
         BreakpointOverlay ov = (ed == ws.editor) ? ws.breakpointOverlay1 : ws.breakpointOverlay2;
         ws.activeEditorDecorator = new com.ccs.javadroid.debug.DebugEditorDecorator(ed, ov);
@@ -2867,6 +2836,7 @@ public class MainActivity extends AppCompatActivity {
         box.setOnCheckedChangeListener((v, checked) -> {
             problemsAdapter.setSeverityShown(severity, checked);
             appPrefs.setProblemSeverityShown(severity.name(), checked);
+            applyInlineDiagnostics();
         });
     }
 
@@ -3230,7 +3200,7 @@ public class MainActivity extends AppCompatActivity {
                         if (t == null || t.file == null) {
                             return null;
                         }
-                        if (!t.file.getName().endsWith(".java")) {
+                        if (!com.ccs.javadroid.analysis.StaticAnalyzer.handles(t.file)) {
                             return null;
                         }
                         return t.file;
@@ -3253,7 +3223,7 @@ public class MainActivity extends AppCompatActivity {
                 },
                 items -> {
                     problemsAdapter.setItems(items);
-                    applyInlineDiagnostics(items);
+                    applyInlineDiagnostics();
                 });
         liveProblemsScheduler.setInterval(powerSaving.getProblemsScanIntervalMs());
         if (!powerSaving.shouldRunLiveProblems()) {
@@ -3285,7 +3255,7 @@ public class MainActivity extends AppCompatActivity {
         // Snapshot on the UI thread: the editor's content must not be read from
         // the worker while the user is still typing into it.
         pendingProblemsText = text;
-        pendingProblemsFile = (tab != null && tab.file != null && tab.file.getName().endsWith(".java"))
+        pendingProblemsFile = (tab != null && com.ccs.javadroid.analysis.StaticAnalyzer.handles(tab.file))
                 ? tab.file
                 : null;
         problemsDirty = true;
@@ -3298,7 +3268,7 @@ public class MainActivity extends AppCompatActivity {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             if (problemsAdapter != null) problemsAdapter.setItems(items);
-            applyInlineDiagnostics(items);
+            applyInlineDiagnostics();
         });
     }
 
@@ -3311,7 +3281,7 @@ public class MainActivity extends AppCompatActivity {
         stripe.setProblems(activeFileProblems, Math.max(1, editor.getLineCount()));
     }
 
-    private void applyInlineDiagnostics(List<ProblemItem> items) {
+    private void applyInlineDiagnostics() {
         if (ws == null || ws.activeEditor == null) return;
         CodeEditor editor = ws.activeEditor;
         DiagnosticsContainer diagnostics = new DiagnosticsContainer();
@@ -3319,14 +3289,9 @@ public class MainActivity extends AppCompatActivity {
         String source = editor.getText() == null ? "" : editor.getText().toString();
 
         activeFileProblems.clear();
-        if (activeFile != null && items != null) {
-            String activePath = activeFile.getAbsolutePath();
-            for (ProblemItem item : items) {
-                if (item != null && item.file != null && activePath.equals(item.file.getAbsolutePath())) {
-                    activeFileProblems.add(item);
-                }
-            }
-        }
+        // Only the severities ticked in the panel: a mark in the editor for a
+        // finding the list hides would lead nowhere.
+        if (problemsAdapter != null) activeFileProblems.addAll(problemsAdapter.shownIn(activeFile));
 
         // The strip down the right edge shows the same problems, placed by
         // proportion of the file rather than by what is currently on screen.
@@ -3347,7 +3312,7 @@ public class MainActivity extends AppCompatActivity {
                 short severity = item.severity == ProblemItem.Severity.ERROR
                         ? DiagnosticRegion.SEVERITY_ERROR : DiagnosticRegion.SEVERITY_WARNING;
                 diagnostics.addDiagnostic(new DiagnosticRegion(start, end, severity,
-                        line0, new DiagnosticDetail(item.message, item.message,
+                        line0, new DiagnosticDetail(item.message, null,
                                 java.util.Collections.emptyList(), item)));
             }
         }
@@ -3415,7 +3380,14 @@ public class MainActivity extends AppCompatActivity {
         if (ws == null || ws.activeEditor == null) return;
         final CodeEditor editor = ws.activeEditor;
         final File activeFile = ws.activeFile();
-        if (activeFile == null || !activeFile.getName().endsWith(".java") || editor.getText() == null) {
+        final String fileName = activeFile == null ? "" : activeFile.getName();
+        // A build script's names come from Gradle, which the Kotlin analysis knows nothing of.
+        final boolean kotlin = fileName.endsWith(".kt")
+                || fileName.endsWith(".kts") && !fileName.endsWith(".gradle.kts");
+        final boolean gradle = fileName.endsWith(".gradle") || fileName.endsWith(".gradle.kts");
+        final boolean cpp = editor.getEditorLanguage() instanceof com.ccs.javadroid.util.languages.CppLanguage;
+        if (activeFile == null || !kotlin && !gradle && !cpp && !fileName.endsWith(".java")
+                || editor.getText() == null) {
             showEditorActionsMenu(editor, "", java.util.Collections.emptyList());
             return;
         }
@@ -3425,13 +3397,20 @@ public class MainActivity extends AppCompatActivity {
         final File root = projectManager == null ? null : projectManager.getProjectDir();
         final android.content.Context app = getApplicationContext();
         com.ccs.javadroid.completion.CompletionServices.run(() -> {
-            java.util.List<com.ccs.javadroid.completion.Intentions.Intention> found;
+            // The fixes for what is wrong here come before what can be done anywhere.
+            final java.util.List<com.ccs.javadroid.completion.Intentions.Intention> intentions = new ArrayList<>(
+                    com.ccs.javadroid.analysis.ProblemFixes.at(activeFile, snapshot, left));
             try {
-                found = com.ccs.javadroid.completion.JavaCompletion.intentions(app, root, snapshot, left, right);
-            } catch (Throwable failure) {
-                found = java.util.Collections.emptyList();
+                intentions.addAll(gradle
+                        ? com.ccs.javadroid.completion.LanguageCompletions.gradleIntentions(activeFile, snapshot, left)
+                        : cpp
+                        ? com.ccs.javadroid.completion.LanguageCompletions.cppIntentions(app, activeFile, root, snapshot, left, right)
+                        : kotlin
+                        ? com.ccs.javadroid.completion.LanguageCompletions.kotlinIntentions(app, root, snapshot, left, right)
+                        : com.ccs.javadroid.completion.JavaCompletion.intentions(app, root, snapshot, left, right));
+            } catch (Throwable ignored) {
+                // Without them there are still the fixes and the rest of the menu.
             }
-            final java.util.List<com.ccs.javadroid.completion.Intentions.Intention> intentions = found;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || ws == null || ws.activeEditor != editor) return;
                 showEditorActionsMenu(editor, snapshot, intentions);
@@ -3442,6 +3421,21 @@ public class MainActivity extends AppCompatActivity {
     private String intentionLabel(com.ccs.javadroid.completion.Intentions.Intention intention) {
         switch (intention.kind) {
             case IMPORT_CLASS: return getString(R.string.intention_import_class, intention.subject);
+            case CREATE_FUNCTION: return getString(R.string.intention_create_function, intention.subject);
+            case CREATE_PROPERTY: return getString(R.string.intention_create_property, intention.subject);
+            case IMPLEMENT_MEMBERS: return getString(R.string.intention_implement_members, intention.subject);
+            case ADD_WHEN_BRANCHES: return getString(R.string.intention_add_when_branches, intention.subject);
+            case REMOVE_IMPORT: return getString(R.string.intention_remove_import, intention.subject);
+            case REMOVE_UNUSED_IMPORTS: return getString(R.string.intention_remove_unused_imports, intention.subject);
+            case REMOVE_FIELD: return getString(R.string.intention_remove_field, intention.subject);
+            case USE_EQUALS: return getString(R.string.intention_use_equals);
+            case SIMPLIFY_CONDITION: return getString(R.string.intention_simplify_condition);
+            case RENAME_TO_IGNORED: return getString(R.string.intention_rename_to_ignored, intention.subject);
+            case ADD_INCLUDE: return getString(R.string.intention_add_include, intention.subject);
+            case DEFINE_FUNCTION: return getString(R.string.intention_define_function, intention.subject);
+            case REPLACE_WITH: return getString(R.string.intention_replace_with, intention.subject);
+            case MAKE_VAL: return getString(R.string.intention_make_val, intention.subject);
+            case TRIM_LINE: return getString(R.string.intention_trim_line);
             case CREATE_METHOD: return getString(R.string.intention_create_method, intention.subject);
             case CREATE_FIELD: return getString(R.string.intention_create_field, intention.subject);
             case CREATE_CLASS: return getString(R.string.intention_create_class, intention.subject);
@@ -3490,8 +3484,13 @@ public class MainActivity extends AppCompatActivity {
             String glyph;
             switch (intention.kind) {
                 case IMPORT_CLASS: glyph = "⇪"; break;
-                case IMPLEMENT_METHODS: glyph = "Ⓘ"; break;
+                case IMPLEMENT_METHODS: case IMPLEMENT_MEMBERS: glyph = "Ⓘ"; break;
                 case SURROUND_TRY_CATCH: glyph = "⟲"; break;
+                case REMOVE_IMPORT: case REMOVE_UNUSED_IMPORTS: case REMOVE_FIELD: glyph = "⊖"; break;
+                case USE_EQUALS: case SIMPLIFY_CONDITION: case RENAME_TO_IGNORED: glyph = "✎"; break;
+                case ADD_INCLUDE: glyph = "⇪"; break;
+                case REPLACE_WITH: case MAKE_VAL: glyph = "✎"; break;
+                case TRIM_LINE: glyph = "✂"; break;
                 default: glyph = "＋"; break;
             }
             menu.item(glyph, intentionLabel(intention), () -> applyIntention(editor, snapshot, intention));
@@ -3517,32 +3516,6 @@ public class MainActivity extends AppCompatActivity {
         // very line it is talking about.
         menu.custom(quickFixHeader(problem));
         menu.separator();
-
-        String lineText = "";
-        if (editor.getText() != null && currentLine1 > 0
-                && currentLine1 <= editor.getText().getLineCount()) {
-            lineText = editor.getText().getLineString(currentLine1 - 1);
-        }
-        final String fixLine = lineText;
-        if (!fixLine.equals(fixLine.replaceFirst("\\s+$", ""))) {
-            menu.item("✂", "Прибрати пробіли в кінці рядка", () -> {
-                int line = Math.max(0, Math.min(currentLine1 - 1, editor.getText().getLineCount() - 1));
-                String current = editor.getText().getLineString(line);
-                int newLength = current.replaceFirst("\\s+$", "").length();
-                editor.getText().delete(line, newLength, line, current.length());
-                editor.setSelection(line, newLength);
-            });
-        }
-        String duplicateImportPrefix = getString(R.string.sa_duplicate_import, "").trim();
-        if (problem.message != null && problem.message.startsWith(duplicateImportPrefix)) {
-            menu.item("⊖", "Видалити дубльований import", () -> {
-                int line = Math.max(0, Math.min(currentLine1 - 1, editor.getText().getLineCount() - 1));
-                int lastLine = editor.getText().getLineCount() - 1;
-                if (line < lastLine) editor.getText().delete(line, 0, line + 1, 0);
-                else if (line > 0) editor.getText().delete(line - 1, editor.getText().getColumnCount(line - 1), line, editor.getText().getColumnCount(line));
-                else editor.getText().delete(line, 0, line, editor.getText().getColumnCount(line));
-            });
-        }
 
         // 1. Auto-import (for Java files)
         if (javaFile) {
@@ -3655,7 +3628,7 @@ public class MainActivity extends AppCompatActivity {
                 }
             } catch (Exception ignored) { }
         }
-        Toast.makeText(this, "Визначення не знайдено", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.definition_not_found, Toast.LENGTH_SHORT).show();
     }
 
     private void collectJavaFiles(File dir, java.util.List<File> out, int limit) {

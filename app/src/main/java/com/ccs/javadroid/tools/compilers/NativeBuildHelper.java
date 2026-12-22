@@ -1,7 +1,6 @@
 package com.ccs.javadroid.tools.compilers;
 
 import android.content.Context;
-import android.util.Log;
 
 import com.ccs.javadroid.R;
 import com.ccs.javadroid.util.AppPreferences;

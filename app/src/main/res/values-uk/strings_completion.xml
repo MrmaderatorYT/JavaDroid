@@ -9,10 +9,26 @@
     <string name="intention_create_method">Створити метод «%1$s»</string>
     <string name="intention_create_field">Створити поле «%1$s»</string>
     <string name="intention_create_class">Створити клас «%1$s»</string>
+    <string name="intention_create_function">Створити функцію «%1$s»</string>
+    <string name="intention_create_property">Створити властивість «%1$s»</string>
+    <string name="intention_implement_members">Реалізувати члени класу (%1$s)</string>
+    <string name="intention_add_when_branches">Додати решту гілок «when» (%1$s)</string>
     <string name="intention_implement_methods">Реалізувати методи (%1$s)</string>
+    <string name="intention_remove_import">Видалити імпорт «%1$s»</string>
+    <string name="intention_remove_unused_imports">Видалити всі зайві імпорти (%1$s)</string>
+    <string name="intention_remove_field">Видалити «%1$s», яке не використовується</string>
+    <string name="intention_use_equals">Порівняти через equals()</string>
+    <string name="intention_simplify_condition">Спростити умову</string>
+    <string name="intention_rename_to_ignored">Перейменувати «%1$s» на «ignored»</string>
+    <string name="intention_make_val">Зробити «%1$s» незмінним (val)</string>
+    <string name="intention_add_include">Додати #include %1$s</string>
+    <string name="intention_define_function">Написати тіло «%1$s»</string>
+    <string name="intention_replace_with">Замінити на %1$s</string>
+    <string name="intention_trim_line">Прибрати пробіли в кінці рядка</string>
     <string name="intention_surround_try_catch">Обгорнути в try/catch</string>
     <string name="intention_parameter_info">Показати параметри</string>
     <string name="intention_none">Тут нічого запропонувати</string>
     <string name="intention_create_failed">Не вдалося створити %1$s</string>
     <string name="settings_shortcut_parameter_info">Підказка параметрів</string>
+    <string name="definition_not_found">Визначення не знайдено</string>
 </resources>

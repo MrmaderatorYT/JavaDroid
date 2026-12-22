@@ -32,6 +32,9 @@ import java.util.regex.Pattern;
  *   <li>variables from {@code ext}, {@code def}/{@code val}/{@code var} and
  *       {@code gradle.properties}, interpolated as {@code $x} / {@code ${x}}</li>
  *   <li>{@code exclude group:/module:} inside a dependency closure</li>
+ *   <li>libraries, bundles and versions of {@code gradle/libs.versions.toml},
+ *       written as {@code libs.x}, {@code libs.bundles.x} and
+ *       {@code libs.versions.x.get()}</li>
  * </ul>
  *
  * <p>Constructs that need a real Gradle runtime — {@code project(':x')},
@@ -74,6 +77,15 @@ public final class GradleBuildParser {
             "url\\s*(?:=|\\s)?\\s*(?:uri\\s*\\(\\s*)?[\"']([^\"']+)[\"']");
     private static final Pattern EXCLUDE_RULE = Pattern.compile(
             "exclude\\s*\\(?\\s*(?:group|module)\\s*[:=]");
+
+    /** {@code def x = libs.versions.y.get()}. */
+    private static final Pattern VAR_FROM_CATALOG = Pattern.compile(
+            "(?m)^\\s*(?:def|val|var)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(libs\\.versions\\.[\\w.]+\\.get\\(\\))");
+    /** One {@code libs.…}, or several with commas between, as Groovy allows. */
+    private static final Pattern CATALOG_NOTATION = Pattern.compile(
+            "(?:(?:platform|enforcedPlatform|testFixtures)\\s*\\(\\s*)?libs\\.[\\w.]+(?:\\(\\)[\\w.]*)*\\s*\\)?"
+            + "(?:\\s*,\\s*libs\\.[\\w.]+(?:\\(\\)[\\w.]*)*)*");
+    private static final Pattern CATALOG_ENTRY = Pattern.compile("\\blibs\\.([\\w.]+(?:\\(\\)[\\w.]*)*)");
 
     /** Parse outcome: the model plus anything that could not be represented. */
     public static final class Result {
@@ -121,6 +133,23 @@ public final class GradleBuildParser {
         collect(VAR_DEF, text, vars);
         pom.properties.putAll(vars);
 
+        // ── The version catalog. Its versions are read by scripts as well.
+        GradleVersionCatalog catalog = GradleVersionCatalog.of(buildFile);
+        if (catalog != null) {
+            for (GradleVersionCatalog.Item item : catalog.items) {
+                if (item.kind == GradleVersionCatalog.Kind.VERSION && !item.description.isEmpty()) {
+                    vars.put("libs." + item.accessor + ".get()", item.description);
+                }
+            }
+            Matcher fromCatalog = VAR_FROM_CATALOG.matcher(text);
+            while (fromCatalog.find()) {
+                String version = vars.get(fromCatalog.group(2));
+                if (version != null && !vars.containsKey(fromCatalog.group(1))) {
+                    vars.put(fromCatalog.group(1), version);
+                }
+            }
+        }
+
         // ── Coordinates.
         pom.artifactId = readRootProjectName(projectRoot, projectRoot.getName());
         Matcher g = ASSIGN_GROUP.matcher(text);
@@ -135,12 +164,14 @@ public final class GradleBuildParser {
         if (mc.find()) pom.mainClass = interpolate(mc.group(1), vars);
 
         // ── Repositories.
-        parseRepositories(blockBody(text, "repositories"), pom, vars);
+        String repositories = blockBody(text, "repositories");
+        if (repositories == null) repositories = settingsRepositories(projectRoot);
+        parseRepositories(repositories, pom, vars);
 
         // ── Dependencies.
         String depBlock = blockBody(text, "dependencies");
         if (depBlock != null) {
-            parseDependencies(depBlock, pom, vars, result.warnings);
+            parseDependencies(depBlock, pom, vars, catalog, result.warnings);
         }
 
         return result;
@@ -166,28 +197,22 @@ public final class GradleBuildParser {
     // ─── Dependencies ───────────────────────────────────────────────────────
 
     private static void parseDependencies(String body, PomModel pom,
-                                          Map<String, String> vars, List<String> warnings) {
+                                          Map<String, String> vars,
+                                          GradleVersionCatalog catalog, List<String> warnings) {
         String[] lines = body.split("\n");
-        PomModel.MavenDependency last = null;
+        // What the line above declared: a bundle is several dependencies at once.
+        List<PomModel.MavenDependency> last = new ArrayList<>();
 
         for (String line : lines) {
             String trimmed = line.trim();
             if (trimmed.isEmpty()) continue;
 
             // `exclude group: 'x', module: 'y'` belongs to the dependency above it.
-            if (last != null && EXCLUDE_RULE.matcher(trimmed).find()) {
-                PomModel.MavenDependency ex = new PomModel.MavenDependency();
-                ex.groupId = firstNamedValue(trimmed, "group");
-                ex.artifactId = firstNamedValue(trimmed, "module");
-                if (ex.artifactId == null) ex.artifactId = firstNamedValue(trimmed, "name");
-                if (ex.groupId == null) ex.groupId = "*";
-                if (ex.artifactId == null) ex.artifactId = "*";
-                last.exclusions.add(ex);
+            String config = leadingConfiguration(trimmed);
+            if (config == null) {
+                addExclusions(trimmed, last);
                 continue;
             }
-
-            String config = leadingConfiguration(trimmed);
-            if (config == null) continue;
 
             String args = trimmed.substring(config.length()).trim();
             // Drop a trailing closure so `implementation('a:b:c') { exclude … }`
@@ -206,19 +231,70 @@ public final class GradleBuildParser {
             String unsupported = unsupportedNotation(args);
             if (unsupported != null) {
                 warnings.add(unsupported + " — skipped (needs a Gradle daemon): " + trimmed);
-                last = null;
+                last.clear();
                 continue;
             }
 
-            PomModel.MavenDependency dep = parseCoordinate(args, vars);
-            if (dep == null) {
-                warnings.add("Unrecognised dependency notation — skipped: " + trimmed);
-                last = null;
+            List<PomModel.MavenDependency> declared = new ArrayList<>();
+            if (CATALOG_NOTATION.matcher(args).matches()) {
+                parseCatalogEntries(args, vars, catalog, declared, warnings, trimmed);
+            } else {
+                PomModel.MavenDependency dep = parseCoordinate(args, vars);
+                if (dep != null) declared.add(dep);
+                else warnings.add("Unrecognised dependency notation — skipped: " + trimmed);
+            }
+            for (PomModel.MavenDependency dep : declared) {
+                dep.scope = mavenScope(config);
+                pom.dependencies.add(dep);
+            }
+            last = declared;
+            // The closure may be on the same line: implementation('a:b:c') { exclude … }
+            String whole = trimmed.substring(config.length()).trim();
+            addExclusions(whole.substring(stripTrailingClosure(whole).length()), last);
+        }
+    }
+
+    /** Reads every {@code exclude …} in {@code text} into all of {@code dependencies}. */
+    private static void addExclusions(String text, List<PomModel.MavenDependency> dependencies) {
+        if (dependencies.isEmpty()) return;
+        Matcher rule = EXCLUDE_RULE.matcher(text);
+        int from = rule.find() ? rule.start() : -1;
+        while (from >= 0) {
+            int next = rule.find() ? rule.start() : -1;
+            String one = text.substring(from, next < 0 ? text.length() : next);
+            PomModel.MavenDependency ex = new PomModel.MavenDependency();
+            ex.groupId = firstNamedValue(one, "group");
+            ex.artifactId = firstNamedValue(one, "module");
+            if (ex.artifactId == null) ex.artifactId = firstNamedValue(one, "name");
+            if (ex.groupId == null) ex.groupId = "*";
+            if (ex.artifactId == null) ex.artifactId = "*";
+            for (PomModel.MavenDependency d : dependencies) d.exclusions.add(ex);
+            from = next;
+        }
+    }
+
+    /** Looks up every {@code libs.…} of a declaration; what is not in the catalog becomes a warning. */
+    private static void parseCatalogEntries(String args, Map<String, String> vars, GradleVersionCatalog catalog,
+                                            List<PomModel.MavenDependency> declared, List<String> warnings,
+                                            String line) {
+        if (catalog == null) {
+            warnings.add("No gradle/libs.versions.toml — skipped: " + line);
+            return;
+        }
+        Matcher entry = CATALOG_ENTRY.matcher(args);
+        while (entry.find()) {
+            // libs.x.get() and libs.x.asProvider() are the same library.
+            String accessor = entry.group(1).replaceAll("(?:\\.(?:get|asProvider)\\(\\))+$", "");
+            List<String> coordinates = catalog.coordinates(accessor);
+            if (coordinates == null) {
+                warnings.add("libs." + accessor + " is not in libs.versions.toml — skipped: " + line);
                 continue;
             }
-            dep.scope = mavenScope(config);
-            pom.dependencies.add(dep);
-            last = dep;
+            for (String coordinate : coordinates) {
+                PomModel.MavenDependency dep = parseCoordinate("'" + coordinate + "'", vars);
+                if (dep != null) declared.add(dep);
+                else warnings.add("Unrecognised coordinate '" + coordinate + "' — skipped: " + line);
+            }
         }
     }
 
@@ -328,7 +404,7 @@ public final class GradleBuildParser {
                 out.append(interpolate(p.substring(1, p.length() - 1), vars));
                 continue;
             }
-            if (p.matches("[A-Za-z_][A-Za-z0-9_.]*")) {
+            if (p.matches("[A-Za-z_][A-Za-z0-9_.]*(?:\\.get\\(\\))?")) {
                 String value = vars.get(p);
                 if (value == null) {
                     int dot = p.lastIndexOf('.');
@@ -390,7 +466,6 @@ public final class GradleBuildParser {
         if (Pattern.compile("^\\s*files\\s*\\(").matcher(args).find()) return "files(...)";
         if (Pattern.compile("^\\s*gradleApi\\s*\\(").matcher(args).find()) return "gradleApi()";
         if (Pattern.compile("^\\s*localGroovy\\s*\\(").matcher(args).find()) return "localGroovy()";
-        if (Pattern.compile("^\\s*libs\\.").matcher(args).find()) return "version catalog (libs.*)";
         return null;
     }
 
@@ -429,6 +504,22 @@ public final class GradleBuildParser {
     }
 
     // ─── Repositories ───────────────────────────────────────────────────────
+
+    /**
+     * The repositories a settings script declares for every module, which is
+     * where they are in projects that have a version catalog. Those under
+     * {@code pluginManagement} are for plugins only and are not returned.
+     */
+    private static String settingsRepositories(File projectRoot) {
+        File settings = GradlePaths.settingsFile(projectRoot);
+        if (settings == null) return null;
+        try {
+            String management = blockBody(stripComments(readText(settings)), "dependencyResolutionManagement");
+            return management == null ? null : blockBody(management, "repositories");
+        } catch (IOException unreadable) {
+            return null;
+        }
+    }
 
     private static void parseRepositories(String body, PomModel pom, Map<String, String> vars) {
         boolean sawAny = false;

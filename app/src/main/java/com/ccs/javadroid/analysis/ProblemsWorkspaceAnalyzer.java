@@ -1,6 +1,5 @@
 package com.ccs.javadroid.analysis;
 
-import com.ccs.javadroid.R;
 import com.ccs.javadroid.tools.compilers.ProjectCompiler;
 import com.ccs.javadroid.project.ProjectScanner;
 import android.content.Context;
@@ -162,7 +161,8 @@ public final class ProblemsWorkspaceAnalyzer {
             return present(active, activeJavaFile);
         }
 
-        List<File> sources = ProjectScanner.listJavaSources(root);
+        List<File> sources = new ArrayList<>(ProjectScanner.listJavaSources(root));
+        sources.addAll(ProjectScanner.listKotlinSources(root));
         List<ProblemItem> swept = new ArrayList<>();
         Set<String> stillThere = new java.util.HashSet<>(sources.size() * 2);
         for (File f : sources) stillThere.add(f.getAbsolutePath());
@@ -235,9 +235,13 @@ public final class ProblemsWorkspaceAnalyzer {
     private static List<ProblemItem> activeFileProblems(Context appContext, File root, String editorJavaSource,
                                                         File activeJavaFile) {
         if (activeJavaFile == null
-                || !activeJavaFile.getName().endsWith(".java")
+                || !StaticAnalyzer.handles(activeJavaFile)
                 || editorJavaSource == null) {
             return new ArrayList<>();
+        }
+        // Kotlin has no compiler fast enough to ask on every pause in typing, so it is the rules alone.
+        if (!activeJavaFile.getName().endsWith(".java")) {
+            return StaticAnalyzer.analyzeSource(appContext, activeJavaFile, editorJavaSource);
         }
         List<ProblemItem> out = new ArrayList<>(
                 com.ccs.javadroid.project.ProjectRuntime.isJavaSe(root)

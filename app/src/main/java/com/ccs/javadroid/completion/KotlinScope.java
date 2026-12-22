@@ -956,6 +956,11 @@ final class KotlinScope {
 
     /** Whether the parenthesis at {@code open} starts the parameters of a declaration. */
     private boolean isDeclarationParameters(int open) {
+        return isDeclarationParameters(lx, open);
+    }
+
+    /** Whether the parenthesis at {@code open} starts the parameters of a declaration, not a call's arguments. */
+    static boolean isDeclarationParameters(@NonNull Lexed lx, int open) {
         if (!lx.at(open).is("(") || open == 0) return false;
         int q = open - 1;
         Token before = lx.at(q);

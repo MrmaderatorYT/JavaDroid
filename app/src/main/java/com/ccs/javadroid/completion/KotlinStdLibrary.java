@@ -646,6 +646,41 @@ final class KotlinStdLibrary {
             "Volatile", "Synchronized", "Transient", "Strictfp", "OptIn", "PublishedApi", "DslMarker",
             "Target", "Retention", "Repeatable", "MustBeDocumented"};
 
+    /**
+     * What else those packages have. Too rare to be suggested, but known to
+     * exist: a name found here is not a mistake.
+     */
+    private static final Set<String> ALSO_THERE = new HashSet<>(Arrays.asList((
+            "Char HexFormat MutableList UByteArray UIntArray ULongArray UShortArray buildMap buildSet charset "
+            + "compareByDescending compareValues compareValuesBy createTempDir createTempFile emptySequence "
+            + "generateSequence iterator lazyOf linkedMapOf linkedSetOf naturalOrder nullsFirst nullsLast "
+            + "readlnOrNull reverseOrder sequence setOfNotNull sortedMapOf sortedSetOf ubyteArrayOf uintArrayOf "
+            + "ulongArrayOf ushortArrayOf byteArrayOf shortArrayOf floatArrayOf enumValues enumValueOf "
+            + "AbstractCollection AbstractIterator AbstractList AbstractMap AbstractMutableCollection "
+            + "AbstractMutableList AbstractMutableMap AbstractMutableSet AbstractSet AccessDeniedException "
+            + "AnnotationRetention AnnotationTarget Appendable ArithmeticException ArrayDeque ArrayList Annotation "
+            + "AssertionError BooleanIterator ByteIterator CharCategory CharDirectionality CharIterator "
+            + "CharProgression CharRange CharacterCodingException Charsets ClassCastException "
+            + "ClosedFloatingPointRange ClosedRange Comparator ConcurrentModificationException "
+            + "ConsistentCopyVisibility DeepRecursiveFunction DeepRecursiveScope Deprecated DeprecationLevel "
+            + "DoubleIterator DslMarker Enum Error Exception ExperimentalMultiplatform ExperimentalStdlibApi "
+            + "ExperimentalUnsignedTypes ExposedCopyVisibility FileAlreadyExistsException FileSystemException "
+            + "FileTreeWalk FileWalkDirection FloatIterator Function Grouping HashMap HashSet "
+            + "IllegalArgumentException IllegalStateException IndexOutOfBoundsException IndexedValue IntIterator "
+            + "IntProgression IntRange JvmDefault JvmDefaultWithCompatibility JvmDefaultWithoutCompatibility "
+            + "JvmField JvmInline JvmMultifileClass JvmName JvmOverloads JvmRecord JvmSerializableLambda JvmStatic "
+            + "JvmSuppressWildcards JvmSynthetic JvmWildcard KotlinNullPointerException KotlinVersion Lazy "
+            + "LazyThreadSafetyMode LinkedHashMap LinkedHashSet LongIterator LongProgression LongRange MatchGroup "
+            + "MatchGroupCollection MatchNamedGroupCollection MatchResult Metadata MustBeDocumented "
+            + "NoSuchElementException NoSuchFileException NoWhenBranchMatchedException NotImplementedError "
+            + "NullPointerException NumberFormatException OnErrorAction OpenEndRange OptIn OptionalExpectation "
+            + "ParameterName PublishedApi PurelyImplements RandomAccess Regex RegexOption Repeatable ReplaceWith "
+            + "RequiresOptIn Result Retention RuntimeException Sequence SequenceScope ShortIterator SinceKotlin "
+            + "Strictfp StringBuilder SubclassOptInRequired Suppress Synchronized Target Throwable Throws "
+            + "Transient Triple TypeCastException Typography UByte UInt UIntProgression UIntRange ULong "
+            + "ULongProgression ULongRange UShort UninitializedPropertyAccessException Unit UnsafeVariance "
+            + "UnsupportedOperationException Volatile").split(" ")));
+
     /** Packages every Kotlin file imports without saying so. */
     private static final Set<String> DEFAULT_PACKAGES = new HashSet<>(Arrays.asList(
             "kotlin", "kotlin.annotation", "kotlin.collections", "kotlin.comparisons", "kotlin.io",
@@ -713,6 +748,11 @@ final class KotlinStdLibrary {
     static String displayPackage(@NonNull String simpleName) {
         String pkg = DISPLAY_PACKAGES.get(simpleName);
         return pkg == null ? "kotlin" : pkg;
+    }
+
+    /** Whether Kotlin has a function or a class of this name that needs no import. */
+    static boolean isKnownName(@NonNull String name) {
+        return ALSO_THERE.contains(name) || type(name) != null || aliasTarget(name) != null;
     }
 
     /** Whether a class from this package can be named without an import. */

@@ -3,4 +3,17 @@
     <string name="lang_auto_detect">Auto-detect (system)</string>
     <string name="lesson_playground_show">⚡ Playground</string>
     <string name="lesson_playground_hide">⚡ Hide editor</string>
+    <string name="tutorial_title">Lesson</string>
+    <string name="tutorial_theory">Theory</string>
+    <string name="tutorial_practice">Practice</string>
+    <string name="tutorial_reset">Reset</string>
+    <string name="tutorial_run">▶ Run</string>
+    <string name="tutorial_console">Console output</string>
+    <string name="tutorial_load_failed">Could not load the lesson: %1$s</string>
+    <string name="tutorial_code_reset">The code is back to how it was.</string>
+    <string name="tutorial_running">Compiling and running…</string>
+    <string name="tutorial_finished">The program finished successfully.</string>
+    <string name="tutorial_output">--- Program output ---</string>
+    <string name="tutorial_errors">--- Compilation errors ---</string>
+    <string name="tutorial_error_line">Line %1$d: %2$s</string>
 </resources>

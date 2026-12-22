@@ -27,7 +27,7 @@ import java.util.Set;
  * Kotlin language support class for Sora Editor.
  * Provides lexical highlight for Kotlin files (.kt).
  */
-public class KotlinLanguage implements Language {
+public class KotlinLanguage implements Language, com.ccs.javadroid.completion.ParameterHintProvider {
 
     private final KotlinAnalyzeManager manager;
     private final IdentifierAutoComplete autoComplete;
@@ -64,6 +64,13 @@ public class KotlinLanguage implements Language {
         this.appContext = context == null ? null : context.getApplicationContext();
         this.file = file;
         this.projectRoot = projectRoot;
+    }
+
+    @Nullable
+    @Override
+    public com.ccs.javadroid.completion.ParameterInfo parameterInfo(@NonNull CharSequence source, int caret) {
+        return appContext == null ? null : com.ccs.javadroid.completion.LanguageCompletions
+                .kotlinParameterInfo(appContext, projectRoot, source, caret);
     }
 
     @NonNull

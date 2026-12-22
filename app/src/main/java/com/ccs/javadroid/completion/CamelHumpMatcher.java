@@ -40,10 +40,44 @@ public final class CamelHumpMatcher {
 
     private final String pattern;
     private final String patternLower;
+    private final int letters;
 
     public CamelHumpMatcher(@NonNull String pattern) {
         this.pattern = pattern;
         this.patternLower = pattern.toLowerCase(java.util.Locale.ROOT);
+        int needed = 0;
+        for (int i = 0; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            if (c < 128) needed |= letter(c);
+        }
+        this.letters = needed;
+    }
+
+    /**
+     * Which of the letters a–z a name has, in either case, one bit each.
+     *
+     * <p>Kept next to names that are matched on every keystroke by the ten
+     * thousand: {@link #mayMatch} turns most of them away at once.</p>
+     */
+    static int letters(@NonNull String name) {
+        int found = 0;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            found |= letter(Character.toLowerCase(c));
+            // The letters outside ASCII that are equal to one of these but for case.
+            if (c >= 128) found |= letter(Character.toLowerCase(Character.toUpperCase(c)));
+        }
+        return found;
+    }
+
+    private static int letter(char c) {
+        char lower = c >= 'A' && c <= 'Z' ? (char) (c + 32) : c;
+        return lower >= 'a' && lower <= 'z' ? 1 << (lower - 'a') : 0;
+    }
+
+    /** False when a name with these {@link #letters} lacks one that was typed. */
+    boolean mayMatch(int nameLetters) {
+        return (letters & ~nameLetters) == 0;
     }
 
     @NonNull

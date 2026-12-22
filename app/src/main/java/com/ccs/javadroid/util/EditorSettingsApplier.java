@@ -16,6 +16,7 @@ public final class EditorSettingsApplier {
         // Before the colour scheme, so the popup is coloured along with the rest.
         com.ccs.javadroid.completion.IdeaCompletionWindow.install(editor);
         com.ccs.javadroid.completion.ParameterHintWindow.install(editor);
+        com.ccs.javadroid.completion.QuietDiagnosticWindow.install(editor);
         com.ccs.javadroid.completion.CompletionSettings.parameterHints = prefs.isParameterHints();
         com.ccs.javadroid.completion.CompletionSettings.tidyImports = prefs.isTidyImportsOnCompletion();
         editor.setColorScheme(theme.buildEditorScheme());

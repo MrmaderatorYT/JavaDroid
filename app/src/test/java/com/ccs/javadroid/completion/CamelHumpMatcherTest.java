@@ -80,4 +80,19 @@ public class CamelHumpMatcherTest {
         assertTrue(empty.isEmpty());
         assertNotNull(empty.match("anything"));
     }
+
+    @Test
+    public void theQuickCheckNeverTurnsAwayAMatch() {
+        String[] names = {"StringBuilder", "NullPointerException", "R", "x_y", "Map2", "\u0130con", "\u212Aelvin", "Об'єкт"};
+        String[] typed = {"", "sb", "SB", "NPE", "x_", "m2", "icon", "kel", "об", "r", "bui"};
+        for (String name : names) {
+            for (String text : typed) {
+                CamelHumpMatcher matcher = new CamelHumpMatcher(text);
+                if (matcher.match(name) != null) {
+                    org.junit.Assert.assertTrue(text + " in " + name, matcher.mayMatch(CamelHumpMatcher.letters(name)));
+                }
+            }
+        }
+        org.junit.Assert.assertFalse(new CamelHumpMatcher("sq").mayMatch(CamelHumpMatcher.letters("StringBuilder")));
+    }
 }

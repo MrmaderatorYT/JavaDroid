@@ -83,7 +83,7 @@ public final class MavenProjectFactory {
 
         String appJava = "package " + gid + ";\n\n"
                 + "/**\n"
-                + " * Головний клас програми (src/main/java).\n"
+                + " * " + context.getString(com.ccs.javadroid.R.string.maven_template_main) + "\n"
                 + " */\n"
                 + "public class App {\n"
                 + "    public static void main(String[] args) {\n"
@@ -97,7 +97,7 @@ public final class MavenProjectFactory {
                 + "import org.junit.Test;\n"
                 + "import static org.junit.Assert.*;\n\n"
                 + "/**\n"
-                + " * Тести (src/test/java) — збірка через Maven Test у меню.\n"
+                + " * " + context.getString(com.ccs.javadroid.R.string.maven_template_tests) + "\n"
                 + " */\n"
                 + "public class AppTest {\n\n"
                 + "    @Test\n"

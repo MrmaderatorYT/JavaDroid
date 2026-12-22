@@ -1,5 +1,7 @@
 package com.ccs.javadroid.util.languages.ast;
 
+import com.ccs.javadroid.util.languages.OperatorTable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -40,13 +42,13 @@ public final class JavaLexer {
     ));
 
     /** Multi-character operators, longest first so greedy matching works. */
-    private static final String[] OPERATORS = {
+    private static final OperatorTable OPERATORS = new OperatorTable(
             ">>>=", "<<=", ">>=", ">>>", "...",
             "->", "::", "++", "--", "&&", "||", "==", "!=", "<=", ">=",
             "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>",
             "+", "-", "*", "/", "%", "=", "<", ">", "!", "~", "?", ":",
             "&", "|", "^", ";", ",", ".", "(", ")", "[", "]", "{", "}", "@"
-    };
+    );
 
     private final CharSequence src;
     private final int length;
@@ -270,24 +272,10 @@ public final class JavaLexer {
 
     private JavaToken operator() {
         int start = pos, startLine = line, startCol = pos - lineStart;
-        for (String op : OPERATORS) {
-            if (matches(op)) {
-                pos += op.length();
-                JavaToken.Kind kind = op.equals("@") ? JavaToken.Kind.AT : JavaToken.Kind.OPERATOR;
-                return new JavaToken(kind, op, start, pos, startLine, startCol);
-            }
-        }
-        // Unknown character — emit it so offsets stay contiguous.
-        pos++;
-        return token(JavaToken.Kind.OPERATOR, start, startLine, startCol);
-    }
-
-    private boolean matches(String op) {
-        if (pos + op.length() > length) return false;
-        for (int i = 0; i < op.length(); i++) {
-            if (src.charAt(pos + i) != op.charAt(i)) return false;
-        }
-        return true;
+        String op = OPERATORS.at(src, pos, length);
+        pos += op.length();
+        JavaToken.Kind kind = op.equals("@") ? JavaToken.Kind.AT : JavaToken.Kind.OPERATOR;
+        return new JavaToken(kind, op, start, pos, startLine, startCol);
     }
 
     private JavaToken token(JavaToken.Kind kind, int start, int startLine, int startCol) {

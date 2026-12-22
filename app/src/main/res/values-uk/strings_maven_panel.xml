@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="maven_no_sources">Немає сирцевих файлів (.java або .kt) у проєкті</string>
+    <string name="maven_no_classes">Немає .class після компіляції</string>
+    <string name="maven_compile_first">Спочатку виконайте compile (Run).</string>
+    <string name="maven_no_tests">Немає тестів у src/test/java або src/test/kotlin</string>
+    <string name="maven_template_main">Головний клас програми (src/main/java).</string>
+    <string name="maven_template_tests">Тести (src/test/java) — збірка через Maven Test у меню.</string>
+</resources>

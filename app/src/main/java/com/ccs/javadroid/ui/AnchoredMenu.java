@@ -1,7 +1,6 @@
 package com.ccs.javadroid.ui;
 
 import android.app.Activity;
-import android.content.Context;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;

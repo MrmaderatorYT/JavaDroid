@@ -21,7 +21,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -44,8 +43,6 @@ public final class JavaSeProjectRunner {
             "(?m)\\bpublic\\s+(?:final\\s+|abstract\\s+)?(?:class|record|enum)\\s+(\\w+)");
     private static final Pattern ANY_TYPE = Pattern.compile(
             "(?m)\\b(?:class|record|enum)\\s+(\\w+)");
-
-    private static final String SWING_FRAME_PREFIX = "\u001eJAVADROID:SWING_FRAME:";
 
     private JavaSeProjectRunner() {}
 

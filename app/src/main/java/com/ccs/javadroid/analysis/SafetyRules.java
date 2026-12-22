@@ -1,136 +1,130 @@
 package com.ccs.javadroid.analysis;
 
-import android.content.Context;
-import java.io.File;
-import java.util.List;
-import java.util.regex.Pattern;
-
 import com.ccs.javadroid.R;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Comparisons, exceptions, threads and resources. */
 final class SafetyRules {
 
-    private static final Pattern P_STRING_EQ = Pattern.compile("(?:==|!=)\\s*\"[^\"]*\"|\"[^\"]*\"\\s*(?:==|!=)");
-    private static final Pattern P_THROWABLE_CATCH = Pattern.compile("catch\\s*\\(\\s*(?:Throwable|Exception)\\s+\\w+\\s*\\)");
-    private static final Pattern P_CATCH_EMPTY = Pattern.compile("catch\\s*\\([^)]*\\)\\s*\\{\\s*\\}");
+    /** The texts are blank in the code, so a quote next to the operator is a literal's own. */
+    private static final Pattern P_STRING_EQ = Pattern.compile("[=!]=\\s*\"|\"\\s*[=!]=");
+    private static final Pattern P_FLOAT_EQ = Pattern.compile(
+            "[=!]=\\s*-?\\d+\\.\\d|(?<![\\w.])\\d+\\.\\d+[fFdD]?\\s*[=!]=");
+    private static final Pattern P_BROAD_CATCH = Pattern.compile(
+            "catch\\s*\\(\\s*(?:final\\s+)?(?:Throwable|Exception)\\s+\\w+\\s*\\)");
+    private static final Pattern P_BROAD_THROWS = Pattern.compile(
+            "\\bthrows\\s+(?:[\\w.]+\\s*,\\s*)*(?:Exception|Throwable)\\b");
+    private static final Pattern P_CATCH = Pattern.compile("catch\\s*\\([^)]*?(\\w+)\\s*\\)\\s*\\{\\s*(\\}?)");
+    /** The names by which a handler says that nothing is to be done. */
+    private static final Pattern P_IGNORED = Pattern.compile("(?i)ignore.*|expected.*|unused|_");
+    private static final Pattern P_STATIC_COLLECTION = Pattern.compile(
+            "\\bstatic\\s+(?:volatile\\s+)?(?:List|Map|Set|ArrayList|HashMap|HashSet|LinkedList)"
+            + "(?:" + MethodLine.GENERIC + ")?\\s+\\w+\\s*[=;]");
+    private static final Pattern P_STATIC_DATE_FORMAT = Pattern.compile(
+            "\\bstatic\\s+(?:final\\s+)?SimpleDateFormat\\s+\\w+\\s*[=;]");
+    private static final Pattern P_RESOURCE = Pattern.compile(
+            "\\bnew\\s+(?:FileInputStream|FileOutputStream|FileReader|FileWriter|Socket|ServerSocket)\\s*\\("
+            + "|\\bDriverManager\\.getConnection\\s*\\(");
+    private static final Pattern P_ASSIGNED = Pattern.compile("(\\w+)\\s*=[^=]");
 
     private SafetyRules() {}
 
-    static void analyze(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        analyzeStringComparison(ctx, lines, f, out);
-        analyzeSafety(ctx, lines, f, out);
-        analyzeEmptyCatch(ctx, lines, f, out);
-        analyzeExceptionHandling(ctx, lines, f, out);
-        analyzeNullSafety(ctx, lines, f, out);
-        analyzeThreadSafety(ctx, lines, f, out);
-        analyzeResourceManagement(ctx, lines, f, out);
-    }
-
-    private static void analyzeStringComparison(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (P_STRING_EQ.matcher(l).find() && !l.contains("length()"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_string_equals), f, i + 1));
-        }
-    }
-
-    private static void analyzeSafety(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-
-            if (P_THROWABLE_CATCH.matcher(l).find())
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_catch_throwable), f, i + 1));
-            if (l.contains("protected void finalize()"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_finalize), f, i + 1));
-            if ((l.contains("double") || l.contains("float")) && l.contains("==") && !l.contains("!=") && !l.contains("case"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Порівняння double/float через ==", f, i + 1));
-            if (l.contains("new Date()") || l.contains("java.util.Date"))
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_java_util_date), f, i + 1));
-            if (l.contains("new SimpleDateFormat"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_simple_date_format), f, i + 1));
-            // SQL injection moved to SecurityRules. The check here fired on the
-            // mere presence of a SQL literal, so a fully parameterised
-            // PreparedStatement was reported as an injection too — and a rule
-            // that is wrong most of the time trains people to ignore it.
-            if (l.contains("Math.random()"))
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_math_random), f, i + 1));
-            if (l.contains("Runtime.getRuntime().exec(") || l.contains("ProcessBuilder"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_runtime_exec), f, i + 1));
-            if ((l.contains("static ") && !l.contains("final ") && l.contains("List"))
-                    || (l.contains("static ") && !l.contains("final ") && l.contains("Map"))
-                    || (l.contains("static ") && !l.contains("final ") && l.contains("Set")))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_mutable_static), f, i + 1));
-        }
-    }
-
-    private static void analyzeEmptyCatch(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            if (P_CATCH_EMPTY.matcher(lines[i]).find())
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_empty_catch), f, i + 1));
-            if (lines[i].trim().startsWith("catch") && i + 1 < lines.length) {
-                String next = lines[i + 1].trim();
-                if (!next.equals("}") && !next.contains("throw") && !next.contains("log")
-                        && !next.contains("System.err") && next.length() < 5)
-                    out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_catch_no_log), f, i + 1));
+    static void analyze(JavaText text, Findings out) {
+        for (int i = 0; i < text.code.length; i++) {
+            String code = text.code[i];
+            if (code.trim().isEmpty()) continue;
+            comparisons(code, i, out);
+            exceptions(text, code, i, out);
+            shared(code, i, out);
+            resource(text, code, i, out);
+            if (code.contains("new Date()") || code.contains("Calendar.getInstance()")) {
+                out.tip(i, R.string.sa_java_util_date);
             }
-        }
-    }
-
-    private static void analyzeExceptionHandling(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (l.contains("throws ") && l.contains("Exception") && !l.contains("throws IOException")
-                    && !l.contains("throws InterruptedException"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "throws Exception — використовуйте специфічні виключення", f, i + 1));
-        }
-    }
-
-    private static void analyzeNullSafety(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (l.contains("Optional.get()") && !lines[i].contains("isPresent()"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Optional.get() без isPresent()", f, i + 1));
-            if (l.contains(".equals(null)"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Використовуйте == null замість .equals(null)", f, i + 1));
-        }
-    }
-
-    private static void analyzeThreadSafety(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (l.contains("SimpleDateFormat") && lines[i].contains("static"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "SimpleDateFormat в static контексті — небезпечно для потоків", f, i + 1));
-        }
-    }
-
-    private static void analyzeResourceManagement(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            if (l.contains("Connection") && l.contains("DriverManager.getConnection")) {
-                boolean hasTryWithResources = false;
-                for (int j = Math.max(0, i - 2); j <= Math.min(lines.length - 1, i + 1); j++) {
-                    if (lines[j].contains("try (")) hasTryWithResources = true;
-                }
-                if (!hasTryWithResources)
-                    out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_connection_leak), f, i + 1));
+            if (code.contains("Math.random()")) out.tip(i, R.string.sa_math_random);
+            if (code.contains("Runtime.getRuntime().exec(") || code.contains("new ProcessBuilder(")) {
+                out.tip(i, R.string.sa_runtime_exec);
             }
-            if ((l.contains("new Socket(") || l.contains("new ServerSocket(")) && !l.contains("try ("))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Socket без try-with-resources", f, i + 1));
+            if (code.contains("protected void finalize()")) out.warn(i, R.string.sa_finalize);
         }
     }
 
-    private static String str(Context ctx, int resId) {
-        if (ctx != null) return ctx.getString(resId);
-        return "";
+    private static void comparisons(String code, int i, Findings out) {
+        if (code.contains("==") || code.contains("!=")) {
+            if (code.indexOf('"') >= 0 && P_STRING_EQ.matcher(code).find()) out.warn(i, R.string.sa_string_equals);
+        }
+        floatEquals(code, i, out);
     }
 
-    private static String str(Context ctx, int resId, Object... args) {
-        if (ctx != null) return ctx.getString(resId, args);
-        return "";
+    static void floatEquals(String code, int i, Findings out) {
+        if (code.indexOf('.') >= 0 && (code.contains("==") || code.contains("!="))
+                && P_FLOAT_EQ.matcher(code).find()) out.warn(i, R.string.sa_double_float_eq);
+    }
+
+    private static void exceptions(JavaText text, String code, int i, Findings out) {
+        handler(text, code, i, P_CATCH, P_BROAD_CATCH, out);
+        if (code.contains("throws") && P_BROAD_THROWS.matcher(code).find()) {
+            out.tip(i, R.string.sa_catch_throwable);
+        }
+    }
+
+    /** @param empty finds the exception's name and, when it is on the same line, the brace that ends the block */
+    static void handler(JavaText text, String code, int i, Pattern empty, Pattern broad, Findings out) {
+        if (!code.contains("catch")) return;
+        if (broad.matcher(code).find()) out.tip(i, R.string.sa_catch_throwable);
+        // As written, comments included: one that explains why is reason enough.
+        Matcher m = empty.matcher(text.raw[i]);
+        if (empty.matcher(code).find() && m.find() && !P_IGNORED.matcher(m.group(1)).matches()) {
+            boolean closedBelow = m.end() == text.raw[i].trim().length() + indent(text.raw[i])
+                    && i + 1 < text.raw.length && text.raw[i + 1].trim().startsWith("}");
+            if (!m.group(2).isEmpty() || closedBelow) out.warn(i, R.string.sa_empty_catch);
+        }
+    }
+
+    private static int indent(String line) {
+        int i = 0;
+        while (i < line.length() && line.charAt(i) <= ' ') i++;
+        return i;
+    }
+
+    private static void shared(String code, int i, Findings out) {
+        if (code.contains("SimpleDateFormat")) {
+            if (P_STATIC_DATE_FORMAT.matcher(code).find()) out.warn(i, R.string.sa_simple_date_format_static);
+            else if (code.contains("new SimpleDateFormat")) out.tip(i, R.string.sa_simple_date_format);
+        }
+        if (code.contains("static") && P_STATIC_COLLECTION.matcher(code).find()) {
+            out.warn(i, R.string.sa_mutable_static);
+        }
+    }
+
+    /** Something to be closed that neither a try, nor a call of close(), nor the caller will. */
+    private static void resource(JavaText text, String code, int i, Findings out) {
+        if (!code.contains("new ") && !code.contains("getConnection")) return;
+        Matcher m = P_RESOURCE.matcher(code);
+        if (!m.find()) return;
+        String upToHere = text.statementUpTo(i);
+        String before = upToHere.substring(0, upToHere.length() - code.trim().length() - 1);
+        // One warning for a reader around a stream, not one for each.
+        if (P_RESOURCE.matcher(before).find()) return;
+        if (upToHere.matches("^(?:.*\\W)?(?:try\\s*\\(|return\\b).*")) return;
+
+        String opening = before + code.substring(0, m.start());
+        Matcher assigned = P_ASSIGNED.matcher(opening + " ");
+        if (assigned.find() && isClosed(text, assigned.group(1), i)) return;
+        if (m.group().contains("Socket")) out.warn(i, R.string.sa_socket_leak);
+        else if (m.group().contains("getConnection")) out.warn(i, R.string.sa_connection_leak);
+        else out.warn(i, R.string.sa_resource_leak);
+    }
+
+    /** Closed by name, handed to a later {@code try (…)}, returned, or wrapped in something that is. */
+    private static boolean isClosed(JavaText text, String name, int from) {
+        Pattern release = Pattern.compile("\\b" + name + "\\s*\\.\\s*close\\s*\\(|\\breturn\\s+" + name
+                + "\\b|\\btry\\s*\\(.*\\b" + name + "\\b|\\bnew\\s+\\w+\\s*\\([^;]*\\b" + name + "\\b"
+                + "|\\bclose\\w*\\s*\\(\\s*" + name + "\\b");
+        for (int i = 0; i < text.code.length; i++) {
+            if (i != from && text.code[i].contains(name) && release.matcher(text.code[i]).find()) return true;
+        }
+        return false;
     }
 }

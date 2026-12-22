@@ -75,6 +75,13 @@ public final class IdeaCompletionWindow extends EditorAutoCompletion {
         }, throttle / 1_000_000L + 15);
     }
 
+    /** The suggestions take the place of a problem's message, not a place under it. */
+    @Override
+    public void show() {
+        QuietDiagnosticWindow.makeRoom(editor);
+        super.show();
+    }
+
     /** Whether the item being inserted right now should also replace the word after the caret. */
     static boolean isReplacing(@NonNull CodeEditor editor) {
         EditorAutoCompletion window = editor.getComponent(EditorAutoCompletion.class);

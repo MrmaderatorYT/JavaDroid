@@ -5,7 +5,6 @@ import com.ccs.javadroid.R;
 import com.ccs.javadroid.util.AppPreferences;
 import com.ccs.javadroid.util.AppTheme;
 import com.ccs.javadroid.util.FullScreenHelper;
-import com.ccs.javadroid.maven.MavenPaths;
 import com.ccs.javadroid.maven.PomWriter;
 
 import android.app.Activity;

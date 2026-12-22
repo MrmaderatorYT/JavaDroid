@@ -3,7 +3,6 @@ package com.ccs.javadroid.ai;
 import android.graphics.Typeface;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
-import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.LeadingMarginSpan;
 import android.text.style.RelativeSizeSpan;
@@ -24,7 +23,6 @@ public final class ChatFormatter {
     private static final int COLOR_COMMENT   = 0xFF808080;
     private static final int COLOR_TYPE      = 0xFFA9B7C6;
     private static final int COLOR_PREPROC   = 0xFFBBB529;
-    private static final int COLOR_CODE_BG   = 0xFF2B2B2B;
     private static final int COLOR_BOLD      = 0xFFFFFFFF;
     private static final int COLOR_HEADER    = 0xFF4A86C8;
     private static final int COLOR_ASM_OP    = 0xFFCC7832;

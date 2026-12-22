@@ -1,16 +1,16 @@
 package com.ccs.javadroid.analysis;
 
-import android.content.Context;
-import java.io.File;
-import java.util.ArrayList;
+import com.ccs.javadroid.R;
+
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.ccs.javadroid.R;
-
+/** Imports, methods, classes and fields. */
 final class StructureRules {
 
     private static final int MAX_METHOD_LENGTH = 50;
@@ -19,261 +19,249 @@ final class StructureRules {
     private static final int MAX_CYCLOMATIC = 10;
     private static final int MAX_NESTING_DEPTH = 4;
     private static final int MAX_FIELDS = 15;
+    /** How long a method called from one place only may be to belong there instead. */
+    private static final int MAX_INLINE_LENGTH = 3;
 
-    /** One nesting level of <...>; spaces inside are fine because > ends it. */
-    private static final String GENERIC = "<[^<>]*(?:<[^<>]*>[^<>]*)*>";
-
-    private static final Pattern P_METHOD_DECL = Pattern.compile(
-            // The type part must not be a character class that contains \\s while the
-            // next token is \\s+ — the two can claim the same spaces, and the engine
-            // then tries every split. That is what this used to be, and on real Java
-            // it did not finish: one pass over eight source files ran for minutes,
-            // which is why the Problems panel stayed empty on any project of size.
-            // Generics keep their spaces here because <...> delimits them, so nothing
-            // is ambiguous. The rewrite is also stricter — it no longer reports "if"
-            // from `if (x > 0) {` — and it now handles array and qualified return
-            // types, which the old one missed.
-            "^\\s*(?:(?:public|private|protected|static|final|synchronized|abstract"
-            + "|native|default|strictfp)\\s+)*"
-            + "(?:" + GENERIC + "\\s+)?"
-            + "[\\w.$\\[\\]]+(?:" + GENERIC + ")?(?:\\[\\])*"
-            + "\\s+(\\w+)\\s*\\(");
     private static final Pattern P_IMPORT = Pattern.compile("^\\s*import\\s+(static\\s+)?([\\w.*]+)\\s*;");
-    private static final Pattern P_CLASS_DECL = Pattern.compile(
-            "(?:public|private|protected)?\\s*(?:abstract|final)?\\s*(class|interface|enum)\\s+(\\w+)");
-    private static final Pattern P_FIELD_DECL = Pattern.compile(
-            "^\\s*(?:private|protected|public)\\s+(?:static\\s+)?(?:final\\s+)?[\\w<>,\\[\\]]+\\s+(\\w+)\\s*[=;]");
+    private static final Pattern P_CLASS_DECL = Pattern.compile("\\b(?:class|interface|enum)\\s+\\w+");
+    private static final Pattern P_PRIVATE_FIELD = Pattern.compile(
+            "^\\s*private\\s+(?:(?:static|final|volatile|transient)\\s+)*"
+            + "[\\w.]+(?:" + MethodLine.GENERIC + ")?(?:\\[\\])*\\s+(\\w+)\\s*[=;]");
     private static final Pattern P_LOCAL_VAR = Pattern.compile(
             "^\\s*(?:final\\s+)?(?:[A-Z][\\w<>\\[\\],]*|int|boolean|byte|char|short|long|float|double|var)\\s+(\\w+)\\s*[=;]");
     private static final Pattern P_RETURN_STMT = Pattern.compile("\\breturn\\b");
 
+    /** What adds a path through a method. */
+    private static final String[] BRANCH_WORDS = {"if", "case", "for", "while", "catch"};
+    private static final String[] BRANCH_OPERATORS = {"&&", "||", "?"};
+    private static final Pattern[] P_BRANCH_WORDS = new Pattern[BRANCH_WORDS.length];
+
+    static {
+        for (int i = 0; i < BRANCH_WORDS.length; i++) {
+            P_BRANCH_WORDS[i] = Pattern.compile("\\b" + BRANCH_WORDS[i] + "\\b");
+        }
+    }
+
     private StructureRules() {}
 
-    static void analyze(Context ctx, String content, String[] lines, File f, List<ProblemItem> out) {
-        analyzeImports(ctx, content, lines, f, out);
-        analyzeMethods(ctx, content, lines, f, out);
-        analyzeClass(ctx, lines, f, out);
-        analyzeFieldRules(ctx, lines, f, out);
+    static void analyze(JavaText text, Findings out) {
+        imports(text, out);
+        methods(text, out);
+        firstClass(text, out);
+        unusedFields(text, out);
     }
 
-    private static void analyzeImports(Context ctx, String content, String[] lines, File f, List<ProblemItem> out) {
-        Set<String> imports = new HashSet<>();
-        List<Integer> importLineNums = new ArrayList<>();
+    // ── Imports ─────────────────────────────────────────────────────────────
 
-        for (int i = 0; i < lines.length; i++) {
-            Matcher m = P_IMPORT.matcher(lines[i]);
-            if (m.find()) { imports.add(m.group(2)); importLineNums.add(i); }
-        }
-
-        for (int idx = 0; idx < importLineNums.size(); idx++) {
-            int lineNum = importLineNums.get(idx);
-            String imp = new ArrayList<>(imports).get(idx);
-            if (imp.endsWith("*")) continue;
-            String simpleName = imp.substring(imp.lastIndexOf('.') + 1);
-            boolean used = false;
-            for (int j = lineNum + 1; j < lines.length; j++) {
-                if (lines[j].contains(simpleName)) { used = true; break; }
-            }
-            if (!used) out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_unused_import, imp), f, lineNum + 1));
-        }
-
+    private static void imports(JavaText text, Findings out) {
+        Map<Integer, String> found = new TreeMap<>();
+        Map<String, Integer> mentions = new HashMap<>();
         Set<String> seen = new HashSet<>();
-        for (String imp : imports) {
-            if (!seen.add(imp))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_duplicate_import, imp), f, 1));
+        for (int i = 0; i < text.code.length; i++) {
+            if (!text.code[i].contains("import")) continue;
+            Matcher m = P_IMPORT.matcher(text.code[i]);
+            if (!m.find()) continue;
+            String name = m.group(2);
+            for (String part : name.split("\\.")) mentions.merge(part, 1, Integer::sum);
+            if (!seen.add((m.group(1) == null ? "" : "static ") + name)) {
+                out.warn(i, R.string.sa_duplicate_import, name);
+            } else if (!name.endsWith("*")) {
+                found.put(i, name);
+            }
+        }
+        for (Map.Entry<Integer, String> e : found.entrySet()) {
+            String simple = e.getValue().substring(e.getValue().lastIndexOf('.') + 1);
+            if (text.names.count(simple) > mentions.get(simple)) continue;
+            if (!mentionedInComment(text, simple)) out.warn(e.getKey(), R.string.sa_unused_import, e.getValue());
         }
     }
 
-    private static void analyzeMethods(Context ctx, String content, String[] lines, File f, List<ProblemItem> out) {
-        List<int[]> methods = new ArrayList<>();
-        for (int i = 0; i < lines.length; i++) {
-            Matcher m = P_METHOD_DECL.matcher(lines[i]);
-            if (m.find() && !lines[i].trim().startsWith("//") && !lines[i].trim().startsWith("*"))
-                methods.add(new int[]{i, 0, 0, 0});
+    /** A {@code {@link Name}} needs the import as much as code does. */
+    static boolean mentionedInComment(JavaText text, String name) {
+        Pattern word = null;
+        for (int i = 0; i < text.raw.length; i++) {
+            String line = text.raw[i];
+            if (!line.contains(name) || text.code[i].contains(name)) continue;
+            // Otherwise it is in a text, which needs no import.
+            if (line.indexOf('*') < 0 && !line.contains("//") && line.indexOf('"') >= 0) continue;
+            if (word == null) word = Pattern.compile("\\b" + Pattern.quote(name) + "\\b");
+            if (word.matcher(line).find()) return true;
         }
-
-        for (int[] method : methods) {
-            int startLine = method[0];
-            int braceCount = 0;
-            boolean foundOpen = false;
-            int endLine = startLine;
-            for (int i = startLine; i < lines.length; i++) {
-                for (char c : lines[i].toCharArray()) {
-                    if (c == '{') { braceCount++; foundOpen = true; }
-                    else if (c == '}') braceCount--;
-                }
-                if (foundOpen && braceCount == 0) { endLine = i; break; }
-            }
-
-            int methodLength = 0;
-            for (int i = startLine; i <= endLine && i < lines.length; i++) {
-                String tl = lines[i].trim();
-                if (!tl.isEmpty() && !tl.startsWith("//") && !tl.startsWith("*") && !tl.startsWith("/*")) methodLength++;
-            }
-            int complexity = computeCyclomaticComplexity(lines, startLine, endLine);
-            int paramCount = countParameters(lines[startLine]);
-
-            if (methodLength > MAX_METHOD_LENGTH)
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Метод занадто довгий (" + methodLength + " рядків)", f, startLine + 1));
-            if (complexity > MAX_CYCLOMATIC)
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Висока цикломатична складність (" + complexity + ")", f, startLine + 1));
-            if (paramCount > MAX_PARAMETERS)
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Забагато параметрів (" + paramCount + ")", f, startLine + 1));
-
-            int maxNesting = computeMaxNesting(lines, startLine, endLine);
-            if (maxNesting > MAX_NESTING_DEPTH)
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Глибока вкладеність (" + maxNesting + " рівнів)", f, startLine + 1));
-
-            if (methodLength <= 2 && lines[startLine].contains("{"))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Порожній метод", f, startLine + 1));
-
-            String methodName = extractMethodName(lines[startLine]);
-            if (methodName != null && !methodName.isEmpty() && Character.isUpperCase(methodName.charAt(0))
-                    && !methodName.equals(methodName.toUpperCase()) && !lines[startLine].contains("class "))
-                out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Назва методу з великої літери: " + methodName, f, startLine + 1));
-
-            int returnCount = 0;
-            for (int i = startLine; i <= endLine && i < lines.length; i++)
-                if (P_RETURN_STMT.matcher(lines[i]).find()) returnCount++;
-            if (returnCount > 3)
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, "Багато return-ів (" + returnCount + ") — розгляньте ранні return", f, startLine + 1));
-
-            if (lines[startLine].contains("public ") && !lines[startLine].contains("class ") && !lines[startLine].contains("interface ")) {
-                boolean hasDoc = false;
-                if (startLine > 0) {
-                    for (int j = startLine - 1; j >= Math.max(0, startLine - 5); j--) {
-                        if (lines[j].contains("/**") || lines[j].contains("*/") || lines[j].trim().startsWith("*")) { hasDoc = true; break; }
-                    }
-                }
-                if (!hasDoc) out.add(new ProblemItem(ProblemItem.Severity.INFO, str(ctx, R.string.sa_missing_javadoc_method), f, startLine + 1));
-            }
-
-            int localVarCount = 0;
-            for (int i = startLine; i <= endLine && i < lines.length; i++)
-                if (P_LOCAL_VAR.matcher(lines[i]).find()) localVarCount++;
-            if (localVarCount > 10)
-                out.add(new ProblemItem(ProblemItem.Severity.INFO, "Забагато локальних змінних (" + localVarCount + ") — розгляньте рефакторинг", f, startLine + 1));
-        }
+        return false;
     }
 
-    private static void analyzeClass(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        int classStart = -1;
-        int fieldCount = 0;
-        int classBraceCount = 0;
-        boolean inClass = false;
+    // ── Methods ─────────────────────────────────────────────────────────────
 
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (!inClass && P_CLASS_DECL.matcher(l).find()) { classStart = i; inClass = true; }
+    private static void methods(JavaText text, Findings out) {
+        LineTotals totals = null;
+        for (int i = 0; i < text.code.length; i++) {
+            MethodLine method = MethodLine.of(text.code[i]);
+            if (method == null) continue;
+            if (totals == null) totals = new LineTotals(text);
+            Preceding above = Preceding.of(text, i);
 
-            if (inClass) {
-                for (char c : lines[i].toCharArray()) {
-                    if (c == '{') classBraceCount++;
-                    else if (c == '}') classBraceCount--;
-                }
-                if ((l.startsWith("private ") || l.startsWith("protected ") || l.startsWith("public "))
-                        && l.contains(";") && !l.contains("(")) fieldCount++;
+            int parameters = parameters(text.code[i]);
+            if (parameters > MAX_PARAMETERS) out.tip(i, R.string.sa_many_params, parameters);
+            if (!method.constructor && Character.isUpperCase(method.name.charAt(0))) {
+                out.tip(i, R.string.sa_method_name_uppercase, method.name);
+            }
+            if (method.is("public") && !above.documented && !above.overrides) {
+                out.tip(i, R.string.sa_missing_javadoc_method);
+            }
 
-                if (classBraceCount == 0 && classStart >= 0) {
-                    int classLength = i - classStart + 1;
-                    if (classLength > MAX_CLASS_LENGTH)
-                        out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Клас занадто великий (" + classLength + " рядків)", f, classStart + 1));
-                    if (fieldCount > MAX_FIELDS)
-                        out.add(new ProblemItem(ProblemItem.Severity.WARNING, "Забагато полів класу (" + fieldCount + ")", f, classStart + 1));
-                    if (classLength > 300 && fieldCount > 10)
-                        out.add(new ProblemItem(ProblemItem.Severity.WARNING, "God class — занадто багато відповідальності", f, classStart + 1));
+            int open = bodyLine(text, i);
+            int end = open < 0 ? -1 : text.blockEnd(open);
+            // Declared without a body, or still being written.
+            if (end < 0) continue;
 
-                    if (lines[classStart].contains("implements") && lines[classStart].contains("Serializable")) {
-                        boolean hasSerial = false;
-                        for (int j = classStart; j <= i; j++) {
-                            if (lines[j].contains("serialVersionUID")) { hasSerial = true; break; }
-                        }
-                        if (!hasSerial)
-                            out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_serial_version_uid), f, classStart + 1));
-                    }
+            int length = LineTotals.between(totals.code, i, end);
+            if (length > MAX_METHOD_LENGTH) out.tip(i, R.string.sa_long_method, length);
+            int complexity = 1 + LineTotals.between(totals.branches, i, end);
+            if (complexity > MAX_CYCLOMATIC) out.tip(i, R.string.sa_high_complexity, complexity);
+            int nesting = text.nesting(open, end);
+            if (nesting > MAX_NESTING_DEPTH) out.tip(i, R.string.sa_deep_nesting, nesting);
+            int returns = LineTotals.between(totals.returns, i, end);
+            if (returns > 3) out.tip(i, R.string.sa_many_returns, returns);
+            int locals = LineTotals.between(totals.locals, i, end);
+            if (locals > 10) out.tip(i, R.string.sa_many_local_vars, locals);
 
-                    Set<String> fieldNames = new HashSet<>();
-                    for (int j = classStart; j <= i; j++) {
-                        Matcher fm = P_FIELD_DECL.matcher(lines[j]);
-                        if (fm.find()) fieldNames.add(fm.group(1));
-                    }
-                    for (String fname : fieldNames) {
-                        boolean used = false;
-                        for (int j = classStart; j <= i; j++) {
-                            if (lines[j].contains(fname) && !P_FIELD_DECL.matcher(lines[j]).find()) { used = true; break; }
-                        }
-                        if (!used) out.add(new ProblemItem(ProblemItem.Severity.WARNING, str(ctx, R.string.sa_unused_field, fname), f, classStart + 1));
-                    }
-
-                    classStart = -1; fieldCount = 0; inClass = false;
-                }
+            if (method.constructor) continue;
+            if (isEmpty(text, open)) {
+                if (!above.overrides) out.tip(i, R.string.sa_empty_method);
+            } else if (method.is("private") && !above.annotated && text.names.count(method.name) == 2
+                    && length <= MAX_INLINE_LENGTH + 2) {
+                // Its own name and one more: exactly one use.
+                out.tip(i, R.string.sa_inline_method, method.name);
             }
         }
     }
 
-    private static void analyzeFieldRules(Context ctx, String[] lines, File f, List<ProblemItem> out) {
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*") || l.startsWith("import")) continue;
-            if (l.contains("static final") && l.contains("=")) {
-                String varName = l.replaceAll(".*static\\s+final\\s+\\w+\\s+(\\w+)\\s*=.*", "$1");
-                if (!varName.equals(l) && !varName.matches("[A-Z_][A-Z0-9_]*"))
-                    out.add(new ProblemItem(ProblemItem.Severity.INFO, "Константа '" + varName + "' — UPPER_CASE", f, i + 1));
-            }
+    /** The line with the brace that opens the body; -1 when a semicolon comes first. */
+    private static int bodyLine(JavaText text, int start) {
+        for (int i = start; i < text.code.length && i < start + 20; i++) {
+            String line = text.code[i];
+            int from = i == start ? Math.max(0, line.lastIndexOf(')')) : 0;
+            int brace = line.indexOf('{', i == start ? line.indexOf('(') : 0);
+            int semicolon = line.indexOf(';', from);
+            if (brace >= 0) return i;
+            if (semicolon >= 0) return -1;
         }
+        return -1;
     }
 
-    private static int computeCyclomaticComplexity(String[] lines, int start, int end) {
-        int cc = 1;
-        for (int i = start; i <= end && i < lines.length; i++) {
-            String l = lines[i].trim();
-            if (l.startsWith("//") || l.startsWith("*")) continue;
-            cc += countPattern(l, "\\bif\\b") + countPattern(l, "\\bcase\\b") + countPattern(l, "\\bfor\\b")
-                    + countPattern(l, "\\bwhile\\b") + countPattern(l, "\\bcatch\\b")
-                    + countPattern(l, "&&") + countPattern(l, "\\|\\|") + countPattern(l, "\\?");
+    /** Nothing in the body, not even a comment that says why. */
+    private static boolean isEmpty(JavaText text, int open) {
+        int at = text.code[open].indexOf('{', Math.max(0, text.code[open].indexOf('('))) + 1;
+        for (int i = open; i < text.raw.length; i++, at = 0) {
+            String rest = text.raw[i].substring(at).trim();
+            if (!rest.isEmpty()) return rest.startsWith("}");
         }
-        return cc;
+        return false;
     }
 
-    private static int computeMaxNesting(String[] lines, int start, int end) {
-        int max = 0, current = 0;
-        for (int i = start; i <= end && i < lines.length; i++) {
-            for (char c : lines[i].toCharArray()) {
-                if (c == '{') { current++; max = Math.max(max, current); }
-                else if (c == '}') current--;
-            }
-        }
-        return max;
-    }
-
-    private static int countParameters(String line) {
-        int idx = line.indexOf('(');
-        if (idx < 0) return 0;
-        int end = line.indexOf(')', idx);
-        if (end < 0) return 0;
-        String params = line.substring(idx + 1, end).trim();
-        return params.isEmpty() ? 0 : params.split(",").length;
-    }
-
-    private static String extractMethodName(String line) {
-        Matcher m = P_METHOD_DECL.matcher(line);
-        return m.find() ? m.group(1) : null;
-    }
-
-    static int countPattern(String line, String regex) {
+    private static int parameters(String line) {
+        int open = line.indexOf('(');
         int count = 0;
-        Matcher m = Pattern.compile(regex).matcher(line);
-        while (m.find()) count++;
+        int generics = 0;
+        int parentheses = 0;
+        for (int i = open + 1; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (count == 0 && !Character.isWhitespace(c) && c != ')') count = 1;
+            if (c == '<') generics++;
+            else if (c == '>') generics--;
+            else if (c == '(') parentheses++;
+            else if (c == ')' && parentheses-- == 0) return count;
+            else if (c == ',' && generics == 0 && parentheses == 0) count++;
+        }
         return count;
     }
 
-    private static String str(Context ctx, int resId) {
-        if (ctx != null) return ctx.getString(resId);
-        return "";
+    // ── Classes and fields ──────────────────────────────────────────────────
+
+    private static void firstClass(JavaText text, Findings out) {
+        int start = 0;
+        while (start < text.code.length && !(LineShape.mayDeclareClass(text.code[start])
+                && P_CLASS_DECL.matcher(text.code[start]).find())) start++;
+        int end = start < text.code.length ? text.blockEnd(start) : -1;
+        if (end < 0) return;
+
+        int fields = 0;
+        boolean serialVersion = false;
+        for (int i = start; i <= end; i++) {
+            String l = text.code[i].trim();
+            serialVersion |= l.contains("serialVersionUID");
+            if (l.indexOf(';') >= 0 && l.indexOf('(') < 0 && LineShape.mayDeclareField(l)) fields++;
+        }
+        int length = end - start + 1;
+        if (length > MAX_CLASS_LENGTH) out.tip(start, R.string.sa_class_too_long, length);
+        if (fields > MAX_FIELDS) out.tip(start, R.string.sa_too_many_fields, fields);
+        if (length > 300 && fields > 10) out.tip(start, R.string.sa_god_class);
+        String declaration = text.code[start];
+        if (declaration.contains("implements") && declaration.contains("Serializable") && !serialVersion) {
+            out.tip(start, R.string.sa_serial_version_uid);
+        }
     }
 
-    private static String str(Context ctx, int resId, Object... args) {
-        if (ctx != null) return ctx.getString(resId, args);
-        return "";
+    /** Only private ones: whoever uses another may be in a different file. */
+    private static void unusedFields(JavaText text, Findings out) {
+        for (int i = 0; i < text.code.length; i++) {
+            if (!text.code[i].contains("private")) continue;
+            Matcher m = P_PRIVATE_FIELD.matcher(text.code[i]);
+            if (m.find() && text.names.count(m.group(1)) == 1 && !m.group(1).equals("serialVersionUID")
+                    && !Preceding.of(text, i).annotated) {
+                out.warn(i, R.string.sa_unused_field, m.group(1));
+            }
+        }
+    }
+
+    /**
+     * What the rules count in methods, summed up line by line once.
+     *
+     * <p>Methods of nested classes sit inside one another's ranges, so counting
+     * afresh for each of them would read the same lines many times over.</p>
+     */
+    private static final class LineTotals {
+        /** Totals of the lines before each index: code, branches, returns, local variables. */
+        final int[] code;
+        final int[] branches;
+        final int[] returns;
+        final int[] locals;
+
+        LineTotals(JavaText text) {
+            int n = text.code.length;
+            code = new int[n + 1];
+            branches = new int[n + 1];
+            returns = new int[n + 1];
+            locals = new int[n + 1];
+            for (int i = 0; i < n; i++) {
+                String line = text.code[i];
+                code[i + 1] = code[i] + (line.trim().isEmpty() ? 0 : 1);
+                branches[i + 1] = branches[i] + branchesOf(line);
+                returns[i + 1] = returns[i]
+                        + (line.contains("return") && P_RETURN_STMT.matcher(line).find() ? 1 : 0);
+                locals[i + 1] = locals[i]
+                        + (LineShape.mayDeclareLocal(line) && P_LOCAL_VAR.matcher(line).find() ? 1 : 0);
+            }
+        }
+
+        static int between(int[] totals, int first, int last) {
+            return totals[last + 1] - totals[first];
+        }
+    }
+
+    private static int branchesOf(String line) {
+        int count = 0;
+        for (int k = 0; k < BRANCH_WORDS.length; k++) {
+            if (!line.contains(BRANCH_WORDS[k])) continue;
+            Matcher m = P_BRANCH_WORDS[k].matcher(line);
+            while (m.find()) count++;
+        }
+        for (String operator : BRANCH_OPERATORS) {
+            for (int at = line.indexOf(operator); at >= 0; at = line.indexOf(operator, at + operator.length())) {
+                // `List<?>` chooses nothing.
+                if (!operator.equals("?") || at == 0 || line.charAt(at - 1) != '<') count++;
+            }
+        }
+        return count;
     }
 }

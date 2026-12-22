@@ -10,8 +10,6 @@ import androidx.annotation.Nullable;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -19,15 +17,12 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.github.rosemoe.sora.text.Content;
-import io.github.rosemoe.sora.text.ContentReference;
-import io.github.rosemoe.sora.text.Cursor;
 
 /**
  * Автододавання import-ів для Java.
@@ -59,30 +54,6 @@ public final class AutoImportHelper {
 
     private static final Set<String> PRIMITIVE_TYPES = new HashSet<>(Arrays.asList(
             "int", "long", "short", "byte", "char", "float", "double", "boolean", "void"
-    ));
-
-    private static final Set<String> JAVA_LANG_TYPES = new HashSet<>(Arrays.asList(
-            "String", "Integer", "Long", "Short", "Byte", "Character", "Float", "Double",
-            "Boolean", "Object", "Class", "System", "Math", "Thread", "Runnable",
-            "Exception", "RuntimeException", "Throwable", "Error",
-            "StringBuilder", "StringBuffer", "StringJoiner",
-            "ArrayList", "LinkedList", "HashMap", "HashSet", "TreeMap", "TreeSet",
-            "LinkedHashMap", "LinkedHashSet", "Vector", "Hashtable", "Stack",
-            "Collections", "Arrays", "Objects", "Optional",
-            "List", "Map", "Set", "Queue", "Deque", "Collection",
-            "Iterator", "Iterable", "Comparable", "Comparator",
-            "File", "IOException", "FileInputStream", "FileOutputStream",
-            "BufferedReader", "BufferedWriter", "InputStreamReader", "OutputStreamWriter",
-            "PrintStream", "PrintWriter", "Scanner",
-            "Path", "Paths", "Files", "StandardCharsets",
-            "Date", "Calendar", "LocalDate", "LocalTime", "LocalDateTime",
-            "SimpleDateFormat", "DateFormat", "TimeZone",
-            "Random", "UUID", "Enum", "Annotation",
-            "Override", "SuppressWarnings", "Deprecated",
-            "FunctionalInterface", "Supplier", "Consumer", "Function", "Predicate",
-            "CompletableFuture", "Future", "Callable", "Executors",
-            "AtomicInteger", "AtomicLong", "AtomicBoolean", "ThreadLocal",
-            "ConcurrentHashMap", "CountDownLatch", "Semaphore", "Lock", "ReentrantLock"
     ));
 
     private static final Map<String, String> COMMON_IMPORTS = new HashMap<>();

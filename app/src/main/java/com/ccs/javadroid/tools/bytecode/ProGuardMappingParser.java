@@ -26,7 +26,6 @@ public final class ProGuardMappingParser {
     private final Map<String, String> classMapping = new HashMap<>();       // obfuscated -> original
     private final Map<String, String> methodMapping = new HashMap<>();      // "owner.obfName:desc" -> originalName
     private final Map<String, String> fieldMapping = new HashMap<>();       // "owner.obfName" -> originalName
-    private final Map<String, String> packageMapping = new HashMap<>();     // obfuscated package -> original
 
     /** Parsed class mappings: original -> obfuscated */
     private final Map<String, String> reverseClassMapping = new HashMap<>();

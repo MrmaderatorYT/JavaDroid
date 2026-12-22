@@ -1661,6 +1661,11 @@
     <string name="settings_profile_inlay_desc">Переіндексовує проєкт під час набору — найдорожчий фоновий прохід.</string>
     <string name="settings_profile_gutter">Позначки змін Git</string>
     <string name="settings_profile_gutter_desc">Виконує diff після кожної правки.</string>
+    <string name="sa_kt_unused_property">Приватна властивість не використовується: %1$s</string>
+    <string name="sa_kt_unused_function">Приватна функція не використовується: %1$s</string>
+    <string name="sa_kt_unused_variable">Змінна не використовується: %1$s</string>
+    <string name="sa_kt_never_modified">«%1$s» ніколи не змінюється — можна val</string>
+    <string name="sa_kt_not_null">!! падає, якщо значення null — краще ?. або ?:</string>
     <string name="problems_truncated">…та %1$d більше результатів не показано</string>
     <string name="problems_analysis_failed">Не вдалося проаналізувати цей файл: %1$s</string>
     <string name="problems_filter_errors">Помилки %1$d</string>

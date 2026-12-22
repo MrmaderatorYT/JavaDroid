@@ -3,7 +3,6 @@ package com.ccs.javadroid.tools.bytecode;
 import android.text.SpannableString;
 import android.text.style.ForegroundColorSpan;
 
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;

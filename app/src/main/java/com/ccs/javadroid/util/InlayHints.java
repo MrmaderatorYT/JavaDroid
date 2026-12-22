@@ -85,17 +85,15 @@ public final class InlayHints {
         }
     }
 
-    private static final Pattern METHOD_OR_CTOR_DECL = Pattern.compile(
-            "(?:(?:public|protected|private|static|final|abstract|synchronized|default|native)\\s+)*"
-                    + "(?:<[^>]{0,120}>\\s*)?"
-                    + "(?:[\\w$.<>\\[\\],\\s?]{1,120}?\\s+)?"
-                    + "([A-Za-z_$][\\w$]*)\\s*\\(([^)]{0,400})\\)\\s*(?:throws\\s+[A-Za-z0-9_$,\\s]+)?\\s*[{;]");
+    /** The longest parameter list a declaration is recognised with. */
+    private static final int MAX_PARAMETERS_LENGTH = 400;
+
+    private static final Pattern PARAMETER_ANNOTATION = Pattern.compile("@[\\w.]+(\\([^)]*\\))?");
+    private static final Pattern PARAMETER_FINAL = Pattern.compile("\\bfinal\\b");
+    private static final Pattern NUMBER = Pattern.compile("[+-]?[\\d._xXa-fA-F]+[LlFfDd]?");
 
     private static final Pattern CLASS_EXTENDS = Pattern.compile(
             "\\b(?:class|interface|enum|record)\\s+([A-Za-z0-9_$]+)(?:<[^>]+>)?\\s+extends\\s+([A-Za-z0-9_$.]+)");
-
-    /** A call: an identifier followed by an open parenthesis. */
-    private static final Pattern CALL = Pattern.compile("([A-Za-z_$][\\w$]*)\\s*\\(");
 
     private static final Set<String> NOT_CALLS = new HashSet<>(java.util.Arrays.asList(
             "if", "for", "while", "switch", "catch", "synchronized", "return",
@@ -168,15 +166,63 @@ public final class InlayHints {
             index.recordInheritance(subClass, superClass);
         }
 
-        // 2. Record methods and constructors
-        Matcher m = METHOD_OR_CTOR_DECL.matcher(source);
-        while (m.find()) {
-            String name = m.group(1);
+        // 2. Record methods and constructors: a name, its parentheses, then a body or a semicolon.
+        // Found from the parentheses outwards. A pattern that starts at the modifiers has to be
+        // tried from every character of the file, which took half a second on a long one.
+        for (int open = source.indexOf('('); open >= 0; open = source.indexOf('(', open + 1)) {
+            int nameEnd = beforeSpaces(source, open);
+            int nameStart = nameStart(source, nameEnd);
+            if (nameStart == nameEnd) continue;
+            int close = source.indexOf(')', open);
+            if (close < 0) break;
+            if (close - open - 1 > MAX_PARAMETERS_LENGTH) continue;
+            int end = declarationEnd(source, close + 1);
+            if (end < 0) continue;
+            String params = source.substring(open + 1, close);
+            // Parentheses among the parameters belong to this declaration, not to one of their own.
+            open = end;
+            String name = source.substring(nameStart, nameEnd);
             if (NOT_CALLS.contains(name)) continue;
-            List<String> params = parameterNames(m.group(2));
-            if (params == null || params.isEmpty()) continue;
-            index.add(name, params);
+            List<String> names = parameterNames(params);
+            if (names != null && !names.isEmpty()) index.add(name, names);
         }
+    }
+
+    private static int beforeSpaces(String s, int end) {
+        while (end > 0 && Character.isWhitespace(s.charAt(end - 1))) end--;
+        return end;
+    }
+
+    /** Start of the name that ends at {@code end}; {@code end} itself when there is none. */
+    private static int nameStart(String s, int end) {
+        int start = end;
+        while (start > 0 && Character.isJavaIdentifierPart(s.charAt(start - 1))) start--;
+        while (start < end && !isNameStart(s.charAt(start))) start++;
+        return start;
+    }
+
+    private static boolean isNameStart(char c) {
+        return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' || c == '$';
+    }
+
+    /** Index of the brace or semicolon after the parameters, past a {@code throws}; -1 if neither follows. */
+    private static int declarationEnd(String s, int from) {
+        int i = afterSpaces(s, from);
+        if (s.startsWith("throws", i)) {
+            int types = i + 6;
+            i = types;
+            while (i < s.length() && (Character.isJavaIdentifierPart(s.charAt(i)) || s.charAt(i) == ','
+                    || s.charAt(i) == '.' || Character.isWhitespace(s.charAt(i)))) {
+                i++;
+            }
+            if (i - types < 2 || !Character.isWhitespace(s.charAt(types))) return -1;
+        }
+        return i < s.length() && (s.charAt(i) == '{' || s.charAt(i) == ';') ? i : -1;
+    }
+
+    private static int afterSpaces(String s, int from) {
+        while (from < s.length() && Character.isWhitespace(s.charAt(from))) from++;
+        return from;
     }
 
     private static List<String> parameterNames(String raw) {
@@ -184,8 +230,10 @@ public final class InlayHints {
         if (params.isEmpty()) return null;
         List<String> names = new ArrayList<>();
         for (String p : splitTopLevel(params)) {
-            String one = p.trim().replaceAll("@[\\w.]+(\\([^)]*\\))?", " ")
-                    .replaceAll("\\bfinal\\b", " ").trim();
+            String one = p.trim();
+            if (one.indexOf('@') >= 0) one = PARAMETER_ANNOTATION.matcher(one).replaceAll(" ");
+            if (one.contains("final")) one = PARAMETER_FINAL.matcher(one).replaceAll(" ");
+            one = one.trim();
             if (one.isEmpty()) return null;
             if (one.contains("...")) return null;
             int space = lastTopLevelSpace(one);
@@ -222,13 +270,16 @@ public final class InlayHints {
         String clean = blankOut(source);
         int[] lineStarts = lineStarts(source);
 
-        Matcher m = CALL.matcher(clean);
-        while (m.find() && out.size() < maxHints) {
-            String name = m.group(1);
+        for (int open = clean.indexOf('('); open >= 0 && out.size() < maxHints;
+                open = clean.indexOf('(', open + 1)) {
+            int nameEnd = beforeSpaces(clean, open);
+            int nameStart = nameStart(clean, nameEnd);
+            if (nameStart == nameEnd) continue;
+            String name = clean.substring(nameStart, nameEnd);
             if (NOT_CALLS.contains(name)) continue;
 
             // Check if this is preceded by "new" (a constructor call) or is a normal call
-            int before = m.start() - 1;
+            int before = nameStart - 1;
             while (before >= 0 && Character.isWhitespace(clean.charAt(before))) before--;
             boolean isNew = false;
             if (before >= 2 && clean.substring(before - 2, before + 1).equals("new")) {
@@ -243,7 +294,6 @@ public final class InlayHints {
                 continue;
             }
 
-            int open = m.end() - 1;
             int close = matchParen(clean, open);
             if (close < 0) continue;
 
@@ -275,7 +325,7 @@ public final class InlayHints {
         if (argument.equals("true") || argument.equals("false") || argument.equals("null")) return true;
         // Numbers
         if (c == '-' || c == '+' || Character.isDigit(c)) {
-            return argument.matches("[+-]?[\\d._xXa-fA-F]+[LlFfDd]?");
+            return NUMBER.matcher(argument).matches();
         }
         // Enum constants or static fields (e.g. Consumption.HERBIVORES, Color.RED)
         if (argument.contains(".") && Character.isUpperCase(c)) return true;

@@ -3,4 +3,17 @@
     <string name="lang_auto_detect">Автовизначення (система)</string>
     <string name="lesson_playground_show">⚡ Пісочниця</string>
     <string name="lesson_playground_hide">⚡ Сховати редактор</string>
+    <string name="tutorial_title">Урок</string>
+    <string name="tutorial_theory">Теорія</string>
+    <string name="tutorial_practice">Практика</string>
+    <string name="tutorial_reset">Скинути</string>
+    <string name="tutorial_run">▶ Запустити</string>
+    <string name="tutorial_console">Консоль виводу</string>
+    <string name="tutorial_load_failed">Помилка завантаження матеріалу: %1$s</string>
+    <string name="tutorial_code_reset">Код відновлено до початкового стану.</string>
+    <string name="tutorial_running">Компіляція та запуск…</string>
+    <string name="tutorial_finished">Програма завершилась успішно.</string>
+    <string name="tutorial_output">--- Вивід програми ---</string>
+    <string name="tutorial_errors">--- Помилки компіляції ---</string>
+    <string name="tutorial_error_line">Рядок %1$d: %2$s</string>
 </resources>

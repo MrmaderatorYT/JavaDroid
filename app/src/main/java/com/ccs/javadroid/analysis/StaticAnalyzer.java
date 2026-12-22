@@ -9,7 +9,7 @@ import java.util.List;
 import com.ccs.javadroid.R;
 
 /**
- * Повноцінний статичний аналізатор Java-коду (Checkstyle/Lint-рівень).
+ * Повноцінний статичний аналізатор Java- і Kotlin-коду (Checkstyle/Lint-рівень).
  * Понад 70 правил: стиль, безпека, продуктивність, архітектура, ресурси, потоки, тести, документація.
  *
  * Правила розподілені по 6 класах:
@@ -18,11 +18,23 @@ import com.ccs.javadroid.R;
  * - SafetyRules: null safety, потоки, виключення, ресурси
  * - ModernRules: streams, lambda, optional, date, regex, generics, анотації
  * - QualityRules: архітектура, продуктивність, тестування, deprecated, коллекції
+ * - KotlinRules: правила для Kotlin (разом зі спільними з перелічених)
  * - SecurityRules: секрети в коді, SQL-ін'єкції, слабка криптографія
  */
 public final class StaticAnalyzer {
 
     private StaticAnalyzer() {}
+
+    /** Whether there are rules for this kind of file. */
+    public static boolean handles(File f) {
+        return f != null && (f.getName().endsWith(".java") || isKotlin(f));
+    }
+
+    /** A build script is Kotlin too, but its names come from Gradle. */
+    static boolean isKotlin(File f) {
+        String name = f == null ? "" : f.getName();
+        return name.endsWith(".kt") || name.endsWith(".kts") && !name.endsWith(".gradle.kts");
+    }
 
     /** Аналіз без контексту (fallback на hardcoded рядки). */
     public static List<ProblemItem> analyze(File projectRoot, List<File> javaFiles) {
@@ -74,7 +86,7 @@ public final class StaticAnalyzer {
      */
     public static List<ProblemItem> analyzeFile(Context ctx, File f) {
         List<ProblemItem> out = new ArrayList<>();
-        if (!f.getName().endsWith(".java")) return out;
+        if (!handles(f)) return out;
         try {
             // The empty-file case is handled by analyzeSource, so it is not
             // repeated here.
@@ -119,13 +131,26 @@ public final class StaticAnalyzer {
         return out;
     }
 
-    private static void runRules(Context ctx, String content, String[] lines,
-                                 File f, List<ProblemItem> out) {
-        try { StyleRules.analyze(ctx, lines, f, out); }              catch (Throwable ignored) {}
-        try { StructureRules.analyze(ctx, content, lines, f, out); } catch (Throwable ignored) {}
-        try { SafetyRules.analyze(ctx, lines, f, out); }             catch (Throwable ignored) {}
-        try { ModernRules.analyze(ctx, lines, f, out); }             catch (Throwable ignored) {}
-        try { QualityRules.analyze(ctx, lines, f, out); }            catch (Throwable ignored) {}
-        try { SecurityRules.analyze(ctx, lines, f, out); }           catch (Throwable ignored) {}
+    private static void runRules(Context ctx, String content, String[] lines, File f, List<ProblemItem> out) {
+        try {
+            JavaText text = read(f, content, lines);
+            Findings found = new Findings(ctx, f, out);
+            if (isKotlin(f)) {
+                KotlinRules.analyze(text, f.getName(), found);
+                return;
+            }
+            try { StyleRules.analyze(text, found); }                  catch (Throwable ignored) {}
+            try { StructureRules.analyze(text, found); }              catch (Throwable ignored) {}
+            try { SafetyRules.analyze(text, found); }                 catch (Throwable ignored) {}
+            try { ModernRules.analyze(text, found); }                 catch (Throwable ignored) {}
+            try { QualityRules.analyze(text, f.getName(), found); }   catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        } finally {
+            try { SecurityRules.analyze(ctx, lines, f, out); } catch (Throwable ignored) {}
+        }
+    }
+
+    static JavaText read(File f, String content, String[] lines) {
+        return isKotlin(f) ? JavaText.ofKotlin(lines, content) : new JavaText(lines);
     }
 }

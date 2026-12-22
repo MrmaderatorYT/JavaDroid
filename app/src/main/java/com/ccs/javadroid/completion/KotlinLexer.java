@@ -2,6 +2,8 @@ package com.ccs.javadroid.completion;
 
 import androidx.annotation.NonNull;
 
+import com.ccs.javadroid.util.languages.OperatorTable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -215,9 +217,9 @@ final class KotlinLexer {
             "true", "try", "typealias", "typeof", "val", "var", "when", "while"));
 
     /** Longest first, so that {@code ?.} is not read as {@code ?} and {@code .}. */
-    private static final String[] OPERATORS = {
+    private static final OperatorTable OPERATORS = new OperatorTable(
             "..<", "===", "!==", "?.", "?:", "::", "->", "..", "!!", "==", "!=", "<=", "&&", "||",
-            "+=", "-=", "*=", "/=", "%=", "++", "--"};
+            "+=", "-=", "*=", "/=", "%=", "++", "--");
 
     private final CharSequence s;
     private final int n;
@@ -342,15 +344,10 @@ final class KotlinLexer {
                     depth--;
                 }
             }
-            int length = 1;
-            for (String op : OPERATORS) {
-                if (regionMatches(pos, op)) {
-                    length = op.length();
-                    break;
-                }
-            }
-            add(Kind.OPERATOR, pos, pos + length, false, false);
-            pos += length;
+            String operator = OPERATORS.at(s, pos, n);
+            tokens.add(new Token(Kind.OPERATOR, operator, pos, pos + operator.length(), newline, false, false));
+            newline = false;
+            pos += operator.length();
         }
         return pos;
     }

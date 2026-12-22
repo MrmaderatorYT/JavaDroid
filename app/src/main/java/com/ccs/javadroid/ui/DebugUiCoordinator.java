@@ -27,11 +27,9 @@ import com.ccs.javadroid.debug.WatchExpression;
 import com.ccs.javadroid.ui.panels.BottomPanel;
 import com.ccs.javadroid.ui.panels.BottomPanelController;
 import com.ccs.javadroid.util.AppTheme;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 

@@ -97,7 +97,7 @@ public final class EcjProblemParser {
 
     private static String extractDescription(String fullText, int fromMatchEnd) {
         int nl = fullText.indexOf('\n', fromMatchEnd);
-        if (nl < 0) return "Помилка компілятора";
+        if (nl < 0) return "Compiler error";
         int end = fullText.indexOf("\n----------", nl + 1);
         if (end < 0) end = fullText.length();
         String block = fullText.substring(nl + 1, end).trim();
@@ -119,7 +119,7 @@ public final class EcjProblemParser {
                 break;
             }
         }
-        if (block.isEmpty()) return "Помилка компілятора";
+        if (block.isEmpty()) return "Compiler error";
         return block.length() > 500 ? block.substring(0, 500) + "…" : block;
     }
 

@@ -3,7 +3,6 @@ package com.ccs.javadroid.ui;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
-import android.text.Editable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.AdapterView;
@@ -13,7 +12,6 @@ import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.Toast;
 
-import androidx.annotation.NonNull;
 import androidx.drawerlayout.widget.DrawerLayout;
 
 import com.ccs.javadroid.R;

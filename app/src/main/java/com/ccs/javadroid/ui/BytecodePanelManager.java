@@ -24,7 +24,6 @@ import com.ccs.javadroid.tools.bytecode.InstructionAdapter;
 import com.ccs.javadroid.tools.compilers.ProjectCompiler;
 import com.ccs.javadroid.ui.panels.BottomPanelController;
 import com.ccs.javadroid.util.AppTheme;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.io.File;
 import java.io.FileOutputStream;

@@ -21,8 +21,6 @@ public final class DebugBridge {
     private static volatile boolean paused = false;
     private static volatile boolean stopped = false;
     private static volatile StepMode stepMode = StepMode.NONE;
-    private static volatile int stepTargetLine = -1;
-    private static volatile String stepTargetMethod = null;
     private static volatile int stepDepth = -1;
 
     private static volatile String currentClassName;
@@ -33,8 +31,6 @@ public final class DebugBridge {
     private static volatile String[] currentLocalNames;
     private static volatile String[] currentLocalTypes;
     private static volatile String currentSourceFile;
-
-    private static volatile boolean stepping = false;
 
     /** key = рядок; value = умова (null/порожня = безумовний). */
     private static final Map<Integer, String> breakpoints = new ConcurrentHashMap<>();

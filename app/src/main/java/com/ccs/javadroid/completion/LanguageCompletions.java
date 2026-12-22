@@ -5,6 +5,7 @@ import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.ccs.javadroid.gradle.GradleVersionCatalog;
 import com.ccs.javadroid.tools.compilers.NativeCompiler;
 import com.ccs.javadroid.tools.compilers.NdkManager;
 
@@ -43,10 +44,9 @@ public final class LanguageCompletions {
         publisher.checkCancelled();
         String source = content.getReference().toString();
         int caret = Math.max(0, Math.min(position.index, source.length()));
-        boolean cpp = isCpp(file);
-        CppWorld world = new CppWorld(cpp, file, projectRoot, systemIncludes(appContext, cpp));
+        CppWorld world = cppWorld(appContext, file, projectRoot);
         JavaCompletionEngine.Result result = CppCompletionEngine.complete(source, caret, world);
-        Publishing.publish(publisher, result, cpp ? CPP : C);
+        Publishing.publish(publisher, result, world.cpp ? CPP : C);
     }
 
     /**
@@ -96,6 +96,30 @@ public final class LanguageCompletions {
         if (dir.isDirectory()) dirs.add(dir);
     }
 
+    @NonNull
+    private static CppWorld cppWorld(Context appContext, @Nullable File file, @Nullable File projectRoot) {
+        boolean cpp = isCpp(file);
+        return new CppWorld(cpp, file, projectRoot, systemIncludes(appContext, cpp));
+    }
+
+    /** What the C or C++ call around {@code caret} expects. Call off the main thread. */
+    @Nullable
+    public static ParameterInfo cppParameterInfo(@NonNull Context appContext, @Nullable File file,
+                                                 @Nullable File projectRoot, @NonNull CharSequence source,
+                                                 int caret) {
+        return CppParameterInfo.at(source, caret, cppWorld(appContext, file, projectRoot));
+    }
+
+    /** What can be done about the C or C++ code at the caret or the selection. Call off the main thread. */
+    @NonNull
+    public static List<Intentions.Intention> cppIntentions(@NonNull Context appContext, @Nullable File file,
+                                                           @Nullable File projectRoot,
+                                                           @NonNull CharSequence source,
+                                                           int selStart, int selEnd) {
+        boolean header = file == null || CppWorld.isHeaderName(file.getName());
+        return CppIntentions.at(source, selStart, selEnd, cppWorld(appContext, file, projectRoot), header);
+    }
+
     // ── Kotlin ──────────────────────────────────────────────────────────────
 
     public static void kotlin(@NonNull Context appContext, @Nullable File file, @Nullable File projectRoot,
@@ -113,6 +137,26 @@ public final class LanguageCompletions {
         Publishing.publish(publisher, result, KOTLIN);
     }
 
+    /** What the Kotlin call around {@code caret} expects. Call off the main thread. */
+    @Nullable
+    public static ParameterInfo kotlinParameterInfo(@NonNull Context appContext, @Nullable File projectRoot,
+                                                    @NonNull CharSequence source, int caret) {
+        JavaCompletion.World world = JavaCompletion.World.of(appContext, projectRoot);
+        return KotlinParameterInfo.at(source, caret, projectRoot, ProjectIndex.of(projectRoot), world.jars,
+                world.platformIndexed, world.loader);
+    }
+
+    /** What can be done about the Kotlin code at the caret or the selection. Call off the main thread. */
+    @NonNull
+    public static List<Intentions.Intention> kotlinIntentions(@NonNull Context appContext,
+                                                              @Nullable File projectRoot,
+                                                              @NonNull CharSequence source,
+                                                              int selStart, int selEnd) {
+        JavaCompletion.World world = JavaCompletion.World.of(appContext, projectRoot);
+        return KotlinIntentions.at(source, selStart, selEnd, projectRoot, ProjectIndex.of(projectRoot), world.jars,
+                world.platformIndexed, world.loader);
+    }
+
     // ── Gradle ──────────────────────────────────────────────────────────────
 
     public static void gradle(@NonNull Context appContext, @Nullable File file,
@@ -125,7 +169,25 @@ public final class LanguageCompletions {
         String name = file == null ? "build.gradle" : file.getName().toLowerCase(Locale.ROOT);
         boolean kotlinDsl = name.endsWith(".kts");
         boolean settings = name.startsWith("settings.gradle");
-        JavaCompletionEngine.Result result = GradleCompletionEngine.complete(source, caret, kotlinDsl, settings);
+        JavaCompletionEngine.Result result = GradleCompletionEngine.complete(source, caret, kotlinDsl, settings,
+                GradleVersionCatalog.of(file));
         Publishing.publish(publisher, result, GRADLE);
+    }
+
+    private static boolean isKotlinScript(@Nullable File file) {
+        return file != null && file.getName().toLowerCase(Locale.ROOT).endsWith(".kts");
+    }
+
+    /** What the call around {@code caret} of a build script expects. */
+    @Nullable
+    public static ParameterInfo gradleParameterInfo(@Nullable File file, @NonNull CharSequence source, int caret) {
+        return GradleParameterInfo.at(source, caret, isKotlinScript(file));
+    }
+
+    /** What can be done about the line of a build script the caret is on. */
+    @NonNull
+    public static List<Intentions.Intention> gradleIntentions(@Nullable File file, @NonNull CharSequence source,
+                                                              int caret) {
+        return GradleIntentions.at(source, caret, isKotlinScript(file), GradleVersionCatalog.of(file));
     }
 }

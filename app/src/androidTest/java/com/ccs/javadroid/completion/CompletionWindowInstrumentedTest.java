@@ -33,9 +33,14 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.github.rosemoe.sora.event.SelectionChangeEvent;
 import io.github.rosemoe.sora.lang.completion.CompletionItem;
+import io.github.rosemoe.sora.lang.diagnostic.DiagnosticDetail;
+import io.github.rosemoe.sora.lang.diagnostic.DiagnosticRegion;
+import io.github.rosemoe.sora.lang.diagnostic.DiagnosticsContainer;
 import io.github.rosemoe.sora.widget.CodeEditor;
 import io.github.rosemoe.sora.widget.component.EditorAutoCompletion;
+import io.github.rosemoe.sora.widget.component.EditorDiagnosticTooltipWindow;
 
 /**
  * The completion list and the parameter hint as they behave in a real editor
@@ -279,6 +284,54 @@ public class CompletionWindowInstrumentedTest {
         assertEquals(1, onUi(() -> ParameterHintWindow.shownIn(editor)).argumentIndex);
         key(KeyEvent.KEYCODE_ESCAPE);
         await("Escape to close the hint", () -> !ParameterHintWindow.isShowing(editor));
+    }
+
+    // ── The message of a problem ────────────────────────────────────────────
+
+    @Test
+    public void typingOnALineWithAProblemDoesNotOpenItsMessage() throws Exception {
+        markProblem();
+        type("name.sub");
+        awaitFirst("substring");
+        assertFalse("no message over the suggestions", problem().isShowing());
+        key(KeyEvent.KEYCODE_ESCAPE);
+        type(" ");
+        SystemClock.sleep(300);
+        assertFalse("nor once they are closed", problem().isShowing());
+    }
+
+    @Test
+    public void aTapOpensTheMessageAndTypingClosesIt() throws Exception {
+        markProblem();
+        onUi(() -> editor.setSelection(LINE, 2, SelectionChangeEvent.CAUSE_TAP));
+        await("the message after a tap", () -> problem().isShowing());
+        type("n");
+        assertFalse("typing puts the message away", problem().isShowing());
+    }
+
+    @Test
+    public void theSuggestionsTakeThePlaceOfAnOpenMessage() throws Exception {
+        setSource(INDENT + "name.sub");
+        markProblem();
+        onUi(() -> editor.setSelection(LINE, (INDENT + "name.sub").length(), SelectionChangeEvent.CAUSE_TAP));
+        await("the message after a tap", () -> problem().isShowing());
+        onUi(() -> window().requireCompletion());
+        awaitFirst("substring");
+        assertFalse(problem().isShowing());
+    }
+
+    /** Reports a problem that covers the whole of the file, so the line typed on has one. */
+    private void markProblem() {
+        onUi(() -> {
+            DiagnosticsContainer problems = new DiagnosticsContainer();
+            problems.addDiagnostic(new DiagnosticRegion(0, 100_000, DiagnosticRegion.SEVERITY_WARNING, 1,
+                    new DiagnosticDetail("a problem", null, null, null)));
+            editor.setDiagnostics(problems);
+        });
+    }
+
+    private EditorDiagnosticTooltipWindow problem() {
+        return editor.getComponent(EditorDiagnosticTooltipWindow.class);
     }
 
     // ── Driving the editor ──────────────────────────────────────────────────

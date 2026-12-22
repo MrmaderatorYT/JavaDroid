@@ -2,7 +2,6 @@ package com.ccs.javadroid.util;
 
 import android.content.res.Resources;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.text.SpannableStringBuilder;
@@ -23,8 +22,6 @@ import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Нативний високоякісний рендерер Markdown через SpannableStringBuilder.
@@ -48,7 +45,6 @@ public final class MarkdownRenderer {
     private static final int COLOR_CODE_TEXT_DARK = 0xFFFFC66D;
     private static final int COLOR_LINK_DARK = 0xFF589DF6;
     private static final int COLOR_BLOCKQUOTE_DARK = 0xFF9DA0A8;
-    private static final int COLOR_LIST_DARK = 0xFFA9B7C6;
     private static final int COLOR_HR_DARK = 0xFF43454A;
     private static final int COLOR_IMAGE_DARK = 0xFF6A8759;
     private static final int COLOR_HIGHLIGHT_DARK = 0x55E5C07B;
@@ -62,7 +58,6 @@ public final class MarkdownRenderer {
     private static final int COLOR_CODE_TEXT_LIGHT = 0xFF0550AE;
     private static final int COLOR_LINK_LIGHT = 0xFF0969DA;
     private static final int COLOR_BLOCKQUOTE_LIGHT = 0xFF57606A;
-    private static final int COLOR_LIST_LIGHT = 0xFF24292F;
     private static final int COLOR_HR_LIGHT = 0xFFD0D7DE;
     private static final int COLOR_IMAGE_LIGHT = 0xFF1A7F37;
     private static final int COLOR_HIGHLIGHT_LIGHT = 0x66FFF59D;

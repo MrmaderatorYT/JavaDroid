@@ -9,7 +9,6 @@ import android.graphics.drawable.RippleDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -22,7 +21,6 @@ import androidx.appcompat.app.AlertDialog;
 import com.ccs.javadroid.R;
 import com.ccs.javadroid.util.AppTheme;
 import com.ccs.javadroid.util.Colors;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
 import java.util.List;

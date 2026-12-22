@@ -6,7 +6,6 @@ import android.util.Log;
 import com.android.tools.r8.D8;
 import com.android.tools.r8.D8Command;
 import com.android.tools.r8.OutputMode;
-import com.ccs.javadroid.R;
 import com.ccs.javadroid.project.ProjectScanner;
 import com.ccs.javadroid.tools.compilers.D8Dexer;
 import com.ccs.javadroid.tools.compilers.DexRunner;
@@ -77,7 +76,7 @@ public final class MavenRunner {
                 List<File> javaSources = ProjectScanner.listJavaSources(projectRoot);
                 List<File> ktSources = ProjectScanner.listKotlinSources(projectRoot);
                 if (javaSources.isEmpty() && ktSources.isEmpty()) {
-                    ProjectCompiler.postResult(callback, "Немає сирцевих файлів (.java або .kt) у проєкті");
+                    ProjectCompiler.postResult(callback, context.getString(com.ccs.javadroid.R.string.maven_no_sources));
                     return;
                 }
 
@@ -109,7 +108,7 @@ public final class MavenRunner {
                 List<Path> classes = new ArrayList<>();
                 EcjCompiler.collectClasses(outDir, classes);
                 if (classes.isEmpty()) {
-                    ProjectCompiler.postResult(callback, "Немає .class після компіляції");
+                    ProjectCompiler.postResult(callback, context.getString(com.ccs.javadroid.R.string.maven_no_classes));
                     return;
                 }
 
@@ -235,7 +234,7 @@ public final class MavenRunner {
                 String cp = EcjCompiler.classpath(deps);
                 File classesMain = MavenPaths.targetClassesDir(projectRoot);
                 if (!classesMain.exists() || classesMain.list() == null || classesMain.list().length == 0) {
-                    ProjectCompiler.postResult(callback, "Спочатку виконайте compile (Run).");
+                    ProjectCompiler.postResult(callback, context.getString(com.ccs.javadroid.R.string.maven_compile_first));
                     return;
                 }
                 if (!cp.isEmpty()) cp += File.pathSeparator;
@@ -246,7 +245,7 @@ public final class MavenRunner {
                 List<File> testJava = ProjectScanner.listTestSources(projectRoot);
                 List<File> testKt = ProjectScanner.listTestKotlinSources(projectRoot);
                 if (testJava.isEmpty() && testKt.isEmpty()) {
-                    ProjectCompiler.postResult(callback, "Немає тестів у src/test/java або src/test/kotlin");
+                    ProjectCompiler.postResult(callback, context.getString(com.ccs.javadroid.R.string.maven_no_tests));
                     return;
                 }
 

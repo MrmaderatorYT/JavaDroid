@@ -34,11 +34,22 @@ public final class ParameterInfo {
         /** Each parameter as shown: its type and, when known, its name. */
         @NonNull public final List<String> parameters;
         public final boolean varargs;
+        /** What each parameter is called where an argument can be given by name; empty otherwise. */
+        @NonNull final List<String> names;
+        /** The parameter that takes any number of arguments, or -1. */
+        private final int varargIndex;
 
         Signature(@NonNull String name, @NonNull List<String> parameters, boolean varargs) {
+            this(name, parameters, Collections.<String>emptyList(), varargs ? parameters.size() - 1 : -1);
+        }
+
+        Signature(@NonNull String name, @NonNull List<String> parameters, @NonNull List<String> names,
+                  int varargIndex) {
             this.name = name;
             this.parameters = parameters;
-            this.varargs = varargs;
+            this.names = names;
+            this.varargIndex = varargIndex;
+            this.varargs = varargIndex >= 0;
         }
 
         /** Whether an argument at {@code index} has a parameter to go to. */
@@ -49,8 +60,8 @@ public final class ParameterInfo {
 
         /** The parameter an argument at {@code index} lands on, or -1. */
         public int parameterAt(int index) {
-            if (index < parameters.size()) return index;
-            return varargs && !parameters.isEmpty() ? parameters.size() - 1 : -1;
+            if (varargs && index >= varargIndex) return varargIndex;
+            return index < parameters.size() ? index : -1;
         }
 
         @NonNull
@@ -69,23 +80,41 @@ public final class ParameterInfo {
     @NonNull public final List<Signature> signatures;
     /** Which argument the caret is in, counted from 0. */
     public final int argumentIndex;
+    /** The name the current argument is given by, {@code timeout = |}; null when it goes by its position. */
+    @Nullable final String argumentName;
     /** The overload the arguments written so far fit best; an index into {@link #signatures}. */
     public final int best;
     /** Offset of the call's opening parenthesis: what the hint is anchored to. */
     public final int callOffset;
 
     private ParameterInfo(List<Signature> signatures, int argumentIndex, int callOffset) {
+        this(signatures, argumentIndex, null, callOffset);
+    }
+
+    ParameterInfo(@NonNull List<Signature> signatures, int argumentIndex, @Nullable String argumentName,
+                  int callOffset) {
+        this.argumentName = argumentName;
         this.signatures = signatures;
         this.argumentIndex = argumentIndex;
         this.callOffset = callOffset;
         int best = 0;
         for (int i = 0; i < signatures.size(); i++) {
-            if (signatures.get(i).accepts(argumentIndex)) {
+            if (fits(signatures.get(i))) {
                 best = i;
                 break;
             }
         }
         this.best = best;
+    }
+
+    /** Whether the argument the caret is in has a place in {@code signature}. */
+    public boolean fits(@NonNull Signature signature) {
+        return argumentName != null ? signature.names.contains(argumentName) : signature.accepts(argumentIndex);
+    }
+
+    /** The parameter of {@code signature} the caret is at, or -1. */
+    public int currentIn(@NonNull Signature signature) {
+        return argumentName != null ? signature.names.indexOf(argumentName) : signature.parameterAt(argumentIndex);
     }
 
     /** Parameter info at {@code caret}, knowing only the source itself and the running JVM. */

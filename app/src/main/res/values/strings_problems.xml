@@ -11,4 +11,9 @@
     <string name="problems_all_filtered">Everything found is filtered out. Tick a box above to see it.</string>
     <string name="problems_none">No problems found.</string>
     <string name="problems_scope_current">This file only</string>
+    <string name="sa_kt_unused_property">Unused private property: %1$s</string>
+    <string name="sa_kt_unused_function">Unused private function: %1$s</string>
+    <string name="sa_kt_unused_variable">Unused variable: %1$s</string>
+    <string name="sa_kt_never_modified">\'%1$s\' is never modified — can be val</string>
+    <string name="sa_kt_not_null">!! throws when the value is null — prefer ?. or ?:</string>
 </resources>

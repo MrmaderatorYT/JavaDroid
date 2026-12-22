@@ -4,7 +4,6 @@ import com.ccs.javadroid.R;
 import com.ccs.javadroid.util.AppPreferences;
 import com.ccs.javadroid.util.Abi;
 import com.ccs.javadroid.util.AppTheme;
-import com.ccs.javadroid.util.PowerSavingManager;
 import com.ccs.javadroid.util.FullScreenHelper;
 import com.ccs.javadroid.util.CustomFontManager;
 import com.ccs.javadroid.tools.compilers.JavaVersions;
@@ -13,7 +12,6 @@ import com.ccs.javadroid.tools.compilers.NdkManager;
 import com.ccs.javadroid.util.Colors;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.graphics.Color;

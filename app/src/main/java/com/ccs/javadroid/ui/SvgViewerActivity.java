@@ -12,7 +12,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
-import android.graphics.PointF;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.GestureDetector;
@@ -27,7 +26,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 
@@ -57,7 +55,6 @@ public class SvgViewerActivity extends AppCompatActivity {
 
     private Bitmap currentBitmap;
     private final Matrix matrix = new Matrix();
-    private final Matrix savedMatrix = new Matrix();
 
     private float currentRelativeZoom = 1.0f;
     private float fitScale = 1.0f;

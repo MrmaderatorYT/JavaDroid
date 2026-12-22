@@ -12,7 +12,6 @@ import org.objectweb.asm.tree.MethodNode;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Decompiles a .class file into readable Java-like source with JavaDoc comments,
