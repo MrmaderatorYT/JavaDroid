@@ -23,5 +23,4 @@
     <string name="settings_theme_follow_hint_night">Android இருண்ட பயன்முறையில் உள்ளது — இந்தத் தேர்வு உங்கள் இரவுத் தோற்றமாகும்.</string>
     <string name="settings_theme_follow_hint_day">Android ஒளிரும் பயன்முறையில் உள்ளது — இந்தத் தேர்வு உங்கள் பகல் தோற்றமாகும்.</string>
     <string name="settings_theme_follow_hint_off">Android எதைச் செய்தாலும், எப்போதும் ஒரே தோற்றம்.</string>
-    <string name="run_config_env_note">மாறிகள் இயக்கத்திற்காக அமைக்கப்பட்டு பிறகு நீக்கப்படுகின்றன, எனவே அவை அடுத்த இயக்கத்திற்குக் கசியாது.</string>
 </resources>

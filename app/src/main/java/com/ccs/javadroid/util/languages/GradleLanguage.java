@@ -1,5 +1,6 @@
 package com.ccs.javadroid.util.languages;
 
+import com.ccs.javadroid.util.SyntaxSlot;
 import android.os.Bundle;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -234,7 +235,7 @@ public class GradleLanguage implements Language, com.ccs.javadroid.completion.Pa
             long styleBlock     = TextStyle.makeStyle(EditorColorScheme.KEYWORD, 0, true, false, false);
             long styleKeyword   = TextStyle.makeStyle(EditorColorScheme.KEYWORD);
             long styleConfig    = TextStyle.makeStyle(EditorColorScheme.ATTRIBUTE_NAME, 0, true, false, false);
-            long styleProperty  = TextStyle.makeStyle(EditorColorScheme.IDENTIFIER_NAME);
+            long styleProperty  = TextStyle.makeStyle(SyntaxSlot.KEY.colorId);
             long styleFunction  = TextStyle.makeStyle(EditorColorScheme.FUNCTION_NAME);
             long styleLiteral   = TextStyle.makeStyle(EditorColorScheme.LITERAL);
             long styleCoordinate = TextStyle.makeStyle(EditorColorScheme.ATTRIBUTE_VALUE);
@@ -353,7 +354,7 @@ public class GradleLanguage implements Language, com.ccs.javadroid.completion.Pa
                 }
 
                 if (Character.isDigit(c)) {
-                    builder.addIfNeeded(line, col, styleLiteral);
+                    builder.addIfNeeded(line, col, TextStyle.makeStyle(SyntaxSlot.NUMBER.colorId));
                     i++;
                     while (i < len && (Character.isLetterOrDigit(text.charAt(i))
                             || text.charAt(i) == '.' || text.charAt(i) == '_')) {

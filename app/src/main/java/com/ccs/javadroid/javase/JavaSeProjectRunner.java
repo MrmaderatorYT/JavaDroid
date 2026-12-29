@@ -50,7 +50,7 @@ public final class JavaSeProjectRunner {
                                             ProjectCompiler.Callback rawCallback) {
         final long generation = com.ccs.javadroid.tools.compilers.RunCancellation.current();
         ProjectCompiler.Callback callback = ProjectCompiler.wrapCallback(context, rawCallback);
-        com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> prepareProject(context.getApplicationContext(), projectRoot, pom, callback, generation),
+        com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> prepareProject(context.getApplicationContext(), projectRoot, pom, "compile-run", callback, generation),
                 "java-se-project").start();
     }
 
@@ -59,7 +59,19 @@ public final class JavaSeProjectRunner {
         final long generation = com.ccs.javadroid.tools.compilers.RunCancellation.current();
         ProjectCompiler.Callback callback = ProjectCompiler.wrapCallback(context, rawCallback);
         com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> prepareProjectTests(context.getApplicationContext(), projectRoot, pom,
-                singleTestFile, callback, generation), "java-se-tests").start();
+                singleTestFile, "compile-test", callback, generation), "java-se-tests").start();
+    }
+
+    /** Compiles without running anything; an empty result, or one that is only warnings, is success. */
+    public static void compile(Context context, File projectRoot, PomModel pom, boolean tests,
+                               ProjectCompiler.Callback rawCallback) {
+        final long generation = com.ccs.javadroid.tools.compilers.RunCancellation.current();
+        ProjectCompiler.Callback callback = ProjectCompiler.wrapCallback(context, rawCallback);
+        Context app = context.getApplicationContext();
+        com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> {
+            if (tests) prepareProjectTests(app, projectRoot, pom, null, "compile", callback, generation);
+            else prepareProject(app, projectRoot, pom, "compile", callback, generation);
+        }, "java-se-compile").start();
     }
 
     public static void runSingleSource(Context context, String sourceCode, File logicalSourceFile,
@@ -67,7 +79,20 @@ public final class JavaSeProjectRunner {
         final long generation = com.ccs.javadroid.tools.compilers.RunCancellation.current();
         ProjectCompiler.Callback callback = ProjectCompiler.wrapCallback(context, rawCallback);
         com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> prepareSingleSource(context.getApplicationContext(), sourceCode,
-                logicalSourceFile, projectRoot, false, callback, generation), "java-se-source").start();
+                logicalSourceFile, projectRoot, false, false, callback, generation), "java-se-source").start();
+    }
+
+    /**
+     * Runs a self-contained lesson example outside any project.
+     *
+     * <p>Compiler warnings are left out: the output is shown, and for exercises
+     * compared, as the program's own.</p>
+     */
+    public static void runSnippet(Context context, String sourceCode, ProjectCompiler.Callback rawCallback) {
+        final long generation = com.ccs.javadroid.tools.compilers.RunCancellation.current();
+        ProjectCompiler.Callback callback = ProjectCompiler.wrapCallback(context, rawCallback);
+        com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> prepareSingleSource(context.getApplicationContext(), sourceCode,
+                null, null, false, true, callback, generation), "java-se-snippet").start();
     }
 
     public static void runSingleTestSource(Context context, String sourceCode, File logicalSourceFile,
@@ -75,7 +100,7 @@ public final class JavaSeProjectRunner {
         final long generation = com.ccs.javadroid.tools.compilers.RunCancellation.current();
         ProjectCompiler.Callback callback = ProjectCompiler.wrapCallback(context, rawCallback);
         com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> prepareSingleSource(context.getApplicationContext(), sourceCode,
-                logicalSourceFile, projectRoot, true, callback, generation), "java-se-test-source").start();
+                logicalSourceFile, projectRoot, true, false, callback, generation), "java-se-test-source").start();
     }
 
     private static boolean current(long generation) {
@@ -83,14 +108,19 @@ public final class JavaSeProjectRunner {
                 && !com.ccs.javadroid.tools.compilers.RunCancellation.isStopRequested();
     }
 
-    private static void prepareProject(Context context, File projectRoot, PomModel pom,
+    private static void prepareProject(Context context, File projectRoot, PomModel pom, String operation,
                                        ProjectCompiler.Callback callback, long generation) {
         try {
             if (!current(generation)) return;
             List<File> sources = ProjectScanner.listJavaSources(projectRoot);
+            boolean kotlin = !ProjectScanner.listKotlinSources(projectRoot).isEmpty();
             if (sources.isEmpty()) {
-                ProjectCompiler.postResult(callback, context.getString(R.string.javase_no_sources));
+                ProjectCompiler.postResult(callback, "Error: " + context.getString(
+                        kotlin ? R.string.run_kotlin_on_java_se : R.string.javase_no_sources));
                 return;
+            }
+            if (kotlin) {
+                ProjectCompiler.postProgress(callback, "⚠ " + context.getString(R.string.run_kotlin_on_java_se));
             }
 
             File runtime = installRuntime(context, callback);
@@ -110,21 +140,23 @@ public final class JavaSeProjectRunner {
                     line -> ProjectCompiler.postProgress(callback, line));
             String dependencyClasspath = EcjCompiler.classpath(dependencies);
             String runtimeClasspath = joinClasspath(output, dependencyClasspath);
-            String mainClass = resolveMainClass(pom, sources);
+            String mainClass = RunConfig.from(context).mainClass;
+            if (mainClass == null) mainClass = resolveMainClass(pom, sources);
 
             ProjectCompiler.postProgress(callback,
                     context.getString(R.string.javase_compiling));
             if (!current(generation)) return;
-            launch(context, runtime, bootstrap, projectRoot, output, "compile-run", mainClass,
+            launch(context, runtime, bootstrap, projectRoot, output, operation, mainClass,
                     dependencyClasspath, runtimeClasspath, sources,
-                    RunConfig.from(context), callback, null, generation);
+                    RunConfig.from(context), false, callback, null, generation);
         } catch (Throwable throwable) {
             ProjectCompiler.postResult(callback, systemError(throwable));
         }
     }
 
     private static void prepareProjectTests(Context context, File projectRoot, PomModel pom,
-                                            File singleTestFile, ProjectCompiler.Callback callback, long generation) {
+                                            File singleTestFile, String operation,
+                                            ProjectCompiler.Callback callback, long generation) {
         try {
             if (!current(generation)) return;
             List<File> mainSources = ProjectScanner.listJavaSources(projectRoot);
@@ -178,9 +210,9 @@ public final class JavaSeProjectRunner {
 
             ProjectCompiler.postProgress(callback, "Compiling main and test sources...");
             if (!current(generation)) return;
-            launch(context, runtime, bootstrap, projectRoot, output, "compile-test", targetTestClass,
+            launch(context, runtime, bootstrap, projectRoot, output, operation, targetTestClass,
                     dependencyClasspath, runtimeClasspath, new ArrayList<>(combinedSources),
-                    RunConfig.from(context), callback, null, generation);
+                    RunConfig.from(context), false, callback, null, generation);
         } catch (Throwable throwable) {
             ProjectCompiler.postResult(callback, systemError(throwable));
         }
@@ -188,7 +220,7 @@ public final class JavaSeProjectRunner {
 
     private static void prepareSingleSource(Context context, String sourceCode,
                                             File logicalSourceFile, File projectRoot,
-                                            boolean isTest,
+                                            boolean isTest, boolean isSnippet,
                                             ProjectCompiler.Callback callback, long generation) {
         File runDirectory = new File(context.getCacheDir(),
                 "java_se_source_" + java.util.UUID.randomUUID());
@@ -205,6 +237,7 @@ public final class JavaSeProjectRunner {
             File source = new File(runDirectory, simpleName + ".java");
             EcjCompiler.writeUtf8(source, sourceCode);
             String packageName = EcjCompiler.extractPackageName(sourceCode);
+            RunConfig.compiledAs(logicalSourceFile, packageName, source.getName());
             String targetClass = packageName.isEmpty() ? simpleName : packageName + "." + simpleName;
             File workingDirectory = projectRoot != null && projectRoot.isDirectory()
                     ? projectRoot
@@ -227,7 +260,8 @@ public final class JavaSeProjectRunner {
             String operation = isTest ? "compile-test" : "compile-run";
             if (!current(generation)) { deleteRecursive(runDirectory); return; }
             launch(context, runtime, bootstrap, workingDirectory, output, operation, targetClass,
-                    "", output.getAbsolutePath(), sources, RunConfig.from(context), callback,
+                    "", output.getAbsolutePath(), sources,
+                    isSnippet ? RunConfig.none() : RunConfig.from(context), isSnippet, callback,
                     () -> deleteRecursive(runDirectory), generation);
         } catch (Throwable throwable) {
             deleteRecursive(runDirectory);
@@ -264,7 +298,7 @@ public final class JavaSeProjectRunner {
                                File workingDirectory, File outputDirectory, String operation,
                                String mainClass, String compileClasspath, String runtimeClasspath,
                                List<File> sources, RunConfig runConfig,
-                               ProjectCompiler.Callback callback, Runnable cleanup, long generation) {
+                               boolean hideWarnings, ProjectCompiler.Callback callback, Runnable cleanup, long generation) {
         if (!current(generation)) { if (cleanup != null) cleanup.run(); return; }
         JavaSeRunner.Request request = new JavaSeRunner.Request();
         request.runtimeHome = runtime;
@@ -365,6 +399,20 @@ public final class JavaSeProjectRunner {
         request.arguments.add("-Djdk.lang.Process.launchMechanism=FORK");
         request.arguments.add("-Djava.io.tmpdir=" + temp.getAbsolutePath());
         request.arguments.add("-Duser.home=" + workingDirectory.getAbsolutePath());
+        if (hideWarnings) request.arguments.add("-Djavadroid.compiler.nowarn=true");
+        // Last, so that the user's -Xmx is the one that counts.
+        request.arguments.addAll(runConfig.vmOptions);
+        if (runConfig.debugger != null) {
+            try {
+                request.arguments.addAll(runConfig.debugger.vmArguments());
+            } catch (IOException error) {
+                events.delete();
+                if (cleanup != null) cleanup.run();
+                ProjectCompiler.postResult(callback, systemError(error));
+                return;
+            }
+            request.arguments.add("-Djavadroid.compiler.debug=true");
+        }
         request.arguments.add("-cp");
         request.arguments.add(bootstrap.getAbsolutePath());
         request.arguments.add(BOOTSTRAP_CLASS);
@@ -381,7 +429,7 @@ public final class JavaSeProjectRunner {
         if ("compile-test".equals(operation)) {
             ProjectCompiler.postProgress(callback,
                     mainClass != null && !mainClass.isEmpty() ? "Running tests in " + mainClass + "..." : "Running tests...");
-        } else {
+        } else if (!"compile".equals(operation)) {
             ProjectCompiler.postProgress(callback,
                     context.getString(R.string.javase_running,
                             mainClass == null || mainClass.isEmpty() ? "main" : mainClass));
@@ -393,6 +441,8 @@ public final class JavaSeProjectRunner {
             return;
         }
         JavaSeRunner.launch(context, request, result -> {
+            // Off the main thread: it closes a socket.
+            if (runConfig.debugger != null) new Thread(runConfig.debugger::programEnded).start();
             try {
                 parser.finish();
                 if (com.ccs.javadroid.tools.compilers.RunCancellation.isCurrent(generation)) {

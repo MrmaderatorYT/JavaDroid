@@ -343,8 +343,6 @@ Use resaltado de sintaxis para escribir código y compile en un servidor externo
     <string name="dialog_debug_evaluate_title">Evaluar expresión</string>
     <string name="dialog_debug_watch_title">Añadir expresión de observación</string>
     <string name="debug_no_variables">Sin variables en ámbito</string>
-    <string name="debug_no_stack">Sin pila de llamadas</string>
-    <string name="debug_not_debugging">No depurando</string>
     <string name="menu_class_browser">Explorar clases</string>
     <string name="class_browser_title">Navegador de clases</string>
     <string name="class_browser_hint">p.ej. Sistema, ArrayList, okhttp3…</string>
@@ -405,9 +403,6 @@ Use resaltado de sintaxis para escribir código y compile en un servidor externo
     <string name="ai_title">Asistente de IA</string>
     <string name="ai_input_hint">Pregunta por tu código…</string>
     <string name="ai_model_select">Seleccionar modelo de IA</string>
-    <string name="ai_api_key_title">Clave API de Géminis</string>
-    <string name="ai_api_key_message">Obtenga su clave API gratuita en aistudio.google.com</string>
-    <string name="ai_api_key_hint">Pegue su clave API de aistudio.google.com</string>
     <string name="ai_loading">Pensando…</string>
     <string name="settings_ai_section">Configuración de IA</string>
     <string name="settings_ai_model">Modelo de IA</string>
@@ -470,8 +465,7 @@ Use resaltado de sintaxis para escribir código y compile en un servidor externo
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, Startup, ProfileInstaller y los widgets Material.</string>
     <string name="credits_use_android_jar">Incluido para que sus proyectos puedan compilarse con la API de Android en el dispositivo.</string>
     <string name="credits_java_trademark">Java™ y OpenJDK son marcas comerciales de Oracle y/o sus filiales. JavaDroid es un proyecto independiente, ni afiliado ni respaldado por Oracle.</string>
-    <string name="credits_java_no_jdk">No se incluye ningún JDK o JVM. Las fuentes son compiladas por el compilador Eclipse para Java, convertidas a DEX por D8 y ejecutadas por el propio tiempo de ejecución de Android (ART), razón por la cual algunos comportamientos de la biblioteca estándar difieren de una JVM de escritorio.</string>
-    <string name="credits_java_android_libs">La biblioteca de clases disponible para su código es de Android, no de Java SE. Paquetes como java.awt, javax.swing y java.rmi no existen en Android.</string>
+    <string name="credits_java_android_libs">En el modo ART, su código dispone de la biblioteca de clases de Android, no de Java SE: paquetes como java.awt, javax.swing y java.rmi no forman parte de ella. El modo Java SE 21 incluye su propia biblioteca de clases, con AWT y Swing.</string>
     <string name="credits_java_target_meaning">La configuración de destino de Java controla el nivel de archivo fuente y de clase pasado al compilador. No agrega soporte de tiempo de ejecución: una característica de lenguaje que necesita un tiempo de ejecución más nuevo todavía necesita ese tiempo de ejecución.</string>
     <string name="credits_java_build_files">Los archivos de compilación de Gradle y Maven se leen, no se ejecutan. JavaDroid los analiza en busca de dependencias y diseño de fuente, luego los compila con su propia canalización: no se ejecuta ningún demonio Gradle en el dispositivo.</string>
     <string name="open_with_label">Abrir en JavaDroid</string>
@@ -535,11 +529,7 @@ Use resaltado de sintaxis para escribir código y compile en un servidor externo
     <string name="find_scope_hint">Buscar en todos los archivos…</string>
     <string name="debug_breakpoint_set">● Punto de interrupción en la línea %1$d</string>
     <string name="debug_breakpoint_removed">○ Se eliminó el punto de interrupción en la línea %1$d</string>
-    <string name="debug_no_watch">No hay expresiones de vigilancia.
-Toque \'+ Agregar vigilancia\' para agregar una.</string>
-    <string name="debug_java_only">La depuración solo admite archivos .java</string>
     <string name="debug_starting">▶ Iniciando sesión de depuración…</string>
-    <string name="debug_file_label">Archivo: %1$s</string>
     <string name="debug_breakpoints_label">Puntos de interrupción: %1$d</string>
     <string name="breakpoint_dialog_title">Punto de interrupción en la línea %1$d</string>
     <string name="breakpoint_condition_hint">condición, p.e. yo == 5</string>
@@ -1051,13 +1041,12 @@ Error al ejecutar clang++ para %1$s: %2$s</string>
     <string name="lesson_clear_output">Borrar salida</string>
     <string name="lesson_hide_output">Ocultar salida</string>
     <string name="lesson_no_output">Programa finalizado sin salida.</string>
-    <string name="lesson_compiling">Ejemplo de compilación de Java 8…</string>
+    <string name="lesson_compiling">Ejemplo de compilación de Java…</string>
     <string name="lesson_dexing">Ejemplo de conversión a DEX…</string>
     <string name="lesson_executing">Ejemplo de ejecución…</string>
     <string name="toast_no_build_script">Sin script de compilación (pom.xml o build.gradle)</string>
     <string name="toast_build_script_required">Se requiere pom.xml o build.gradle</string>
     <string name="console_sync_build">▶ %1$s: descargando dependencias…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: compilar + ejecutar…</string>
     <string name="lib_already_present">%1$s ya está declarado</string>
     <string name="settings_ast_highlighting">Resaltado de sintaxis basado en AST</string>
@@ -1267,9 +1256,6 @@ Los formatos libres de derechos siempre funcionan: vídeo VP8, VP9 y AV1 con aud
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Depuración no compatible con Java SE 21</string>
-    <string name="debug_javase_unsupported_msg">La depuración interactiva (puntos de interrupción, inspección) se basa en Android Dalvik (Java 8–17). Los proyectos de Java SE 21 se ejecutan en un OpenJDK nativo sin instrumentación Dalvik.\n\nUtilice Ejecutar (Run) o cambie a Java 8–17.</string>
-    <string name="debug_javase_unsupported_banner">⚠ Depuración no compatible con Java SE 21. Cambie a Java 8–17 para depurar o use Ejecutar.</string>
     <string name="btn_run_instead">Ejecutar en su lugar</string>
 
     <string name="settings_section_about">Acerca de</string>
@@ -1320,7 +1306,6 @@ Dispositivo: %5$s</string>
     <string name="settings_theme_follow_hint_night">Android está en modo oscuro: esta elección se convierte en tu tema nocturno.</string>
     <string name="settings_theme_follow_hint_day">Android está en modo ligero: esta elección se convierte en el tema de tu día.</string>
     <string name="settings_theme_follow_hint_off">Un tema en todo momento, haga lo que haga Android.</string>
-    <string name="run_config_env_note">Las variables se configuran para la ejecución y se eliminan después, para que no se filtren en la siguiente.</string>
     <string name="a11y_console_scroll_to_end">Desplácese por la consola hasta finalizar</string>
     <string name="console_autoscroll_following">Desplazamiento automático activado: la consola sigue la nueva salida</string>
     <string name="console_autoscroll_paused">Desplazamiento automático en pausa: toque para saltar al final</string>
@@ -1577,10 +1562,6 @@ GitLab y las URL de Bitbucket funcionan de la misma manera.</string>
     <string name="maven_branch_repositories">Repositorios</string>
     <string name="maven_none_declared">ninguno declarado</string>
     <string name="maven_central_implicit">Maven Central (implícito)</string>
-    <string name="maven_validate_deps">Dependencias %1$d declaradas</string>
-    <string name="maven_validate_ok">validar: CONSTRUIR EL ÉXITO</string>
-    <string name="maven_validate_warned">validar: terminado con advertencias</string>
-    <string name="maven_phase_no_verify">El constructor integrado no tiene una fase de prueba de integración, por lo que no se puede ejecutar la verificación. Utilice prueba y paquete.</string>
     <string name="maven_phase_no_site">La generación del sitio necesita el complemento del sitio Maven, que no se ejecuta en el dispositivo.</string>
     <string name="maven_phase_no_deploy">No se admite la implementación en un repositorio remoto. Utilice install para el repositorio local.</string>
     <string name="settings_native_section">Código nativo (JNI)</string>
@@ -1750,7 +1731,6 @@ GitLab y las URL de Bitbucket funcionan de la misma manera.</string>
     <string name="semantic_ready">Pregunta sobre el proyecto con tus propias palabras.</string>
     <string name="semantic_reading">Leyendo el proyecto…</string>
     <string name="semantic_asking">Preguntando sobre los archivos %1$d…</string>
-    <string name="semantic_no_key">Establezca una clave API de Gemini en la configuración para utilizar la búsqueda semántica.</string>
     <string name="semantic_no_project">Primero abra un proyecto</string>
     <string name="semantic_empty_project">No se encontraron fuentes de Java o Kotlin aquí</string>
     <string name="semantic_no_match">Nada en este proyecto coincide con eso.</string>

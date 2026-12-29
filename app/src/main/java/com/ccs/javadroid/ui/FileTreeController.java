@@ -352,7 +352,7 @@ public final class FileTreeController {
         try {
             android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
                     activity,
-                    "com.ccs.javadroid.fileprovider",
+                    activity.getPackageName() + ".fileprovider",
                     file
             );
             android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);

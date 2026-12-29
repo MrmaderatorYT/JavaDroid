@@ -73,3 +73,10 @@ add_library(java_se_launcher SHARED java_se_launcher.c)
 target_link_libraries(java_se_launcher log dl)
 target_compile_options(java_se_launcher PRIVATE -Wall -O2)
 target_link_options(java_se_launcher PRIVATE -Wl,-z,max-page-size=16384)
+
+# Loaded ahead of the JVM's debugging agent; see the file.
+add_library(jdwp_locale SHARED jdwp_locale.c)
+target_link_libraries(jdwp_locale dl)
+target_compile_options(jdwp_locale PRIVATE -Wall -O2)
+# "global" puts it ahead of libc for every library that is loaded after it.
+target_link_options(jdwp_locale PRIVATE -Wl,-z,max-page-size=16384 -Wl,-z,global)

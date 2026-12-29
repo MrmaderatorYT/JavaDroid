@@ -7,6 +7,7 @@ import com.ccs.javadroid.util.Colors;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.DashPathEffect;
@@ -35,6 +36,44 @@ public class UmlDiagramView extends View {
         void onTypeTapped(File file, String typeName);
     }
 
+    /** Holding a box asks what to do with it. */
+    public interface OnTypeHeld {
+        void onTypeHeld(UmlGraph.Type type);
+    }
+
+    /** The colours of one drawing. */
+    private static final class Palette {
+        int page, box, border, header, main, dim, inherit, realize, assoc;
+
+        static Palette paper(int page) {
+            Palette p = new Palette();
+            p.page = page;
+            p.box = BOX_FILL;
+            p.border = BOX_BORDER;
+            p.header = HEADER_FILL;
+            p.main = TEXT_MAIN;
+            p.dim = TEXT_TYPE;
+            p.inherit = INHERIT_LINE;
+            p.realize = REALIZE_LINE;
+            p.assoc = ASSOC_LINE;
+            return p;
+        }
+
+        static Palette of(AppTheme t) {
+            Palette p = new Palette();
+            p.page = t.bg;
+            p.box = Colors.blend(t.bg, t.text, 0.05f);
+            p.border = Colors.blend(t.bg, t.text, 0.3f);
+            p.header = Colors.blend(t.bg, t.accent, 0.22f);
+            p.main = t.text;
+            p.dim = t.textDim;
+            p.inherit = t.accent;
+            p.realize = t.successText;
+            p.assoc = Colors.blend(t.bg, t.text, 0.55f);
+            return p;
+        }
+    }
+
     // yFiles-like palette, kept literal rather than themed: a class diagram is
     // read as a document and stays legible when exported or screenshotted.
     private static final int BOX_FILL      = 0xFFFFFFFF;
@@ -50,6 +89,8 @@ public class UmlDiagramView extends View {
     private static final int BADGE_ABSTRACT= 0xFF8E5BB5;
     private static final int ICON_METHOD   = 0xFFD9534F;
     private static final int ICON_FIELD    = 0xFF8E5BB5;
+    private static final int BADGE_ENUM    = 0xFFB08800;
+    private static final int BADGE_OBJECT  = 0xFFD2691E;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -62,6 +103,10 @@ public class UmlDiagramView extends View {
     private UmlLayout layout;
     private AppTheme theme;
     private OnTypeTapped tapListener;
+    private OnTypeHeld holdListener;
+    private boolean themed;
+    private boolean compact;
+    private Palette palette = Palette.paper(0xFFFAFAFA);
 
     private float scale = 1f, panX = 0f, panY = 0f;
     private boolean framed;
@@ -73,10 +118,14 @@ public class UmlDiagramView extends View {
         super(context);
         stroke.setStyle(Paint.Style.STROKE);
         fill.setStyle(Paint.Style.FILL);
-        text.setTextSize(13f * density());
-        bold.setTextSize(14f * density());
+        // Diagram units, like the boxes: the canvas is scaled as a whole, and
+        // text that grew with the screen's density would outgrow its row.
+        text.setTextSize(13f);
+        bold.setTextSize(14f);
         bold.setFakeBoldText(true);
-        tiny.setTextSize(10f * density());
+        tiny.setTextSize(10f);
+        text.setSubpixelText(true);
+        bold.setSubpixelText(true);
         tiny.setColor(TEXT_TYPE);
 
         gestures = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
@@ -95,6 +144,12 @@ public class UmlDiagramView extends View {
                 return true;
             }
 
+            @Override
+            public void onLongPress(MotionEvent e) {
+                UmlGraph.Type hit = typeAt(e.getX(), e.getY());
+                if (hit != null && holdListener != null) holdListener.onTypeHeld(hit);
+            }
+
             @Override public boolean onDoubleTap(MotionEvent e) { fit(); return true; }
         });
         scaleGestures = new ScaleGestureDetector(context,
@@ -102,7 +157,7 @@ public class UmlDiagramView extends View {
                     @Override
                     public boolean onScale(ScaleGestureDetector d) {
                         float factor = d.getScaleFactor();
-                        float next = Math.max(0.2f, Math.min(4f, scale * factor));
+                        float next = Math.max(0.12f, Math.min(maxScale(), scale * factor));
                         // Zoom about the pinch centre, not the origin.
                         float fx = d.getFocusX(), fy = d.getFocusY();
                         panX = fx - (fx - panX) * (next / scale);
@@ -118,9 +173,47 @@ public class UmlDiagramView extends View {
         return getResources().getDisplayMetrics().density;
     }
 
+    private float maxScale() {
+        return 4f * density();
+    }
+
     public void setTheme(AppTheme t) {
         this.theme = t;
+        repaint();
+    }
+
+    /**
+     * @param themed  the theme's colours for the boxes too, rather than white paper
+     * @param compact boxes closer together; takes effect with the next graph
+     */
+    public void setStyle(boolean themed, boolean compact) {
+        this.themed = themed;
+        this.compact = compact;
+        repaint();
+    }
+
+    private void repaint() {
+        palette = themed && theme != null ? Palette.of(theme) : Palette.paper(theme != null ? theme.bg : 0xFFFAFAFA);
         invalidate();
+    }
+
+    public void setOnTypeHeld(OnTypeHeld l) {
+        this.holdListener = l;
+    }
+
+    /** The whole diagram as a picture, no side longer than {@code limit} pixels; null when there is none. */
+    public Bitmap picture(int limit) {
+        if (graph == null || layout == null || layout.width <= 0f || layout.height <= 0f) return null;
+        float margin = 24f, w = layout.width + margin * 2, h = layout.height + margin * 2;
+        float k = Math.min(2f, limit / Math.max(w, h));
+        Bitmap out = Bitmap.createBitmap(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)),
+                Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        canvas.drawColor(themed ? palette.page : Color.WHITE);
+        canvas.scale(k, k);
+        canvas.translate(margin, margin);
+        drawAll(canvas);
+        return out;
     }
 
     public void setOnTypeTapped(OnTypeTapped l) {
@@ -130,7 +223,7 @@ public class UmlDiagramView extends View {
     public void setGraph(UmlGraph g) {
         this.graph = g;
         this.layout = UmlLayout.of(g, (s, isBold) ->
-                (isBold ? bold : text).measureText(s == null ? "" : s));
+                (isBold ? bold : text).measureText(s == null ? "" : s), compact);
         framed = false;
         invalidate();
     }
@@ -147,7 +240,7 @@ public class UmlDiagramView extends View {
         float sy = (getHeight() - margin * 2) / Math.max(1f, layout.height);
         // Floor at 0.12 rather than 0.2: a wide single-row diagram is still more
         // useful shrunk than cropped, and pinch can bring any part back up.
-        scale = Math.max(0.12f, Math.min(1.6f, Math.min(sx, sy)));
+        scale = Math.max(0.12f, Math.min(1.4f * density(), Math.min(sx, sy)));
         panX = (getWidth() - layout.width * scale) / 2f;
         panY = margin;
         framed = true;
@@ -164,7 +257,7 @@ public class UmlDiagramView extends View {
 
     public void zoomBy(float factor) {
         if (getWidth() == 0 || getHeight() == 0) return;
-        float next = Math.max(0.12f, Math.min(4f, scale * factor));
+        float next = Math.max(0.12f, Math.min(maxScale(), scale * factor));
         float cx = getWidth() / 2f;
         float cy = getHeight() / 2f;
         panX = cx - (cx - panX) * (next / scale);
@@ -202,7 +295,7 @@ public class UmlDiagramView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        canvas.drawColor(theme != null ? theme.bg : 0xFFFAFAFA);
+        canvas.drawColor(palette.page);
         if (graph == null || layout == null) return;
         if (!framed) fit();
 
@@ -210,18 +303,21 @@ public class UmlDiagramView extends View {
         canvas.translate(panX, panY);
         canvas.scale(scale, scale);
 
+        drawAll(canvas);
+        canvas.restore();
+    }
+
+    private void drawAll(Canvas canvas) {
         for (UmlLayout.Route r : layout.routes) drawEdge(canvas, r);
         for (UmlGraph.Type t : graph.types()) drawBox(canvas, t);
-
-        canvas.restore();
     }
 
     // ── Edges ───────────────────────────────────────────────────────────────
 
     private void drawEdge(Canvas canvas, UmlLayout.Route route) {
         UmlGraph.Link link = route.relation.link;
-        int colour = link == UmlGraph.Link.IMPLEMENTS ? REALIZE_LINE
-                : link == UmlGraph.Link.EXTENDS ? INHERIT_LINE : ASSOC_LINE;
+        int colour = link == UmlGraph.Link.IMPLEMENTS ? palette.realize
+                : link == UmlGraph.Link.EXTENDS ? palette.inherit : palette.assoc;
         stroke.setColor(colour);
         stroke.setStrokeWidth(1.6f);
         stroke.setPathEffect(link == UmlGraph.Link.IMPLEMENTS
@@ -258,7 +354,7 @@ public class UmlDiagramView extends View {
         path.lineTo(tip[0] - size * (float) Math.cos(a - 0.4), tip[1] - size * (float) Math.sin(a - 0.4));
         path.lineTo(tip[0] - size * (float) Math.cos(a + 0.4), tip[1] - size * (float) Math.sin(a + 0.4));
         path.close();
-        fill.setColor(0xFFFFFFFF);
+        fill.setColor(palette.page);
         canvas.drawPath(path, fill);
         stroke.setColor(colour);
         stroke.setStrokeWidth(1.6f);
@@ -287,7 +383,7 @@ public class UmlDiagramView extends View {
         float back = 16f, off = 10f;
         float x = end[0] - back * (float) Math.cos(a) - off * (float) Math.sin(a);
         float y = end[1] - back * (float) Math.sin(a) + off * (float) Math.cos(a);
-        tiny.setColor(TEXT_TYPE);
+        tiny.setColor(palette.dim);
         canvas.drawText(label, x, y, tiny);
     }
 
@@ -296,21 +392,23 @@ public class UmlDiagramView extends View {
     private void drawBox(Canvas canvas, UmlGraph.Type t) {
         RectF box = new RectF(t.x, t.y, t.x + t.width, t.y + t.height);
 
-        fill.setColor(BOX_FILL);
+        fill.setColor(palette.box);
         canvas.drawRect(box, fill);
 
         RectF header = new RectF(t.x, t.y, t.x + t.width, t.y + UmlLayout.HEADER_H);
-        fill.setColor(HEADER_FILL);
+        fill.setColor(palette.header);
         canvas.drawRect(header, fill);
 
-        stroke.setColor(BOX_BORDER);
+        stroke.setColor(palette.border);
         stroke.setStrokeWidth(1.2f);
         canvas.drawRect(box, stroke);
         canvas.drawLine(t.x, t.y + UmlLayout.HEADER_H, t.x + t.width, t.y + UmlLayout.HEADER_H, stroke);
 
         // Header: round badge then the type name.
         int badgeColour = t.kind == UmlGraph.Kind.INTERFACE ? BADGE_IFACE
-                : t.kind == UmlGraph.Kind.ABSTRACT ? BADGE_ABSTRACT : BADGE_CLASS;
+                : t.kind == UmlGraph.Kind.ABSTRACT ? BADGE_ABSTRACT
+                : t.kind == UmlGraph.Kind.ENUM ? BADGE_ENUM
+                : t.kind == UmlGraph.Kind.OBJECT ? BADGE_OBJECT : BADGE_CLASS;
         float cx = t.x + 16f, cy = t.y + UmlLayout.HEADER_H / 2f;
         fill.setColor(badgeColour);
         canvas.drawCircle(cx, cy, 8f, fill);
@@ -318,22 +416,27 @@ public class UmlDiagramView extends View {
         String badge = UmlGraph.badge(t.kind);
         canvas.drawText(badge, cx - tiny.measureText(badge) / 2f, cy + 3.5f, tiny);
 
-        bold.setColor(TEXT_MAIN);
+        bold.setColor(palette.main);
         canvas.drawText(t.name, t.x + 30f, cy + 5f, bold);
 
         // Members: icon, name, then the type flush right.
         float y = t.y + UmlLayout.HEADER_H + UmlLayout.PAD_V + UmlLayout.ROW_H * 0.68f;
         for (UmlGraph.Member m : t.members) {
+            // The mark in the circle is UML's own for access: + - # ~.
             fill.setColor(m.method ? ICON_METHOD : ICON_FIELD);
             canvas.drawCircle(t.x + 14f, y - 4f, 6f, fill);
             tiny.setColor(0xFFFFFFFF);
-            String icon = m.method ? "m" : "p";
-            canvas.drawText(icon, t.x + 14f - tiny.measureText(icon) / 2f, y - 1f, tiny);
+            String icon = m.visibility != 0 ? String.valueOf(m.visibility) : m.method ? "m" : "p";
+            canvas.drawText(icon, t.x + 14f - tiny.measureText(icon) / 2f, y - 0.8f, tiny);
 
-            text.setColor(TEXT_MAIN);
-            canvas.drawText(m.name, t.x + 26f, y, text);
+            text.setColor(palette.main);
+            text.setUnderlineText(m.isStatic);
+            text.setTextSkewX(m.isAbstract ? -0.2f : 0f);
+            canvas.drawText(m.label(), t.x + 26f, y, text);
+            text.setUnderlineText(false);
+            text.setTextSkewX(0f);
 
-            text.setColor(TEXT_TYPE);
+            text.setColor(palette.dim);
             float tw = text.measureText(m.type);
             canvas.drawText(m.type, t.x + t.width - 10f - tw, y, text);
 

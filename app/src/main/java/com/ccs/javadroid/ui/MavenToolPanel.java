@@ -37,8 +37,8 @@ public final class MavenToolPanel {
     public interface Callback {
         File getProjectDir();
         AppTheme getTheme();
-        /** Runs a Maven lifecycle phase by name. */
-        void runPhase(String phase);
+        /** Runs a phase, a task or a target by the name its build tool has for it. */
+        void runCommand(String name);
         void syncDependencies();
         void closeDrawer();
     }
@@ -48,39 +48,33 @@ public final class MavenToolPanel {
      *
      * <p>All nine of Maven's phases are listed, in Maven's order, because a
      * short list would read as "this IDE has fewer phases" rather than "this
-     * builder implements fewer". The three it cannot run are shown dimmed and
+     * builder implements fewer". Those it cannot run are shown dimmed and
      * say why when tapped — an honest gap beats a hidden one.</p>
      */
     private static final class Phase {
-        /** What the row says — the build system's own vocabulary. */
+        /** In the build system's own vocabulary. */
         final String name;
-        /** What the delegate is asked to run; Maven phase names internally. */
-        final String command;
-        final boolean runnable;
+        /** Why it cannot be run, or 0. */
         final int unsupportedReason;
 
-        Phase(String name, String command) {
-            this(name, command, true, 0);
-        }
+        Phase(String name) { this(name, 0); }
 
-        Phase(String name, String command, boolean runnable, int unsupportedReason) {
+        Phase(String name, int unsupportedReason) {
             this.name = name;
-            this.command = command;
-            this.runnable = runnable;
             this.unsupportedReason = unsupportedReason;
         }
     }
 
     private static final Phase[] MAVEN_LIFECYCLE = {
-            new Phase("clean", "clean"),
-            new Phase("validate", "validate"),
-            new Phase("compile", "compile"),
-            new Phase("test", "test"),
-            new Phase("package", "package"),
-            new Phase("verify", "verify", false, R.string.maven_phase_no_verify),
-            new Phase("install", "install"),
-            new Phase("site", "site", false, R.string.maven_phase_no_site),
-            new Phase("deploy", "deploy", false, R.string.maven_phase_no_deploy),
+            new Phase("clean"),
+            new Phase("validate"),
+            new Phase("compile"),
+            new Phase("test"),
+            new Phase("package"),
+            new Phase("verify"),
+            new Phase("install"),
+            new Phase("site", R.string.maven_phase_no_site),
+            new Phase("deploy", R.string.maven_phase_no_deploy),
     };
 
     /**
@@ -90,14 +84,16 @@ public final class MavenToolPanel {
      * simply wrong.
      */
     private static final Phase[] GRADLE_TASKS = {
-            new Phase("clean", "clean"),
-            new Phase("compileJava", "compile"),
-            new Phase("compileTestJava", "test-compile"),
-            new Phase("test", "test"),
-            new Phase("jar", "package"),
-            new Phase("publishToMavenLocal", "install"),
-            new Phase("javadoc", "javadoc", false, R.string.gradle_task_no_javadoc),
-            new Phase("publish", "publish", false, R.string.gradle_task_no_publish),
+            new Phase("clean"),
+            new Phase("compileJava"),
+            new Phase("compileTestJava"),
+            new Phase("test"),
+            new Phase("jar"),
+            new Phase("build"),
+            new Phase("run"),
+            new Phase("publishToMavenLocal"),
+            new Phase("javadoc", R.string.gradle_task_no_javadoc),
+            new Phase("publish", R.string.gradle_task_no_publish),
     };
 
     private final Activity activity;
@@ -118,6 +114,8 @@ public final class MavenToolPanel {
         this.tree = drawerRoot.findViewById(R.id.mavenPanelTree);
 
         expanded.add("lifecycle");
+        expanded.add("own");
+        expanded.add("ant_targets");
 
         View reload = drawerRoot.findViewById(R.id.mavenPanelReload);
         if (reload != null) reload.setOnClickListener(v -> callback.syncDependencies());
@@ -174,7 +172,7 @@ public final class MavenToolPanel {
             title.setText(name + "  ·  " + BuildSystem.displayName(BuildSystem.detect(dir)));
         }
 
-        branch("lifecycle", activity.getString(gradle
+        if (!ant) branch("lifecycle", activity.getString(gradle
                         ? R.string.gradle_branch_tasks
                         : R.string.maven_branch_lifecycle), theme, () -> {
             for (Phase p : (gradle ? GRADLE_TASKS : MAVEN_LIFECYCLE)) {
@@ -183,6 +181,14 @@ public final class MavenToolPanel {
         });
 
         final PomModel model = pom;
+        java.util.Collection<com.ccs.javadroid.run.BuildTask> own = pom == null || ant
+                ? new ArrayList<>() : com.ccs.javadroid.run.BuildScript.of(dir, pom).tasks.values();
+        if (!own.isEmpty()) {
+            branch("own", activity.getString(R.string.run_from_script, BuildSystem.buildScript(dir).getName())
+                    + " (" + own.size() + ")", theme, () -> {
+                for (com.ccs.javadroid.run.BuildTask task : own) tree.addView(phaseRow(new Phase(task.name), theme));
+            });
+        }
 
         // Ant has no plugins, dependencies or repositories to show — those are
         // Maven and Gradle notions, and three branches reading "(0)" told an Ant
@@ -253,10 +259,7 @@ public final class MavenToolPanel {
     /**
      * The branches an Ant project actually has.
      *
-     * <p>The targets are listed rather than made runnable: running one needs
-     * Ant itself, and the lifecycle rows above already do the work through the
-     * on-device pipeline. A row that looked clickable and did nothing would be
-     * worse than a row that plainly reports.</p>
+     * <p>Those of its targets that need Ant itself say so when run.</p>
      */
     private void buildAntBranches(File dir, AppTheme theme, List<String> warnings) {
         com.ccs.javadroid.ant.AntBuildParser.Result parsed = null;
@@ -280,7 +283,10 @@ public final class MavenToolPanel {
                 boolean isDefault = target.equals(defaultTarget);
                 tree.addView(leaf(isDefault
                         ? activity.getString(R.string.ant_target_default, target)
-                        : target, theme, false, null));
+                        : target, theme, false, v -> {
+                            callback.closeDrawer();
+                            callback.runCommand(target);
+                        }));
             }
         });
 
@@ -319,14 +325,14 @@ public final class MavenToolPanel {
 
     private TextView phaseRow(Phase p, AppTheme theme) {
         TextView tv = row(p.name, theme, 34);
-        tv.setTextColor(p.runnable ? theme.text : theme.textDim);
+        tv.setTextColor(p.unsupportedReason == 0 ? theme.text : theme.textDim);
         tv.setOnClickListener(v -> {
-            if (!p.runnable) {
+            if (p.unsupportedReason != 0) {
                 Toast.makeText(activity, p.unsupportedReason, Toast.LENGTH_LONG).show();
                 return;
             }
             callback.closeDrawer();
-            callback.runPhase(p.command);
+            callback.runCommand(p.name);
         });
         return tv;
     }

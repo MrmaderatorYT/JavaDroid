@@ -25,6 +25,7 @@ import android.view.KeyEvent;
     private static final String K_AUTO_SAVE        = "auto_save";
     private static final String K_FORMAT_ON_SAVE   = "format_on_save";
     private static final String K_MINIMAP          = "minimap_enabled_v2";
+    private static final String K_MINIMAP_PORTRAIT = "minimap_portrait";
     /**
      * Kotlin language version passed to the bundled compiler.
      *
@@ -51,24 +52,6 @@ import android.view.KeyEvent;
     private static final String K_DIAG_UNDERLINE   = "diag_underline";
     private static final String K_DIAG_LIGHTBULB   = "diag_lightbulb";
     private static final String K_AUTO_SEARCH      = "auto_search";
-    private static final String K_PERF_AST         = "perf_ast";
-    private static final String K_PERF_LIVE        = "perf_live_problems";
-    private static final String K_PERF_AUTO_SAVE   = "perf_auto_save";
-    private static final String K_PERF_FORMAT      = "perf_format_on_save";
-    private static final String K_PERF_MINIMAP     = "perf_minimap";
-    private static final String K_PERF_SEARCH      = "perf_auto_search";
-    private static final String K_PERF_VERBOSE     = "perf_verbose_logging";
-    private static final String K_PS_AST           = "ps_ast";
-    private static final String K_PS_LIVE          = "ps_live_problems";
-    private static final String K_PS_AUTO_SAVE     = "ps_auto_save";
-    private static final String K_PS_FORMAT        = "ps_format_on_save";
-    private static final String K_PS_MINIMAP       = "ps_minimap";
-    private static final String K_PERF_INLAY       = "perf_inlay_hints";
-    private static final String K_PS_INLAY         = "ps_inlay_hints";
-    private static final String K_PERF_GUTTER      = "perf_git_gutter";
-    private static final String K_PS_GUTTER        = "ps_git_gutter";
-    private static final String K_PS_SEARCH        = "ps_auto_search";
-    private static final String K_PS_VERBOSE       = "ps_verbose_logging";
     private static final String K_READ_ONLY_FILES  = "read_only_files";
     private static final String K_SHORTCUT_PREFIX  = "shortcut_";
 
@@ -89,6 +72,51 @@ import android.view.KeyEvent;
     private static final String K_CUSTOM_KEYWORD   = "custom_keyword";
     private static final String K_CUSTOM_STRING    = "custom_string";
     private static final String K_CUSTOM_COMMENT   = "custom_comment";
+
+    // ── Syntax colours ────────────────────────────────────────
+
+    private static final String K_SYNTAX_STYLE  = "syntax_style";
+    private static final String K_SYNTAX_PREFIX = "syntax_color_";
+
+    /** One of {@link AppTheme#STYLE_THEME}, {@code STYLE_CALM} and {@code STYLE_VIVID}. */
+    public int getSyntaxStyle()        { return prefs.getInt(K_SYNTAX_STYLE, AppTheme.STYLE_THEME); }
+    public void setSyntaxStyle(int v)  { prefs.edit().putInt(K_SYNTAX_STYLE, v).apply(); }
+
+    /** The user's own colour for one kind of thing in one theme, or null when the theme decides. */
+    public Integer getSyntaxColor(String themeId, SyntaxSlot slot) {
+        String key = syntaxKey(themeId, slot);
+        return prefs.contains(key) ? prefs.getInt(key, 0) : null;
+    }
+
+    /** @param color null to go back to the theme's own */
+    public void setSyntaxColor(String themeId, SyntaxSlot slot, Integer color) {
+        SharedPreferences.Editor edit = prefs.edit();
+        if (color == null) edit.remove(syntaxKey(themeId, slot));
+        else edit.putInt(syntaxKey(themeId, slot), color);
+        edit.apply();
+    }
+
+    public void resetSyntaxColors(String themeId) {
+        SharedPreferences.Editor edit = prefs.edit();
+        for (SyntaxSlot slot : SyntaxSlot.values()) edit.remove(syntaxKey(themeId, slot));
+        edit.apply();
+    }
+
+    private static String syntaxKey(String themeId, SyntaxSlot slot) {
+        return K_SYNTAX_PREFIX + themeId + "_" + slot.name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * Everything the syntax settings hold, as one value to compare: a screen
+     * that only needs to know whether anything changed asks for it twice.
+     */
+    public String syntaxState() {
+        java.util.TreeMap<String, Object> all = new java.util.TreeMap<>();
+        for (java.util.Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
+            if (e.getKey().startsWith("syntax_")) all.put(e.getKey(), e.getValue());
+        }
+        return all.toString();
+    }
 
     // ── Structure panel ───────────────────────────────────────
     private static final String K_STRUCT_SORT      = "structure_sort";
@@ -282,8 +310,56 @@ import android.view.KeyEvent;
         prefs.edit().putString(K_KOTLIN_LANG, v == null ? "" : v).apply();
     }
 
-    public boolean isMinimap()            { return prefs.getBoolean(K_MINIMAP, false); }
-    public void setMinimap(boolean v)     { prefs.edit().putBoolean(K_MINIMAP, v).apply(); }
+    /**
+     * Whether the map of the file is shown beside the editor.
+     *
+     * <p>Two answers, because the two shapes of screen have different room: in
+     * landscape there is space to the right of most lines and the map is on
+     * until switched off, in portrait it would cover the code and is off until
+     * switched on.</p>
+     */
+    public boolean isMinimap(boolean landscape) {
+        return landscape ? prefs.getBoolean(K_MINIMAP, true) : prefs.getBoolean(K_MINIMAP_PORTRAIT, false);
+    }
+
+    public void setMinimap(boolean landscape, boolean v) {
+        prefs.edit().putBoolean(landscape ? K_MINIMAP : K_MINIMAP_PORTRAIT, v).apply();
+    }
+
+    /** How class diagrams were last set up; hidden classes and focus belong to one visit only. */
+    public com.ccs.javadroid.uml.UmlOptions getUmlOptions() {
+        com.ccs.javadroid.uml.UmlOptions o = new com.ccs.javadroid.uml.UmlOptions();
+        o.fields = prefs.getBoolean("uml_fields", o.fields);
+        o.methods = prefs.getBoolean("uml_methods", o.methods);
+        o.nonPublic = prefs.getBoolean("uml_non_public", o.nonPublic);
+        o.accessors = prefs.getBoolean("uml_accessors", o.accessors);
+        o.parameters = prefs.getBoolean("uml_parameters", o.parameters);
+        o.memberTypes = prefs.getBoolean("uml_member_types", o.memberTypes);
+        o.associations = prefs.getBoolean("uml_associations", o.associations);
+        o.nested = prefs.getBoolean("uml_nested", o.nested);
+        o.unrelated = prefs.getBoolean("uml_unrelated", o.unrelated);
+        o.compact = prefs.getBoolean("uml_compact", o.compact);
+        o.themed = prefs.getBoolean("uml_themed", o.themed);
+        o.maxTypes = prefs.getInt("uml_max_types", o.maxTypes);
+        return o;
+    }
+
+    public void setUmlOptions(com.ccs.javadroid.uml.UmlOptions o) {
+        prefs.edit()
+                .putBoolean("uml_fields", o.fields)
+                .putBoolean("uml_methods", o.methods)
+                .putBoolean("uml_non_public", o.nonPublic)
+                .putBoolean("uml_accessors", o.accessors)
+                .putBoolean("uml_parameters", o.parameters)
+                .putBoolean("uml_member_types", o.memberTypes)
+                .putBoolean("uml_associations", o.associations)
+                .putBoolean("uml_nested", o.nested)
+                .putBoolean("uml_unrelated", o.unrelated)
+                .putBoolean("uml_compact", o.compact)
+                .putBoolean("uml_themed", o.themed)
+                .putInt("uml_max_types", o.maxTypes)
+                .apply();
+    }
 
     public boolean isLiveProblemsEnabled() { return prefs.getBoolean(K_LIVE_PROBLEMS, true); }
     public void setLiveProblemsEnabled(boolean v) { prefs.edit().putBoolean(K_LIVE_PROBLEMS, v).apply(); }
@@ -305,47 +381,20 @@ import android.view.KeyEvent;
     public boolean isAstHighlighting()        { return prefs.getBoolean(K_AST_HIGHLIGHT, true); }
     public void setAstHighlighting(boolean v) { prefs.edit().putBoolean(K_AST_HIGHLIGHT, v).apply(); }
 
-    public boolean isPerfAstHighlighting() { return prefs.getBoolean(K_PERF_AST, true); }
-    public void setPerfAstHighlighting(boolean v) { prefs.edit().putBoolean(K_PERF_AST, v).apply(); }
-    public boolean isPerfLiveProblems() { return prefs.getBoolean(K_PERF_LIVE, true); }
-    public void setPerfLiveProblems(boolean v) { prefs.edit().putBoolean(K_PERF_LIVE, v).apply(); }
-    public boolean isPerfAutoSave() { return prefs.getBoolean(K_PERF_AUTO_SAVE, true); }
-    public void setPerfAutoSave(boolean v) { prefs.edit().putBoolean(K_PERF_AUTO_SAVE, v).apply(); }
-    public boolean isPerfFormatOnSave() { return prefs.getBoolean(K_PERF_FORMAT, true); }
-    public void setPerfFormatOnSave(boolean v) { prefs.edit().putBoolean(K_PERF_FORMAT, v).apply(); }
-    public boolean isPerfMinimap() { return prefs.getBoolean(K_PERF_MINIMAP, true); }
-    public void setPerfMinimap(boolean v) { prefs.edit().putBoolean(K_PERF_MINIMAP, v).apply(); }
-    public boolean isPerfAutoSearch() { return prefs.getBoolean(K_PERF_SEARCH, true); }
-    public void setPerfAutoSearch(boolean v) { prefs.edit().putBoolean(K_PERF_SEARCH, v).apply(); }
-    public boolean isPerfVerboseLogging() { return prefs.getBoolean(K_PERF_VERBOSE, true); }
-    public void setPerfVerboseLogging(boolean v) { prefs.edit().putBoolean(K_PERF_VERBOSE, v).apply(); }
+    /** Whether a feature runs in one of the power profiles. */
+    public boolean isInProfile(PowerLevel level, PowerFeature feature) {
+        return prefs.getBoolean(level.prefix + feature.key, feature.defaultIn(level));
+    }
 
-    public boolean isPsAstHighlighting() { return prefs.getBoolean(K_PS_AST, false); }
-    public void setPsAstHighlighting(boolean v) { prefs.edit().putBoolean(K_PS_AST, v).apply(); }
-    public boolean isPsLiveProblems() { return prefs.getBoolean(K_PS_LIVE, false); }
-    public void setPsLiveProblems(boolean v) { prefs.edit().putBoolean(K_PS_LIVE, v).apply(); }
-    public boolean isPsAutoSave() { return prefs.getBoolean(K_PS_AUTO_SAVE, false); }
-    public void setPsAutoSave(boolean v) { prefs.edit().putBoolean(K_PS_AUTO_SAVE, v).apply(); }
-    public boolean isPsFormatOnSave() { return prefs.getBoolean(K_PS_FORMAT, false); }
-    public void setPsFormatOnSave(boolean v) { prefs.edit().putBoolean(K_PS_FORMAT, v).apply(); }
-    public boolean isPsMinimap() { return prefs.getBoolean(K_PS_MINIMAP, false); }
-    public void setPsMinimap(boolean v) { prefs.edit().putBoolean(K_PS_MINIMAP, v).apply(); }
+    public void setInProfile(PowerLevel level, PowerFeature feature, boolean on) {
+        prefs.edit().putBoolean(level.prefix + feature.key, on).apply();
+    }
 
-    // Parameter hints reindex the project on a debounce, so they are the most
-    // expensive of the three and default off while saving power.
-    public boolean isPerfInlayHints() { return prefs.getBoolean(K_PERF_INLAY, true); }
-    public void setPerfInlayHints(boolean v) { prefs.edit().putBoolean(K_PERF_INLAY, v).apply(); }
-    public boolean isPsInlayHints() { return prefs.getBoolean(K_PS_INLAY, false); }
-    public void setPsInlayHints(boolean v) { prefs.edit().putBoolean(K_PS_INLAY, v).apply(); }
-
-    public boolean isPerfGitGutter() { return prefs.getBoolean(K_PERF_GUTTER, true); }
-    public void setPerfGitGutter(boolean v) { prefs.edit().putBoolean(K_PERF_GUTTER, v).apply(); }
-    public boolean isPsGitGutter() { return prefs.getBoolean(K_PS_GUTTER, false); }
-    public void setPsGitGutter(boolean v) { prefs.edit().putBoolean(K_PS_GUTTER, v).apply(); }
-    public boolean isPsAutoSearch() { return prefs.getBoolean(K_PS_SEARCH, false); }
-    public void setPsAutoSearch(boolean v) { prefs.edit().putBoolean(K_PS_SEARCH, v).apply(); }
-    public boolean isPsVerboseLogging() { return prefs.getBoolean(K_PS_VERBOSE, false); }
-    public void setPsVerboseLogging(boolean v) { prefs.edit().putBoolean(K_PS_VERBOSE, v).apply(); }
+    public void resetProfile(PowerLevel level) {
+        SharedPreferences.Editor edit = prefs.edit();
+        for (PowerFeature feature : PowerFeature.values()) edit.remove(level.prefix + feature.key);
+        edit.apply();
+    }
 
     // ── Read-only files ───────────────────────────────────────────────────
 
@@ -580,7 +629,7 @@ import android.view.KeyEvent;
     public String getProjectRoot()        { return prefs.getString(K_PROJECT_ROOT, null); }
     public void setProjectRoot(String v)  { prefs.edit().putString(K_PROJECT_ROOT, v).apply(); }
 
-    public String getFileEncoding()       { return prefs.getString(K_FILE_ENCODING, "UTF-8 BOM"); }
+    public String getFileEncoding()       { return prefs.getString(K_FILE_ENCODING, FileEncoding.DEFAULT); }
     public void setFileEncoding(String v) { prefs.edit().putString(K_FILE_ENCODING, v).apply(); }
 
     public boolean isVerboseLoggingEnabled() { return prefs.getBoolean(K_VERBOSE_LOGGING, true); }
@@ -588,9 +637,9 @@ import android.view.KeyEvent;
 
     public int getPowerSavingMode() {
         int value = prefs.getInt(K_POWER_SAVING_MODE, 0);
-        return Math.max(0, Math.min(3, value));
+        return Math.max(0, Math.min(PowerSavingManager.MODE_MODERATE, value));
     }
-    public void setPowerSavingMode(int v)    { prefs.edit().putInt(K_POWER_SAVING_MODE, Math.max(0, Math.min(3, v))).apply(); }
+    public void setPowerSavingMode(int v)    { prefs.edit().putInt(K_POWER_SAVING_MODE, Math.max(0, Math.min(PowerSavingManager.MODE_MODERATE, v))).apply(); }
 
     /** Battery percentage at which Auto mode enters the saving profile. */
     public int getPowerSavingBatteryThreshold() {
@@ -599,6 +648,22 @@ import android.view.KeyEvent;
     public void setPowerSavingBatteryThreshold(int v) {
         prefs.edit().putInt(K_POWER_SAVING_THRESHOLD, Math.max(10, Math.min(80, v))).apply();
     }
+
+    /** Battery percentage at which Auto mode gives up everything it can. */
+    public int getPowerSavingCriticalThreshold() {
+        return Math.max(0, Math.min(50, prefs.getInt("power_saving_critical_threshold", 15)));
+    }
+    public void setPowerSavingCriticalThreshold(int v) {
+        prefs.edit().putInt("power_saving_critical_threshold", Math.max(0, Math.min(50, v))).apply();
+    }
+
+    /** Ask the screen for 60 frames a second while saving, where it can do more. */
+    public boolean isPowerSavingCapRefreshRate() { return prefs.getBoolean("power_saving_cap_refresh", true); }
+    public void setPowerSavingCapRefreshRate(boolean v) { prefs.edit().putBoolean("power_saving_cap_refresh", v).apply(); }
+
+    /** Black background at the maximum level: on an OLED screen black pixels are off. */
+    public boolean isPowerSavingBlackTheme() { return prefs.getBoolean("power_saving_black_theme", false); }
+    public void setPowerSavingBlackTheme(boolean v) { prefs.edit().putBoolean("power_saving_black_theme", v).apply(); }
 
     /** Whether Auto mode also follows Android's system Battery Saver switch. */
     public boolean isPowerSavingRespectSystem() {
@@ -645,7 +710,7 @@ import android.view.KeyEvent;
 
     /** 0 = none, 1 = default, 2 = deprecation, 3 = all */
     public int getCompilerWarnings()           { return Math.max(0, Math.min(3, prefs.getInt(K_COMPILER_WARNINGS, 1))); }
-    public void setCompilerWarnings(int v)     { prefs.edit().putInt(K_COMPILER_WARNINGS, Math.max(0, Math.min(3, v))).apply(); }
+    public void setCompilerWarnings(int v)     { prefs.edit().putInt(K_COMPILER_WARNINGS, Math.max(0, Math.min(PowerSavingManager.MODE_MODERATE, v))).apply(); }
 
     /** TODO panel scope: the open file only, rather than the whole project. */
     public boolean isTodoScopeCurrentFile()    { return prefs.getBoolean(K_TODO_SCOPE_FILE, false); }

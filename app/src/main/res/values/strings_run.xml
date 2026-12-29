@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="run_configurations">Run configurations</string>
+    <string name="run_current">Open project or file</string>
+    <string name="run_from_script">From %1$s</string>
+    <string name="run_add">Add…</string>
+    <string name="run_edit">Edit %1$s</string>
+    <string name="run_delete">Delete</string>
+    <string name="run_name">Name</string>
+    <string name="run_kind_command">%1$s command</string>
+    <string name="run_kind_program">Program</string>
+    <string name="run_command">Command</string>
+    <string name="run_main_class">Main class (empty: the project’s own)</string>
+    <string name="run_before">Build commands to run first</string>
+    <string name="run_arguments">Program arguments</string>
+    <string name="run_vm_options">VM options</string>
+    <string name="run_environment">Environment variables</string>
+    <string name="run_debugger">Debugger</string>
+    <string name="run_pause_at_start">Pause at the start of the program</string>
+    <string name="run_pause_on_exceptions">Pause on uncaught exceptions</string>
+    <string name="run_nothing_to_debug">This command starts no program and no tests, so there is nothing to debug.</string>
+    <string name="run_step_failed">%1$s failed</string>
+    <string name="run_no_tests">There are no tests to run.</string>
+    <string name="run_no_such_tests">No tests match %1$s</string>
+    <string name="run_all_tests">Several classes match %1$s; on Java SE all tests are run then.</string>
+    <string name="run_nothing_to_install">There is no jar to install.</string>
+    <string name="run_plan_nothing">The command names nothing to run: “%1$s”</string>
+    <string name="run_plan_other_tool">This project is built with %1$s, and the command is for another tool.</string>
+    <string name="run_plan_option_ignored">%1$s has no effect here</string>
+    <string name="run_plan_module_ignored">Modules are not supported: %1$s is run in the root project</string>
+    <string name="run_plan_part_skipped">This part is left out, only the real build tool can do it — %1$s</string>
+    <string name="run_plan_unknown">The project has no task or phase “%1$s”</string>
+    <string name="run_plan_unsupported">Only the real build tool can do this: %1$s</string>
+    <string name="run_plan_circle">Task %1$s depends on itself</string>
+    <string name="run_kotlin_on_java_se">Kotlin files are left out: projects on Java SE 21 are built from Java alone. To run Kotlin, switch the project to the Android runtime.</string>
+</resources>

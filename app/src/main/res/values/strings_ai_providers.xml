@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_provider_title">AI service</string>
+    <string name="ai_provider_message">The key is kept encrypted on this device and sent only to the service it belongs to.</string>
+    <string name="ai_provider_custom">Own server (OpenAI-compatible)</string>
+    <string name="ai_provider_change">Service…</string>
+    <string name="ai_key_hint">API key</string>
+    <string name="ai_address_hint">Address, e.g. http://localhost:11434/v1</string>
+    <string name="ai_model_filter">Find or type a model</string>
+    <string name="ai_model_use_typed">Use typed</string>
+    <string name="ai_not_set_up">No AI service is set up yet. Tap “Key” to choose one and add its key.</string>
+    <string name="semantic_not_set_up">Set up an AI service in the assistant to use semantic search.</string>
+    <string name="ai_checking">Saved. Checking with %1$s…</string>
+    <string name="ai_stopped">Stopped.</string>
+    <string name="ai_agent_stopped">Agent stopped. No proposed changes were applied.</string>
+    <string name="ai_agent_limit">Stopped after %1$d steps. What has been prepared so far is ready for review; send another message to go on.</string>
+    <string name="ai_err_no_model">Choose a model first: tap its name at the top.</string>
+    <string name="ai_err_address">This address cannot be used: %1$s</string>
+    <string name="ai_err_cleartext">Android does not allow unencrypted connections to %1$s. Use an https address, or run the server on this device.</string>
+    <string name="ai_err_not_understood">%1$s answered with something that is not an API reply. Check the address.</string>
+    <string name="ai_err_refused">The model declined to answer this.</string>
+    <string name="ai_err_hint_service">The service itself is failing right now. Retrying usually works.</string>
+</resources>

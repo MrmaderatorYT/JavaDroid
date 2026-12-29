@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="refactor_menu_find_usages">Знайти використання «%1$s»</string>
+    <string name="refactor_working">Читаю проєкт…</string>
+    <string name="refactor_continue">Далі</string>
+    <string name="refactor_not_possible">Тут це неможливо</string>
+    <string name="refactor_failed">Не вдалося прочитати проєкт: %1$s</string>
+    <string name="refactor_java_only">Працює лише у файлах Java</string>
+    <string name="refactor_java_kotlin_only">Працює лише у файлах Java і Kotlin</string>
+    <string name="refactor_by_name">така сама назва</string>
+    <string name="refactor_preview">Змін: %1$d, файлів: %2$d</string>
+    <string name="refactor_preview_by_name">«%1$s» → «%2$s»\nУ Kotlin збіг шукається за назвою, а не за змістом. Позначте, що змінити.</string>
+    <string name="refactor_preview_unresolved">Нерозпізнані, без змін: %1$d</string>
+    <string name="refactor_applied">Внесено змін: %1$d, файлів: %2$d</string>
+    <string name="refactor_changed_meanwhile">Файл тим часом змінився або доступний лише для читання. Нічого не змінено, спробуйте ще раз.</string>
+    <string name="refactor_usages_title">Використання «%1$s»: %2$d</string>
+    <string name="refactor_refused_nothing">Тут немає з чим працювати. Поставте курсор на назву або виділіть цілий вираз чи цілі інструкції.</string>
+    <string name="refactor_refused_library">Ця назва належить бібліотеці: %1$s</string>
+    <string name="refactor_refused_conflict">Код перестане компілюватися.\n\n%1$s</string>
+    <string name="refactor_refused_meaning">Код скомпілюється, але посилатиметься на інше, бо ця назва тут уже зайнята: %1$s</string>
+    <string name="refactor_refused_elsewhere">Цей вираз виконується за умовою або багато разів. Якщо його винести, він виконається іншу кількість разів.</string>
+    <string name="refactor_refused_results">Метод повертає одне значення, а після виділеного коду потрібно кілька: %1$s</string>
+    <string name="refactor_refused_exit">Виділений код може вийти з методу посередині. Виділіть його разом з останнім return.</string>
+    <string name="refactor_refused_inline">«%1$s» не можна безпечно вкласти: метод перевизначено, він рекурсивний, викликається на іншому об’єкті чи з іншого файлу або використовує параметр кілька разів.</string>
+</resources>

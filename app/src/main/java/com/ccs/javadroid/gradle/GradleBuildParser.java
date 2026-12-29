@@ -577,8 +577,11 @@ public final class GradleBuildParser {
                 + "\\s*(?:\\{|\\(\\s*\\)\\s*\\{)").matcher(text);
         if (!header.find()) return null;
         int open = text.indexOf('{', header.start());
-        if (open < 0) return null;
+        return open < 0 ? null : blockAt(text, open);
+    }
 
+    /** What is between the brace at {@code open} and the one that closes it. */
+    static String blockAt(String text, int open) {
         int depth = 0;
         boolean inString = false;
         char quote = 0;

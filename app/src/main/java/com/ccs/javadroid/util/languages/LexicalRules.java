@@ -28,6 +28,19 @@ public final class LexicalRules {
         NONE
     }
 
+    /** How the language spells a declaration and a call; see {@link WordRoles}. */
+    public enum Words {
+        /** Every word that is not a keyword looks the same. */
+        PLAIN,
+        /** A declaration has a word of its own: {@code def size}. */
+        NAMED,
+        /** A type in front of the name declares it: {@code int size()}. */
+        TYPED,
+        /** {@code (call argument)}. */
+        LISP
+    }
+
+    public final Words words;
     public final Set<String> keywords;
     public final String lineComment;
     /** Null when the language has no block comments. */
@@ -50,6 +63,7 @@ public final class LexicalRules {
     private LexicalRules(Builder builder) {
         this.keywords = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(builder.keywords)));
         this.lineComment = builder.lineComment;
+        this.words = builder.words;
         this.blockCommentStart = builder.blockCommentStart;
         this.blockCommentEnd = builder.blockCommentEnd;
         this.tripleQuotedStrings = builder.tripleQuotedStrings;
@@ -86,6 +100,7 @@ public final class LexicalRules {
         private boolean annotations = false;
         private char keywordSigil = 0;
         private String extraSymbolChars = "";
+        private Words words = Words.PLAIN;
 
         private Builder(String[] keywords) {
             this.keywords = keywords;
@@ -136,6 +151,11 @@ public final class LexicalRules {
 
         public Builder extraSymbolChars(String chars) {
             this.extraSymbolChars = chars;
+            return this;
+        }
+
+        public Builder words(Words style) {
+            this.words = style;
             return this;
         }
 

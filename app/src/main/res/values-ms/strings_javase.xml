@@ -16,5 +16,4 @@
     <string name="javase_compiling">Mengkompil dengan ECJ untuk JDK 21…</string>
     <string name="javase_running">Menjalankan %1$s dalam JVM terbenam…</string>
     <string name="javase_no_sources">Tiada sumber Java ditemui.</string>
-    <string name="problems_javase_classpath_note">Java SE 21: Analisis langsung buat masa ini menggunakan classpath Android, jadi kelas Java SE standard mungkin dilaporkan tidak tersedia. Jadikan keputusan binaan atau larian sebagai rujukan sebenar.</string>
 </resources>

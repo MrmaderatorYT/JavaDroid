@@ -255,7 +255,7 @@ public final class JShellPanelManager {
 
         ProjectCompiler.runD8DexPublic(androidJar, dexDir, classFile);
 
-        ProjectCompiler.debugRunDex(activity, MAIN_CLASS, dexDir, sessionDir, null, new ProjectCompiler.Callback() {
+        com.ccs.javadroid.tools.compilers.DexRunner.runAside(activity, dexDir, MAIN_CLASS, new ProjectCompiler.Callback() {
             @Override public void onProgress(String msg) { appendOutput(msg + "\n"); }
             @Override public void onResult(String res) { printRunOutput(res); }
             @Override public void onProblems(java.util.List<com.ccs.javadroid.analysis.ProblemItem> problems) {}

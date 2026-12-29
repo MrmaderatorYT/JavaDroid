@@ -49,6 +49,7 @@ final class CourseAssetRepository {
                 localized(description, CourseRegistry.LANG_UK),
                 localized(description, CourseRegistry.LANG_EN));
 
+        boolean markdown = "markdown".equals(source.optString("format"));
         JSONArray chapters = source.getJSONArray("chapters");
         for (int chapterIndex = 0; chapterIndex < chapters.length(); chapterIndex++) {
             JSONObject chapterSource = chapters.getJSONObject(chapterIndex);
@@ -56,6 +57,8 @@ final class CourseAssetRepository {
             Chapter chapter = new Chapter(
                     localized(chapterTitle, CourseRegistry.LANG_UK),
                     localized(chapterTitle, CourseRegistry.LANG_EN));
+            localizeInto(chapter.part, chapterSource.optJSONObject("part"));
+            localizeInto(chapter.summary, chapterSource.optJSONObject("summary"));
             JSONArray lessons = chapterSource.getJSONArray("lessons");
             for (int lessonIndex = 0; lessonIndex < lessons.length(); lessonIndex++) {
                 JSONObject lessonSource = lessons.getJSONObject(lessonIndex);
@@ -65,11 +68,28 @@ final class CourseAssetRepository {
                         lessonId,
                         localized(lessonTitle, CourseRegistry.LANG_UK),
                         localized(lessonTitle, CourseRegistry.LANG_EN),
-                        language -> loadLesson(course.id, lessonId, language)));
+                        markdown ? language -> loadMarkdown(course.id, lessonId, language)
+                                : language -> loadLesson(course.id, lessonId, language)));
             }
             course.add(chapter);
         }
         return course;
+    }
+
+    private static void localizeInto(String[] target, JSONObject values) throws JSONException {
+        if (values == null) return;
+        target[CourseRegistry.LANG_UK] = localized(values, CourseRegistry.LANG_UK);
+        target[CourseRegistry.LANG_EN] = localized(values, CourseRegistry.LANG_EN);
+    }
+
+    private List<LessonBlock> loadMarkdown(String courseId, String lessonId, int language) {
+        String path = ROOT + "lessons/" + courseId + "/" + lessonId
+                + (language == CourseRegistry.LANG_EN ? ".en.md" : ".uk.md");
+        try {
+            return Collections.unmodifiableList(LessonMarkdown.parse(readAsset(path)).blocks);
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalStateException("Cannot load lesson " + path, e);
+        }
     }
 
     private List<LessonBlock> loadLesson(String courseId, String lessonId, int language) {

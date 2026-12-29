@@ -1,6 +1,6 @@
 package com.ccs.javadroid.util.languages.ast;
 
-import io.github.rosemoe.sora.widget.schemes.EditorColorScheme;
+import com.ccs.javadroid.util.SyntaxSlot;
 
 /**
  * What a token *means*, as opposed to what it looks like. This is the part a
@@ -9,37 +9,43 @@ import io.github.rosemoe.sora.widget.schemes.EditorColorScheme;
  */
 public enum SemanticRole {
 
-    KEYWORD(EditorColorScheme.KEYWORD, true, false),
+    KEYWORD(SyntaxSlot.KEYWORD, true, false),
     /** Class, interface, enum, record or annotation type name. */
-    TYPE(EditorColorScheme.IDENTIFIER_NAME, false, false),
-    /** Method declaration or call. */
-    METHOD(EditorColorScheme.FUNCTION_NAME, false, false),
-    /** Instance or static field. */
-    FIELD(EditorColorScheme.IDENTIFIER_VAR, false, false),
+    TYPE(SyntaxSlot.CLASS, false, false),
+    /** The {@code T} of {@code class Box<T>}. */
+    TYPE_PARAMETER(SyntaxSlot.TYPE_PARAMETER, false, false),
+    /** Method or constructor where it is declared. */
+    METHOD(SyntaxSlot.METHOD_DECLARATION, false, false),
+    /** A call to a method, or a reference to one. */
+    METHOD_CALL(SyntaxSlot.METHOD_CALL, false, false),
+    /** Instance field. */
+    FIELD(SyntaxSlot.FIELD, false, false),
+    /** Static field or enum constant. */
+    STATIC_FIELD(SyntaxSlot.STATIC_FIELD, false, true),
     /** Local variable declared in a block. */
-    LOCAL(EditorColorScheme.TEXT_NORMAL, false, false),
+    LOCAL(SyntaxSlot.LOCAL, false, false),
     /** Method, constructor, catch or lambda parameter. */
-    PARAMETER(EditorColorScheme.IDENTIFIER_VAR, false, true),
+    PARAMETER(SyntaxSlot.PARAMETER, false, false),
     /** {@code @Annotation}, including the {@code @}. */
-    ANNOTATION(EditorColorScheme.ANNOTATION, false, false),
+    ANNOTATION(SyntaxSlot.ANNOTATION, false, false),
     /** A {@code label:} target of {@code break}/{@code continue}. */
-    LABEL(EditorColorScheme.ATTRIBUTE_NAME, false, true),
-    STRING(EditorColorScheme.LITERAL, false, false),
-    NUMBER(EditorColorScheme.LITERAL, false, false),
-    COMMENT(EditorColorScheme.COMMENT, false, true),
-    /** Javadoc — same colour as a comment but not italic, so tags stay legible. */
-    DOC(EditorColorScheme.COMMENT, false, false),
-    OPERATOR(EditorColorScheme.OPERATOR, false, false),
+    LABEL(SyntaxSlot.METHOD_DECLARATION, false, true),
+    STRING(SyntaxSlot.STRING, false, false),
+    NUMBER(SyntaxSlot.NUMBER, false, false),
+    COMMENT(SyntaxSlot.COMMENT, false, true),
+    /** Javadoc — not italic, so tags stay legible. */
+    DOC(SyntaxSlot.DOC, false, false),
+    OPERATOR(SyntaxSlot.OPERATOR, false, false),
     /** An identifier the parser could not resolve to anything more specific. */
-    PLAIN(EditorColorScheme.TEXT_NORMAL, false, false);
+    PLAIN(SyntaxSlot.LOCAL, false, false);
 
-    /** Colour slot in {@link EditorColorScheme}. */
-    public final int colorId;
+    /** Which colour of the theme it takes. */
+    public final SyntaxSlot slot;
     public final boolean bold;
     public final boolean italic;
 
-    SemanticRole(int colorId, boolean bold, boolean italic) {
-        this.colorId = colorId;
+    SemanticRole(SyntaxSlot slot, boolean bold, boolean italic) {
+        this.slot = slot;
         this.bold = bold;
         this.italic = italic;
     }

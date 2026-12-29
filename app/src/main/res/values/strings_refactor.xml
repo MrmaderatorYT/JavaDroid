@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="refactor_menu_find_usages">Find Usages of \'%1$s\'</string>
+    <string name="refactor_working">Reading the project…</string>
+    <string name="refactor_continue">Continue</string>
+    <string name="refactor_not_possible">Not possible here</string>
+    <string name="refactor_failed">The project could not be read: %1$s</string>
+    <string name="refactor_java_only">This works in Java files only</string>
+    <string name="refactor_java_kotlin_only">This works in Java and Kotlin files only</string>
+    <string name="refactor_by_name">same name</string>
+    <string name="refactor_preview">Changes: %1$d in files: %2$d</string>
+    <string name="refactor_preview_by_name">\'%1$s\' → \'%2$s\'\nKotlin is matched by name, not by meaning. Tick the places to change.</string>
+    <string name="refactor_preview_unresolved">Unresolved, left alone: %1$d</string>
+    <string name="refactor_applied">Changes made: %1$d, files: %2$d</string>
+    <string name="refactor_changed_meanwhile">A file was edited meanwhile or is read-only. Nothing was changed; try again.</string>
+    <string name="refactor_usages_title">Usages of \'%1$s\': %2$d</string>
+    <string name="refactor_refused_nothing">Nothing to work with here. Put the caret on a name, or select a whole expression or whole statements.</string>
+    <string name="refactor_refused_library">This name comes from a library: %1$s</string>
+    <string name="refactor_refused_conflict">The code would stop compiling.\n\n%1$s</string>
+    <string name="refactor_refused_meaning">The code would still compile but refer to something else, because this name is already used here: %1$s</string>
+    <string name="refactor_refused_elsewhere">This expression runs under a condition or many times. Moved out, it would run a different number of times.</string>
+    <string name="refactor_refused_results">A method returns one value, and several are needed after the selection: %1$s</string>
+    <string name="refactor_refused_exit">The selection can return from the method half-way through. Select up to and including the last return.</string>
+    <string name="refactor_refused_inline">\'%1$s\' cannot be inlined safely: it is overridden, recursive, called on another object or from another file, or uses a parameter more than once.</string>
+</resources>

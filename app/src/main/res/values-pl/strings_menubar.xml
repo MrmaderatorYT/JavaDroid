@@ -26,7 +26,6 @@
     <string name="zen_mode_menu">Tryb Zen (pełny ekran)</string>
     <string name="deps_title">Zależności</string>
     <string name="menu_uml_diagram">Diagram klas UML</string>
-    <string name="run_config_title">Argumenty programu</string>
     <string name="regex_tester_title">Tester wyrażeń regularnych</string>
     <string name="base64_title">Koder Base64</string>
     <string name="local_history_title">Historia lokalna</string>

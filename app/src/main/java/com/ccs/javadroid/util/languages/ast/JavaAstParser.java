@@ -205,10 +205,17 @@ public final class JavaAstParser {
             scope = scope.parent;
             if (enumBodies.size() > 1) enumBodies.pop();
         }
+        for (java.util.Map.Entry<JavaToken, AstNode> e : unresolved.entrySet()) {
+            SemanticRole late = e.getValue().resolve(e.getKey().text);
+            if (late == SemanticRole.FIELD || late == SemanticRole.STATIC_FIELD) e.getKey().role = late;
+        }
         root.endToken = tokens.size() - 1;
         root.endLine = last.line;
         return root;
     }
+
+    /** Names nothing had declared yet when they were read, with the type they are in. */
+    private final java.util.Map<JavaToken, AstNode> unresolved = new java.util.IdentityHashMap<>();
 
     // ─── Declarations ───────────────────────────────────────────────────────
 
@@ -312,9 +319,9 @@ public final class JavaAstParser {
         if (next == null) return false;
         if (!(next.is(",") || next.is(";") || next.is("(") || next.is("{"))) return false;
 
-        t.role = SemanticRole.FIELD;
+        t.role = SemanticRole.STATIC_FIELD;
         AstNode typeBody = scope.enclosing(AstNode.Kind.TYPE);
-        if (typeBody != null) typeBody.declare(t.text, SemanticRole.FIELD);
+        if (typeBody != null) typeBody.declare(t.text, SemanticRole.STATIC_FIELD);
         index = indexOf(t) + 1;
         return true;
     }
@@ -409,7 +416,8 @@ public final class JavaAstParser {
 
         markType(save, afterType);
 
-        SemanticRole role = scope.isTypeBody() ? SemanticRole.FIELD : SemanticRole.LOCAL;
+        SemanticRole role = !scope.isTypeBody() ? SemanticRole.LOCAL
+                : declaredStatic(save) ? SemanticRole.STATIC_FIELD : SemanticRole.FIELD;
         AstNode.Kind nodeKind = scope.isTypeBody() ? AstNode.Kind.FIELD : AstNode.Kind.LOCAL_VARIABLE;
 
         AstNode node = new AstNode(nodeKind, nameToken.text, scope);
@@ -718,8 +726,13 @@ public final class JavaAstParser {
             if (t.isKeyword("extends") || t.isKeyword("super")) { cursor++; continue; }
             if (t.kind == JavaToken.Kind.KEYWORD && PRIMITIVES.contains(t.text)) { cursor++; continue; }
             if (t.isIdentifier()) {
-                t.role = SemanticRole.TYPE;
-                if (declaration && depth == 1) scope.declare(t.text, SemanticRole.TYPE);
+                JavaToken before = peekBack(cursor - 1);
+                if (declaration && depth == 1 && before != null && (before.is("<") || before.is(","))) {
+                    t.role = SemanticRole.TYPE_PARAMETER;
+                    scope.declare(t.text, SemanticRole.TYPE_PARAMETER);
+                } else {
+                    t.role = typeRole(t);
+                }
                 cursor++;
                 continue;
             }
@@ -748,13 +761,28 @@ public final class JavaAstParser {
                 // package qualifiers, unless already resolved as a type.
                 boolean typeLike = Character.isUpperCase(t.text.charAt(0))
                         || scope.resolve(t.text) == SemanticRole.TYPE;
-                t.role = typeLike ? SemanticRole.TYPE : SemanticRole.PLAIN;
+                t.role = typeLike ? typeRole(t) : SemanticRole.PLAIN;
             }
         }
         // The final segment of a qualified name is always the type itself.
         if (lastIdentifier >= 0 && tokens.get(lastIdentifier).role != SemanticRole.KEYWORD) {
-            tokens.get(lastIdentifier).role = SemanticRole.TYPE;
+            tokens.get(lastIdentifier).role = typeRole(tokens.get(lastIdentifier));
         }
+    }
+
+    private SemanticRole typeRole(JavaToken t) {
+        return scope.resolve(t.text) == SemanticRole.TYPE_PARAMETER
+                ? SemanticRole.TYPE_PARAMETER : SemanticRole.TYPE;
+    }
+
+    /** Whether {@code static} is among the modifiers in front of the declaration at {@code at}. */
+    private boolean declaredStatic(int at) {
+        for (int i = at - 1; i >= 0; i--) {
+            JavaToken t = tokens.get(i);
+            if (t.is(";") || t.is("{") || t.is("}")) return false;
+            if (t.isKeyword("static")) return true;
+        }
+        return false;
     }
 
     // ─── Expression classification ──────────────────────────────────────────
@@ -781,7 +809,8 @@ public final class JavaAstParser {
         boolean called = next != null && next.is("(");
 
         if (called) {
-            t.role = SemanticRole.METHOD;
+            // "new Box(…)" names a class; everything else in front of a parenthesis is a call.
+            t.role = constructed(at) ? typeRole(t) : SemanticRole.METHOD_CALL;
             return;
         }
         if (next != null && next.is("::")) {
@@ -792,17 +821,40 @@ public final class JavaAstParser {
         t.role = classifyName(t, afterDot);
     }
 
+    /** Whether the name at {@code at} is the one after {@code new}, qualified or not. */
+    private boolean constructed(int at) {
+        int i = at - 1;
+        while (i > 0 && tokens.get(i).is(".") && tokens.get(i - 1).isIdentifier()) i -= 2;
+        JavaToken before = peekBack(i);
+        return before != null && before.isKeyword("new");
+    }
+
     /** Resolves a plain name using the scope chain, then falls back to casing. */
     private SemanticRole classifyName(JavaToken t, boolean afterDot) {
         SemanticRole declared = scope.resolve(t.text);
+        if (afterDot) {
+            JavaToken separator = peekBack(indexOf(t) - 1);
+            if (separator != null && separator.is("::")) return SemanticRole.METHOD_CALL;
+            // What follows a dot is a member of something else: a parameter of
+            // the same name does not make "this.name" a parameter.
+            if (declared != SemanticRole.STATIC_FIELD && declared != SemanticRole.TYPE) declared = null;
+            if (declared == null && !Character.isUpperCase(t.text.charAt(0))) {
+                JavaToken owner = peekBack(indexOf(t) - 2);
+                return owner != null && owner.role == SemanticRole.TYPE
+                        ? SemanticRole.STATIC_FIELD : SemanticRole.FIELD;
+            }
+        }
         if (declared != null) return declared;
 
         if (Character.isUpperCase(t.text.charAt(0))) {
             // ALL_CAPS after a dot reads as a constant, not a type.
-            if (afterDot && isScreamingCase(t.text)) return SemanticRole.FIELD;
+            if (afterDot && isScreamingCase(t.text)) return SemanticRole.STATIC_FIELD;
             return SemanticRole.TYPE;
         }
-        return afterDot ? SemanticRole.FIELD : SemanticRole.PLAIN;
+        // A field may be declared below the method that uses it.
+        AstNode owner = scope.enclosing(AstNode.Kind.TYPE);
+        if (owner != null) unresolved.put(t, owner);
+        return SemanticRole.PLAIN;
     }
 
     private static boolean isScreamingCase(String s) {

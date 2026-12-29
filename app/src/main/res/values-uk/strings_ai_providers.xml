@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_provider_title">Сервіс ШІ</string>
+    <string name="ai_provider_message">Ключ зберігається на цьому пристрої зашифрованим і надсилається лише тому сервісу, якому належить.</string>
+    <string name="ai_provider_custom">Власний сервер (сумісний з OpenAI)</string>
+    <string name="ai_provider_change">Сервіс…</string>
+    <string name="ai_key_hint">Ключ API</string>
+    <string name="ai_address_hint">Адреса, напр. http://localhost:11434/v1</string>
+    <string name="ai_model_filter">Знайдіть або введіть модель</string>
+    <string name="ai_model_use_typed">Взяти введену</string>
+    <string name="ai_not_set_up">Сервіс ШІ ще не налаштовано. Натисніть «Ключ», щоб вибрати його й додати ключ.</string>
+    <string name="semantic_not_set_up">Щоб користуватися смисловим пошуком, налаштуйте сервіс ШІ в асистенті.</string>
+    <string name="ai_checking">Збережено. Перевіряю в %1$s…</string>
+    <string name="ai_stopped">Зупинено.</string>
+    <string name="ai_agent_stopped">Агента зупинено. Запропоновані зміни не застосовано.</string>
+    <string name="ai_agent_limit">Зупинився після %1$d кроків. Підготовлене можна переглянути; щоб продовжити, надішліть ще одне повідомлення.</string>
+    <string name="ai_err_no_model">Спершу виберіть модель: натисніть на її назву вгорі.</string>
+    <string name="ai_err_address">Цю адресу використати не можна: %1$s</string>
+    <string name="ai_err_cleartext">Android не дозволяє незашифровані зʼєднання з %1$s. Вкажіть адресу https або запустіть сервер на цьому пристрої.</string>
+    <string name="ai_err_not_understood">%1$s відповів не так, як має відповідати API. Перевірте адресу.</string>
+    <string name="ai_err_refused">Модель відмовилася на це відповідати.</string>
+    <string name="ai_err_hint_service">Зараз збоїть сам сервіс. Зазвичай допомагає повторна спроба.</string>
+</resources>

@@ -26,6 +26,10 @@
 
             <TextView
                 android:id="@+id/toolbarTitle"
+                android:background="?attr/selectableItemBackground"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:lineSpacingMultiplier="0.9"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/app_name"
@@ -718,6 +722,18 @@
 
                 </ScrollView>
 
+                <!-- Shown when the output holds an error that can be explained. -->
+                <TextView
+                    android:id="@+id/consoleExplain"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
                 <include
                     android:id="@+id/testRunnerView"
                     layout="@layout/view_test_runner"
@@ -956,6 +972,7 @@
                 android:contentDescription="@string/a11y_status_encoding" />
 
             <TextView
+                android:id="@+id/statusLanguage"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/status_language_java"

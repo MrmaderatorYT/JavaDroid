@@ -2,7 +2,7 @@
 
 A full-featured Java IDE for Android — edit, compile, run, and debug Java/Kotlin code directly on your device.
 
-**Version 1.15.0** · Android 8.0+ (API 26) · [Google Play](https://play.google.com/store/apps/details?id=com.ccs.javadroid)
+**Version 1.16.0** · Android 8.0+ (API 26) · [Google Play](https://play.google.com/store/apps/details?id=com.ccs.javadroid)
 
 ## License
 
@@ -28,19 +28,23 @@ This project is licensed under the **GNU General Public License v3.0** — appli
 - **Kotlin parameter hints and Alt+Enter** — the parameters of the call being written, named arguments included; import, create function/property/class, implement members, add remaining `when` branches, surround with try/catch
 - **C/C++ parameter hints and Alt+Enter** — overloads, constructors, macros and library functions; add the missing `#include`, create a function that is called but not there, write the definition of a declared one, surround with try/catch (C++)
 - **Gradle completion** (Groovy and Kotlin DSL) — the blocks and properties of the block the caret is in, plugin ids, dependency coordinates and known values, written in the script's own style; libraries, bundles, plugins and versions from `gradle/libs.versions.toml`
+- **Maven and Ant completion** — elements and attributes valid at the caret in `pom.xml` and `build.xml`, known values, and names the file itself declares (properties, targets)
+- **Groovy and Scala completion** — members after a dot with types followed through assignments, calls and closures (`it`, `_`, `case (k, v)`), the methods each language adds to Java's classes, project and library classes with imports, keywords and templates
+- **Clojure completion** — functions with their argument lists, locals from `let`/`fn`/destructuring, `alias/function`, namespaces in `:require`, keywords, and Java interop (`.method`, `Class/static`, `Class.`)
 - **Gradle parameter hints and Alt+Enter** — what the common calls of a script take, with or without parentheses; replace names Gradle has dropped (`compile`, `jcenter()`), join `group:`/`name:`/`version:` into one string, use the version catalog's entry
 - **Quick fixes** — from the lightbulb or Alt+Enter on a line with a problem: remove an unused import or field, compare strings with `equals`, simplify a condition, turn a `var` that never changes into `val`
 - **9 font families**: Monospace, Sans-serif, Serif, System default, JetBrains Mono, Fira Code, Source Code Pro, DejaVu Sans Mono, Roboto Mono
+- **Refactoring in Java** — rename, extract method or variable, inline, and find usages work by meaning across the project: overloads and same-named locals stay apart, and a change that would break the code is refused with the reason. In Kotlin, rename goes by name, with every place shown for approval first
 - Find & replace (file scope / project scope)
 - Word wrap, line numbers, auto-save, format on save
 - Split screen (dual editor panes) with per-pane minimap, breakpoints, bookmarks and inlay hints
-- Minimap, breadcrumb bar, git gutter, inlay hints
+- Minimap with error and warning marks (on by default in landscape, off in portrait), breadcrumb bar, git gutter, inlay hints
 - Keyboard accessory bar with quick-insert symbols
 - Configurable font size (8-32sp), tab width (1-8), line spacing (1.0-3.0x)
 - Undo / Redo, local history
 - Auto-import (detects and adds missing Java imports)
 - Code bookmarks with navigation dialog
-- **Power saving mode** (Auto / Disabled / Always Performance) — reacts to battery level, the system saver and device temperature
+- **Power saving** — Auto, off, moderate, maximum and a custom profile that chooses what each level switches off; reacts to battery level, the system saver and device temperature
 
 ### Compiler & Runtime
 
@@ -56,12 +60,23 @@ Two execution backends, chosen per project at creation time:
 
 - Selectable Java target via the JDK picker; Java SE projects target 21
 - `System.exit()` in your code ends the guest process, not the IDE — Java SE mode isolates the program you are running
-- Maven project support: `pom.xml`, dependency sync, package, test-compile, test-run, clean, install
+- Maven project support: `pom.xml`, dependency sync, and the lifecycle from `clean` to `install`; as in Maven itself, `package` and `install` run the tests unless `-DskipTests` is given
 - Gradle project layout and script parsing, `libs.*` dependencies from the version catalog included
 - Kotlin compilation via a repacked `kotlin-compiler-embeddable` 2.0.21
 - JNI / native C and C++ compilation: built-in **TCC** for C, **NDK r29 clang++** for C++
 - Console output with coloured error/success messages and exit code display
 - **JShell-style REPL** panel
+
+### Run Configurations
+
+Tap the project name in the toolbar, or **Run → Run configurations**. What is chosen there is what ▶ and the debugger start; it is kept per project in `.javadroid/run.json`.
+
+- **Tasks from the project's own script** — tasks registered in `build.gradle(.kts)`, plugin executions and phases from `pom.xml`, targets from `build.xml`, each ready to run
+- **Commands as you would type them** — `./gradlew clean run --args="one two"`, `mvn -DskipTests package`, `ant jar`, with the steps they turn into shown while you type
+- **Programs** — main class, arguments, environment variables, VM options (Java SE 21), and build commands to run first
+- **Debugger** — pause at the start of the program; on Java SE 21 also on uncaught exceptions
+
+JavaDroid does not run Gradle, Maven or Ant themselves: it reads the script and performs the steps it understands (compile, test, run, package, install, clean). What only the real tool could do, such as custom Groovy code in a task, is named in the output and left out.
 
 ### Swing Windows
 
@@ -85,7 +100,13 @@ The NDK download is resumable (the host answers `Range` requests, and a partial 
 See [`app/src/main/assets/toolchains/README.txt`](app/src/main/assets/toolchains/README.txt) for provenance, upstream URLs and checksums.
 
 ### Debugger
-- **ASM bytecode instrumentation** — breakpoints on any line
+
+| | Java and Kotlin on Android | Java SE 21 |
+|---|---|---|
+| How | **ASM bytecode instrumentation** | **JDWP**, the protocol desktop IDEs use |
+| Variables | Of the method the program stopped in | Of every frame of the stack |
+| Uncaught exceptions | — | Pauses where they are thrown |
+
 - **Unconditional breakpoints** — simple toggle on line gutter
 - **Conditional breakpoints** — set conditions like `i == 5` (long-press gutter)
 - **Step Over** (F6) / **Step Into** (F5) / **Step Out** (F7) / **Resume** (F9)
@@ -120,7 +141,7 @@ See [`app/src/main/assets/toolchains/README.txt`](app/src/main/assets/toolchains
 ### Project Management
 - **4 project types**: Java (Maven or Gradle), Kotlin, Bytecode (pure `.class`/`.asm`), Playground
 - **Project Structure** and **Project Map** screens
-- **UML class diagram** generator
+- **UML class diagram** for Java, Kotlin, Groovy and Scala — access marks, choice of members, packages and number of classes, focus on one class, theme or paper colours, PlantUML source both ways, export to PNG
 - File tree (left drawer) with expand/collapse and bulk collapse
 - New Java file (with package-aware placement), new file / new folder
 - Import from storage, export project as ZIP
@@ -142,17 +163,28 @@ See [`app/src/main/assets/toolchains/README.txt`](app/src/main/assets/toolchains
 - Personal Access Token support, credentials store with obfuscation
 
 ### AI Assistant
-- **Google Gemini API** integration
+- **Choice of service**: Google Gemini, Anthropic Claude, OpenAI, OpenRouter, DeepSeek, Mistral, Groq, or your own OpenAI-compatible server (Ollama, LM Studio, llama.cpp). Each needs its own API key, kept encrypted on the device and sent only to the service it belongs to
 - Chat interface with message history
 - Markdown rendering in responses (code blocks, bold, headers)
 - Quick actions: **Explain**, **Find Bugs**, **Refactor**, **Optimize**, **Document**, **Test**
-- Model selection: Gemini 3.5 Flash, Gemini 3.1 Flash Lite, Gemini 2.5 Flash
+- Model selection from the list the service itself gives, or by typing a name
 - Context-aware: sends current file content with prompts
 - **Semantic code search** over the project
 
 ### Learning Center
 
-The bundled learning center is currently unavailable while its curriculum is being rebuilt.
+Open **Learn** on the welcome screen. The course *Java Core: from zero to the JVM* reads like a book, in Ukrainian and English:
+
+- **28 chapters, 169 lessons** — syntax, IEEE 754, bitwise operators, OOP, enums, generics, exceptions and `Error`, collections, lambdas and streams, I/O, networking, threads, the memory model, locks and atomics, `CompletableFuture`, JVM internals, reflection
+- **Examples run in place** — on ART, or on the embedded HotSpot 21 where the lesson is about the JVM itself; any example opens in the playground, a full editor below the text
+- **Quizzes and exercises** — an exercise is solved when the program prints what the task asks for; hints and a solution are there if you get stuck
+- **From a lesson to the editor** — *Open as a project* under an example makes an ordinary Maven project from it, set to the engine the example needs; back returns to the lesson
+- **Search in the text** — `volatile` or `ArithmeticException` finds every lesson about it, opens it at the right place and highlights the words
+- **Bookmarks and text size** — saved lessons are listed at the top of the contents; the size is chosen once for all lessons
+- **Errors explained** — *Explain* next to a compiler error or an exception, in the console, the Problems panel and the lessons, says in plain words what it means and what to do, and opens the lesson about it; works offline
+- **Progress** — finished lessons, the place you stopped at and unfinished solutions are kept
+
+Lessons are Markdown files in `app/src/main/assets/courses`; the format and the checker that runs every example (`tools/course/check.sh`) are described in the [README there](app/src/main/assets/courses/README.md). The explanations of errors are plain text in `app/src/main/assets/errors`; `ErrorGuideTest` compiles a faulty program for each compiler entry and checks that the real message leads to it.
 
 ### Networking Tools
 - **HTTP Client** (Postman-like): GET, POST, PUT, DELETE, PATCH, HEAD — via OkHttp 4.12
@@ -188,12 +220,13 @@ The bundled learning center is currently unavailable while its curriculum is bei
 
 ### Settings & Theming
 - **Multiple preset themes** (Dark, Light, etc.) with mini-preview cards
-- **Custom theme** with full colour control: background, toolbar, text, accent, console, keyword, string, comment
+- **Custom theme** with full colour control, and **code colours** set per role (field, method, class, parameter…) over any theme, with a live preview
+- **IDEA-style themes**, dark and light, and **automatic switching**: one theme for the device's day mode, another for its night mode
 - **RGB colour picker** with seek bars, hex input, and 32-colour preset palette
 - Instant theme apply (recreate without animation)
-- Power saving mode (Auto / Disabled / Always Performance)
+- Power saving levels and the custom profile editor
 - NDK download / removal
-- Link to the source repository
+- Link to the source repository, and a button to [support the project](https://www.patreon.com/c/cybercraft_studio) (also on the welcome screen)
 - Reset to defaults
 
 ### Sharing & Export
@@ -214,12 +247,13 @@ The bundled learning center is currently unavailable while its curriculum is bei
 | `javase/` | Embedded Java SE 21 runtime: install, launch, guest bootstrap |
 | `tools/compilers/` | ECJ + D8 compilation, NDK management, dex/native runners |
 | `tools/bytecode/` | Bytecode analysis, editing, formatting, deobfuscation |
-| `tools/refactor/` | Refactoring helpers |
-| `debug/` | Debugger controller, bridge, instrumentation, variables, watches, bookmarks |
+| `tools/refactor/` | Rename, extract, inline and find usages, by meaning rather than by name in Java |
+| `debug/` | Debugger controller, bridge, instrumentation, variables, watches, bookmarks; `debug/jdwp/` talks to Java SE 21 |
+| `run/` | Run configurations: build commands turned into steps |
 | `profiler/` | Instrumentation-based profiling |
 | `analysis/` | Static analysis rule sets, live problems, workspace sweep |
 | `git/` | JGit wrapper, GitHub/GitLab API, credentials, diff, gutter |
-| `ai/` | Gemini service, chat formatter, semantic search |
+| `ai/` | AI services and their protocols, coding agent, chat formatter, semantic search |
 | `maven/` | POM parsing/writing, dependency resolution, lifecycle, test runner |
 | `gradle/` | Gradle script and dependency handling |
 | `project/` | Project creation, scanning, layout detection, import, runtime selection |
@@ -275,7 +309,7 @@ APK: `app/build/outputs/apk/debug/` · AAB: `app/build/outputs/bundle/release/`
 
 ## Roadmap
 
-Planned extensions of code completion beyond version 1.15.0:
+Planned extensions of code completion beyond version 1.16.0:
 
 - **C/C++: compiler-backed completion.** Ask the bundled clang for the suggestions at the caret (`-code-completion-at`) once the NDK is installed, and merge them into the instant list. This brings members of dependent types (`T::`, `t.` on a template parameter), template instantiation and full overload resolution.
 - **C/C++: smaller gaps.** Concepts and type traits from more headers; designated initializers (`.field =`); members suggested inside a constructor's initializer list; completion in `CMakeLists.txt`.

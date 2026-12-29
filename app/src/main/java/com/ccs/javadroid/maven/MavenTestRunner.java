@@ -5,8 +5,6 @@ import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
@@ -90,52 +88,27 @@ public final class MavenTestRunner {
     public static void runTests(Context context, File dexDir, File testClassesDir,
                                 File mainClassesDir, List<File> depJars, File androidJar,
                                 Callback callback) {
+        com.ccs.javadroid.debug.DebugSession debugger =
+                com.ccs.javadroid.tools.compilers.RunConfig.from(context).debugger;
         try {
             String startTime = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date());
 
-            // 1. Secure dex copy (Android 14+ requirement)
-            File dexFile = new File(dexDir, "classes.dex");
-            if (!dexFile.exists()) {
+            DexClassLoader cl = com.ccs.javadroid.tools.compilers.DexLoader.load(context, dexDir, null);
+            if (cl == null) {
                 postResult(callback, "Error: classes.dex not found in " + dexDir.getAbsolutePath());
                 return;
             }
 
-            File secureDexDir = new File(context.getDir("dex", Context.MODE_PRIVATE),
-                    "test_" + System.currentTimeMillis());
-            secureDexDir.mkdirs();
-            File secureDex = new File(secureDexDir, "classes.dex");
-            copyFile(dexFile, secureDex);
-            secureDex.setReadOnly();
-
-            // 2. Build classpath for DexClassLoader
-            StringBuilder libPath = new StringBuilder();
-            for (File jar : depJars) {
-                if (libPath.length() > 0) libPath.append(File.pathSeparator);
-                libPath.append(jar.getAbsolutePath());
-            }
-            if (androidJar != null) {
-                if (libPath.length() > 0) libPath.append(File.pathSeparator);
-                libPath.append(androidJar.getAbsolutePath());
-            }
-
-            File optDir = new File(secureDexDir, "opt");
-            optDir.mkdirs();
-
-            // 3. Create DexClassLoader
-            DexClassLoader cl = new DexClassLoader(
-                    secureDex.getAbsolutePath(),
-                    optDir.getAbsolutePath(),
-                    null,
-                    context.getClassLoader()
-            );
-
-            // 4. Discover test classes from .class files
+            // Discover test classes from .class files
+            String wanted = com.ccs.javadroid.tools.compilers.RunConfig.from(context).tests;
             List<String> classNames = discoverTestClassNames(testClassesDir);
+            classNames.removeIf(name -> !com.ccs.javadroid.tools.compilers.RunConfig.isWanted(name, wanted));
             if (classNames.isEmpty()) {
                 postResult(callback, "No test classes found in " + testClassesDir.getName());
                 return;
             }
 
+            if (debugger != null) debugger.programStarting();
             long totalStartTime = System.nanoTime();
             List<TestClassResult> classResults = new ArrayList<>();
             int totalTests = 0;
@@ -250,6 +223,8 @@ public final class MavenTestRunner {
         } catch (Throwable e) {
             postResult(callback, "Test runner error: " + e.getMessage() + "\n"
                     + Log.getStackTraceString(e));
+        } finally {
+            if (debugger != null) debugger.programEnded();
         }
     }
 
@@ -517,15 +492,6 @@ public final class MavenTestRunner {
                 }
                 sb.append(indent).append("  at ").append(elem).append("\n");
             }
-        }
-    }
-
-    private static void copyFile(File src, File dest) throws Exception {
-        try (FileInputStream fis = new FileInputStream(src);
-             FileOutputStream fos = new FileOutputStream(dest)) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = fis.read(buf)) != -1) fos.write(buf, 0, n);
         }
     }
 

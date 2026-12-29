@@ -10,6 +10,10 @@ import com.ccs.javadroid.tools.compilers.JavaVersions;
 import com.ccs.javadroid.ui.panels.PanelLayoutEditor;
 import com.ccs.javadroid.tools.compilers.NdkManager;
 import com.ccs.javadroid.util.Colors;
+import com.ccs.javadroid.util.PowerFeature;
+import com.ccs.javadroid.util.PowerLevel;
+import com.ccs.javadroid.util.PowerSavingManager;
+import com.ccs.javadroid.util.SyntaxSlot;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -75,7 +79,7 @@ public class SettingsActivity extends AppCompatActivity {
             customFontChooseButton, customFontRemoveButton;
 
     private View bgSwatch, fgSwatch, accentSwatch, toolbarSwatch,
-            consoleBgSwatch, keywordSwatch, stringSwatch, commentSwatch;
+            consoleBgSwatch;
 
     private String initialThemeId;
     private int initialCustomBg, initialCustomToolbar, initialCustomFg, initialCustomAccent,
@@ -83,12 +87,9 @@ public class SettingsActivity extends AppCompatActivity {
     private int initialFontSize, initialFontFamily, initialTabSize;
     private float initialLineSpacing;
     private boolean initialLineNumbers, initialWordWrap;
-    private boolean initialAutoSave, initialFormatOnSave, initialMinimap, initialAstHighlighting;
+    private String initialAppearance;
+    private boolean initialAutoSave, initialFormatOnSave, initialAstHighlighting;
     private boolean initialVerboseLogging, initialLiveProblems, initialAutoSearch;
-    private boolean initialPerfAst, initialPerfLive, initialPerfAutoSave, initialPerfFormat,
-            initialPerfMinimap, initialPerfSearch, initialPerfVerbose;
-    private boolean initialPsAst, initialPsLive, initialPsAutoSave, initialPsFormat,
-            initialPsMinimap, initialPsSearch, initialPsVerbose;
     private int initialPowerSavingMode, initialPowerThreshold, initialPowerInterval,
             initialAutoSaveDelay;
     private boolean initialPowerRespectSystem, initialPowerReduceAnimations;
@@ -145,25 +146,11 @@ public class SettingsActivity extends AppCompatActivity {
         initialWordWrap = prefs.isWordWrap();
         initialAutoSave = prefs.isAutoSave();
         initialFormatOnSave = prefs.isFormatOnSave();
-        initialMinimap = prefs.isMinimap();
+        initialAppearance = appearanceState();
         initialAstHighlighting = prefs.isAstHighlighting();
         initialVerboseLogging = prefs.isVerboseLoggingEnabled();
         initialLiveProblems = prefs.isLiveProblemsEnabled();
         initialAutoSearch = prefs.isAutoSearchEnabled();
-        initialPerfAst = prefs.isPerfAstHighlighting();
-        initialPerfLive = prefs.isPerfLiveProblems();
-        initialPerfAutoSave = prefs.isPerfAutoSave();
-        initialPerfFormat = prefs.isPerfFormatOnSave();
-        initialPerfMinimap = prefs.isPerfMinimap();
-        initialPerfSearch = prefs.isPerfAutoSearch();
-        initialPerfVerbose = prefs.isPerfVerboseLogging();
-        initialPsAst = prefs.isPsAstHighlighting();
-        initialPsLive = prefs.isPsLiveProblems();
-        initialPsAutoSave = prefs.isPsAutoSave();
-        initialPsFormat = prefs.isPsFormatOnSave();
-        initialPsMinimap = prefs.isPsMinimap();
-        initialPsSearch = prefs.isPsAutoSearch();
-        initialPsVerbose = prefs.isPsVerboseLogging();
         initialPowerSavingMode = prefs.getPowerSavingMode();
         initialPowerThreshold = prefs.getPowerSavingBatteryThreshold();
         initialPowerInterval = prefs.getPowerSavingScanIntervalSec();
@@ -225,6 +212,20 @@ public class SettingsActivity extends AppCompatActivity {
         });
     }
 
+    /** What the switches with no field of their own above add up to. */
+    private String appearanceState() {
+        StringBuilder state = new StringBuilder(prefs.syntaxState());
+        state.append(prefs.isMinimap(true)).append(prefs.isMinimap(false))
+                .append(prefs.getPowerSavingCriticalThreshold())
+                .append(prefs.isPowerSavingCapRefreshRate()).append(prefs.isPowerSavingBlackTheme());
+        for (PowerLevel level : PowerLevel.values()) {
+            for (PowerFeature feature : PowerFeature.values()) {
+                state.append(prefs.isInProfile(level, feature) ? '1' : '0');
+            }
+        }
+        return state.toString();
+    }
+
     @Override
     public void onBackPressed() {
         boolean changed = !initialThemeId.equals(prefs.getThemeId())
@@ -244,25 +245,11 @@ public class SettingsActivity extends AppCompatActivity {
                 || initialWordWrap != prefs.isWordWrap()
                 || initialAutoSave != prefs.isAutoSave()
                 || initialFormatOnSave != prefs.isFormatOnSave()
-                || initialMinimap != prefs.isMinimap()
+                || !initialAppearance.equals(appearanceState())
                 || initialAstHighlighting != prefs.isAstHighlighting()
                 || initialVerboseLogging != prefs.isVerboseLoggingEnabled()
                 || initialLiveProblems != prefs.isLiveProblemsEnabled()
                 || initialAutoSearch != prefs.isAutoSearchEnabled()
-                || initialPerfAst != prefs.isPerfAstHighlighting()
-                || initialPerfLive != prefs.isPerfLiveProblems()
-                || initialPerfAutoSave != prefs.isPerfAutoSave()
-                || initialPerfFormat != prefs.isPerfFormatOnSave()
-                || initialPerfMinimap != prefs.isPerfMinimap()
-                || initialPerfSearch != prefs.isPerfAutoSearch()
-                || initialPerfVerbose != prefs.isPerfVerboseLogging()
-                || initialPsAst != prefs.isPsAstHighlighting()
-                || initialPsLive != prefs.isPsLiveProblems()
-                || initialPsAutoSave != prefs.isPsAutoSave()
-                || initialPsFormat != prefs.isPsFormatOnSave()
-                || initialPsMinimap != prefs.isPsMinimap()
-                || initialPsSearch != prefs.isPsAutoSearch()
-                || initialPsVerbose != prefs.isPsVerboseLogging()
                 || initialPowerSavingMode != prefs.getPowerSavingMode()
                 || initialPowerThreshold != prefs.getPowerSavingBatteryThreshold()
                 || initialPowerInterval != prefs.getPowerSavingScanIntervalSec()
@@ -366,6 +353,7 @@ public class SettingsActivity extends AppCompatActivity {
      */
     private java.util.List<java.util.concurrent.Callable<View>> remainingSections() {
         java.util.List<java.util.concurrent.Callable<View>> sections = new java.util.ArrayList<>();
+        sections.add(this::buildSyntaxSection);
         sections.add(this::buildCustomColorsSection);
         sections.add(this::buildEditorSection);
         sections.add(this::buildPanelLayoutSection);
@@ -443,6 +431,13 @@ public class SettingsActivity extends AppCompatActivity {
                         : R.string.settings_theme_follow_hint_day)
                 : R.string.settings_theme_follow_hint_off)));
 
+        if (prefs.isAutoSystemTheme()) {
+            section.addView(buildThemePicker(R.string.settings_theme_day,
+                    prefs.getLightThemeId(), prefs::setLightThemeId));
+            section.addView(buildThemePicker(R.string.settings_theme_night,
+                    prefs.getDarkThemeId(), prefs::setDarkThemeId));
+        }
+
         themeNameLabel = subtitle(AppTheme.displayName(prefs.getThemeId()));
         section.addView(themeNameLabel);
 
@@ -478,6 +473,79 @@ public class SettingsActivity extends AppCompatActivity {
         hscroll.addView(row);
         section.addView(hscroll);
         return section;
+    }
+
+    /** The theme for one half of the day, chosen from a list whatever half it is now. */
+    private View buildThemePicker(int title, String chosen, java.util.function.Consumer<String> onChosen) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(8), 0, 0);
+        box.addView(label(getString(title)));
+
+        java.util.List<AppTheme> themes = new java.util.ArrayList<>(java.util.Arrays.asList(AppTheme.presets()));
+        themes.add(AppTheme.byId(AppTheme.ID_CUSTOM, prefs));
+        String[] names = new String[themes.size()];
+        int selected = 0;
+        for (int i = 0; i < names.length; i++) {
+            names[i] = themeName(themes.get(i).id);
+            if (themes.get(i).id.equals(chosen)) selected = i;
+        }
+        final int current = selected;
+        TextView button = newDropdownButton(names, current, anchor -> {
+            AnchoredMenu menu = AnchoredMenu.with(this, theme);
+            for (int i = 0; i < names.length; i++) {
+                String id = themes.get(i).id;
+                menu.checkable(themeSwatch(themes.get(i)), names[i], i == current, () -> {
+                    onChosen.accept(id);
+                    smoothRecreate();
+                });
+            }
+            menu.showBelow(anchor);
+        });
+        android.graphics.drawable.Drawable swatch = themeSwatch(themes.get(current));
+        swatch.setBounds(0, 0, dp(24), dp(16));
+        button.setCompoundDrawables(swatch, null, null, null);
+        button.setCompoundDrawablePadding(dp(10));
+        button.setContentDescription(getString(title) + ": " + names[current]);
+        box.addView(button);
+        return box;
+    }
+
+    private String themeName(String id) {
+        return AppTheme.ID_CUSTOM.equals(id)
+                ? getString(R.string.settings_theme_custom) : AppTheme.displayName(id);
+    }
+
+    /** The background of a theme with its keyword, string and function colours on it. */
+    private android.graphics.drawable.Drawable themeSwatch(AppTheme of) {
+        final int[] stripes = { of.editorKeyword, of.editorString, of.editorFunction };
+        return new android.graphics.drawable.Drawable() {
+            private final android.graphics.Paint paint =
+                    new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+            @Override public void draw(android.graphics.Canvas canvas) {
+                android.graphics.Rect b = getBounds();
+                float radius = b.height() * 0.2f;
+                paint.setColor(theme.separator);
+                canvas.drawRoundRect(b.left, b.top, b.right, b.bottom, radius, radius, paint);
+                float edge = Math.max(1f, b.height() * 0.06f);
+                paint.setColor(of.bg);
+                canvas.drawRoundRect(b.left + edge, b.top + edge, b.right - edge, b.bottom - edge,
+                        radius, radius, paint);
+                float line = b.height() / 7f;
+                for (int i = 0; i < stripes.length; i++) {
+                    paint.setColor(stripes[i]);
+                    float top = b.top + line * (1 + 2 * i);
+                    canvas.drawRect(b.left + line * 1.5f, top,
+                            b.left + b.width() * (i == 1 ? 0.85f : 0.6f), top + line, paint);
+                }
+            }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(android.graphics.ColorFilter filter) {}
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+            @Override public int getIntrinsicWidth() { return dp(24); }
+            @Override public int getIntrinsicHeight() { return dp(16); }
+        };
     }
 
     private View buildLanguageSetting() {
@@ -694,16 +762,179 @@ public class SettingsActivity extends AppCompatActivity {
 
         customColorsSection.addView(buildHint(getString(R.string.settings_custom_colors_hint)));
 
-        bgSwatch       = colorPickerRow(getString(R.string.settings_color_bg), getString(R.string.settings_color_bg_desc), prefs.getCustomBg(),        c -> { prefs.setCustomBg(c);        refreshCustomTheme(); });
-        toolbarSwatch  = colorPickerRow(getString(R.string.settings_color_toolbar), getString(R.string.settings_color_toolbar_desc), prefs.getCustomToolbar(),   c -> { prefs.setCustomToolbar(c);   refreshCustomTheme(); });
-        fgSwatch       = colorPickerRow(getString(R.string.settings_color_fg), getString(R.string.settings_color_fg_desc), prefs.getCustomFg(),        c -> { prefs.setCustomFg(c);        refreshCustomTheme(); });
-        accentSwatch   = colorPickerRow(getString(R.string.settings_color_accent), getString(R.string.settings_color_accent_desc), prefs.getCustomAccent(),    c -> { prefs.setCustomAccent(c);    refreshCustomTheme(); });
-        consoleBgSwatch= colorPickerRow(getString(R.string.settings_color_console_bg), getString(R.string.settings_color_console_bg_desc), prefs.getCustomConsoleBg(), c -> { prefs.setCustomConsoleBg(c); refreshCustomTheme(); });
-        keywordSwatch  = colorPickerRow(getString(R.string.settings_color_keyword), getString(R.string.settings_color_keyword_desc), prefs.getCustomKeyword(),   c -> { prefs.setCustomKeyword(c);   refreshCustomTheme(); });
-        stringSwatch   = colorPickerRow(getString(R.string.settings_color_string), getString(R.string.settings_color_string_desc), prefs.getCustomString(),    c -> { prefs.setCustomString(c);    refreshCustomTheme(); });
-        commentSwatch  = colorPickerRow(getString(R.string.settings_color_comment), getString(R.string.settings_color_comment_desc), prefs.getCustomComment(),   c -> { prefs.setCustomComment(c);   refreshCustomTheme(); });
+        bgSwatch       = colorPickerRow(customColorsSection, getString(R.string.settings_color_bg), getString(R.string.settings_color_bg_desc), prefs.getCustomBg(),        c -> { prefs.setCustomBg(c);        refreshCustomTheme(); });
+        toolbarSwatch  = colorPickerRow(customColorsSection, getString(R.string.settings_color_toolbar), getString(R.string.settings_color_toolbar_desc), prefs.getCustomToolbar(),   c -> { prefs.setCustomToolbar(c);   refreshCustomTheme(); });
+        fgSwatch       = colorPickerRow(customColorsSection, getString(R.string.settings_color_fg), getString(R.string.settings_color_fg_desc), prefs.getCustomFg(),        c -> { prefs.setCustomFg(c);        refreshCustomTheme(); });
+        accentSwatch   = colorPickerRow(customColorsSection, getString(R.string.settings_color_accent), getString(R.string.settings_color_accent_desc), prefs.getCustomAccent(),    c -> { prefs.setCustomAccent(c);    refreshCustomTheme(); });
+        consoleBgSwatch= colorPickerRow(customColorsSection, getString(R.string.settings_color_console_bg), getString(R.string.settings_color_console_bg_desc), prefs.getCustomConsoleBg(), c -> { prefs.setCustomConsoleBg(c); refreshCustomTheme(); });
 
         return customColorsSection;
+    }
+
+    // ── Syntax colours ────────────────────────────────────────
+
+    private static final String SYNTAX_SAMPLE =
+            "/** A sample. */\n"
+            + "@Deprecated\n"
+            + "public class Box<T> extends Shape {\n"
+            + "    static final int LIMIT = 10;\n"
+            + "    private String name = \"box\";\n\n"
+            + "    void show(int times) {\n"
+            + "        // print it\n"
+            + "        String text = name.trim();\n"
+            + "        System.out.println(text + times + LIMIT);\n"
+            + "    }\n"
+            + "}";
+
+    /** Kept over a recreate, which every change of the style causes. */
+    private static boolean syntaxColorsOpen;
+
+    private TextView syntaxPreview;
+
+    private View buildSyntaxSection() {
+        LinearLayout section = newSection(getString(R.string.settings_section_syntax));
+        section.addView(buildHint(getString(R.string.settings_syntax_hint, themeName(prefs.getThemeId()))));
+
+        section.addView(label(getString(R.string.settings_syntax_style)));
+        String[] styles = {
+                getString(R.string.settings_syntax_style_theme),
+                getString(R.string.settings_syntax_style_calm),
+                getString(R.string.settings_syntax_style_vivid)
+        };
+        int current = Math.max(0, Math.min(styles.length - 1, prefs.getSyntaxStyle()));
+        section.addView(newDropdownButton(styles, current, anchor -> {
+            AnchoredMenu menu = AnchoredMenu.with(this, theme);
+            for (int i = 0; i < styles.length; i++) {
+                final int style = i;
+                menu.checkable(styles[i], i == current, () -> {
+                    prefs.setSyntaxStyle(style);
+                    smoothRecreate();
+                });
+            }
+            menu.showBelow(anchor);
+        }));
+
+        syntaxPreview = new TextView(this);
+        syntaxPreview.setTypeface(prefs.resolveTypeface());
+        syntaxPreview.setTextSize(12);
+        syntaxPreview.setTextColor(theme.text);
+        syntaxPreview.setPadding(dp(12), dp(10), dp(12), dp(10));
+        syntaxPreview.setHorizontallyScrolling(true);
+        GradientDrawable paper = new GradientDrawable();
+        paper.setColor(theme.bg);
+        paper.setStroke(dp(1), theme.separator);
+        paper.setCornerRadius(dp(6));
+        syntaxPreview.setBackground(paper);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = dp(10);
+        syntaxPreview.setLayoutParams(plp);
+        section.addView(syntaxPreview);
+        refreshSyntaxPreview();
+
+        TextView toggle = actionText(getString(syntaxColorsOpen
+                ? R.string.settings_syntax_hide : R.string.settings_syntax_show), theme.accent);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = dp(10);
+        toggle.setLayoutParams(tlp);
+        section.addView(toggle);
+
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setVisibility(syntaxColorsOpen ? View.VISIBLE : View.GONE);
+        section.addView(rows);
+        for (SyntaxSlot slot : SyntaxSlot.values()) {
+            colorPickerRow(rows, getString(slotName(slot)), null, theme.syntax(slot), c -> {
+                prefs.setSyntaxColor(theme.id, slot, c);
+                theme = AppTheme.byId(theme.id, prefs);
+                refreshSyntaxPreview();
+            });
+        }
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        TextView reset = actionText(getString(R.string.settings_syntax_reset), theme.errorText);
+        reset.setOnClickListener(v -> {
+            prefs.resetSyntaxColors(theme.id);
+            smoothRecreate();
+        });
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = dp(8);
+        reset.setLayoutParams(rlp);
+        actions.addView(reset);
+        if (!AppTheme.ID_CUSTOM.equals(theme.id)) {
+            TextView copy = actionText(getString(R.string.settings_syntax_make_custom), theme.accent);
+            copy.setLayoutParams(new LinearLayout.LayoutParams(rlp));
+            copy.setOnClickListener(v -> newRoundedDialog()
+                    .setTitle(R.string.settings_syntax_make_custom)
+                    .setMessage(R.string.settings_syntax_make_custom_confirm)
+                    .setPositiveButton(R.string.dialog_apply, (d, w) -> copyToCustomTheme())
+                    .setNegativeButton(R.string.dialog_cancel, null)
+                    .show());
+            actions.addView(copy);
+        }
+        rows.addView(actions);
+
+        toggle.setOnClickListener(v -> {
+            syntaxColorsOpen = !syntaxColorsOpen;
+            rows.setVisibility(syntaxColorsOpen ? View.VISIBLE : View.GONE);
+            toggle.setText(syntaxColorsOpen
+                    ? R.string.settings_syntax_hide : R.string.settings_syntax_show);
+        });
+        return section;
+    }
+
+    private void refreshSyntaxPreview() {
+        syntaxPreview.setText(com.ccs.javadroid.util.languages.ast.JavaPreview.of(SYNTAX_SAMPLE, theme));
+    }
+
+    /** Fills the Custom theme with the colours on screen and switches to it. */
+    private void copyToCustomTheme() {
+        AppTheme from = theme;
+        prefs.setCustomBg(from.bg);
+        prefs.setCustomToolbar(from.toolbar);
+        prefs.setCustomFg(from.text);
+        prefs.setCustomAccent(from.accent);
+        prefs.setCustomConsoleBg(from.consoleBg);
+        prefs.setCustomKeyword(from.syntax(SyntaxSlot.KEYWORD));
+        prefs.setCustomString(from.syntax(SyntaxSlot.STRING));
+        prefs.setCustomComment(from.syntax(SyntaxSlot.COMMENT));
+        // Only what the custom theme would not arrive at by itself, so that
+        // changing its text colour later still changes everything drawn in it.
+        prefs.resetSyntaxColors(AppTheme.ID_CUSTOM);
+        AppTheme bare = AppTheme.byId(AppTheme.ID_CUSTOM, prefs);
+        for (SyntaxSlot slot : SyntaxSlot.values()) {
+            if (bare.syntax(slot) != from.syntax(slot)) {
+                prefs.setSyntaxColor(AppTheme.ID_CUSTOM, slot, from.syntax(slot));
+            }
+        }
+        prefs.setThemeId(AppTheme.ID_CUSTOM);
+        smoothRecreate();
+    }
+
+    private static int slotName(SyntaxSlot slot) {
+        switch (slot) {
+            case KEYWORD:            return R.string.settings_color_keyword;
+            case CLASS:              return R.string.syntax_class;
+            case TYPE_PARAMETER:     return R.string.syntax_type_parameter;
+            case METHOD_DECLARATION: return R.string.syntax_method_declaration;
+            case METHOD_CALL:        return R.string.syntax_method_call;
+            case FIELD:              return R.string.syntax_field;
+            case STATIC_FIELD:       return R.string.syntax_static_field;
+            case PARAMETER:          return R.string.syntax_parameter;
+            case LOCAL:              return R.string.syntax_local;
+            case STRING:             return R.string.settings_color_string;
+            case NUMBER:             return R.string.syntax_number;
+            case COMMENT:            return R.string.settings_color_comment;
+            case DOC:                return R.string.syntax_doc;
+            case ANNOTATION:         return R.string.syntax_annotation;
+            case OPERATOR:           return R.string.syntax_operator;
+            case TAG:                return R.string.syntax_tag;
+            case ATTRIBUTE:          return R.string.syntax_attribute;
+            default:                 return R.string.syntax_key;
+        }
     }
 
     private void refreshCustomTheme() {
@@ -723,11 +954,8 @@ public class SettingsActivity extends AppCompatActivity {
         overridePendingTransition(0, 0);
     }
 
-    private View colorPickerRow(String label, int currentColor, ColorChosen onChosen) {
-        return colorPickerRow(label, null, currentColor, onChosen);
-    }
-
-    private View colorPickerRow(String label, String description, int currentColor, ColorChosen onChosen) {
+    private View colorPickerRow(LinearLayout parent, String label, String description, int currentColor,
+                                ColorChosen onChosen) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -772,13 +1000,15 @@ public class SettingsActivity extends AppCompatActivity {
         row.addView(hex);
 
         row.setContentDescription(getString(R.string.a11y_settings_color_picker, label));
-        row.setOnClickListener(v -> showColorDialog(label, currentColor, c -> {
+        final int[] shown = { currentColor };
+        row.setOnClickListener(v -> showColorDialog(label, shown[0], c -> {
+            shown[0] = c;
             d.setColor(c);
             hex.setText(toHex(c));
             onChosen.onColor(c);
         }));
 
-        customColorsSection.addView(row);
+        parent.addView(row);
         return swatch;
     }
 
@@ -1053,9 +1283,12 @@ public class SettingsActivity extends AppCompatActivity {
         section.addView(buildSwitch(getString(R.string.settings_diag_lightbulb),
                 getString(R.string.settings_diag_lightbulb_desc),
                 prefs.isDiagnosticsLightbulb(), prefs::setDiagnosticsLightbulb));
-        section.addView(buildSwitch(getString(R.string.settings_minimap),
-                getString(R.string.settings_minimap_desc),
-                prefs.isMinimap(), prefs::setMinimap));
+        section.addView(buildSwitch(getString(R.string.settings_minimap_landscape),
+                getString(R.string.settings_minimap_landscape_desc),
+                prefs.isMinimap(true), on -> prefs.setMinimap(true, on)));
+        section.addView(buildSwitch(getString(R.string.settings_minimap_portrait),
+                getString(R.string.settings_minimap_portrait_desc),
+                prefs.isMinimap(false), on -> prefs.setMinimap(false, on)));
 
         section.addView(buildSwitch(getString(R.string.settings_ast_highlighting),
                 getString(R.string.settings_ast_highlighting_hint),
@@ -1748,20 +1981,28 @@ public class SettingsActivity extends AppCompatActivity {
         dlp.bottomMargin = dp(8);
         desc.setLayoutParams(dlp);
         section.addView(desc);
-        section.addView(buildHint(getString(R.string.settings_power_saving_mode_desc)));
+        section.addView(buildHint(getString(R.string.settings_power_levels_desc)));
 
         String[] modes = {
                 getString(R.string.settings_power_saving_auto),
                 getString(R.string.settings_power_saving_disabled),
                 getString(R.string.settings_power_saving_performance),
-                getString(R.string.settings_power_saving_always)
+                getString(R.string.settings_power_saving_moderate),
+                getString(R.string.settings_power_saving_maximum)
+        };
+        final int[] modeIds = {
+                PowerSavingManager.MODE_AUTO, PowerSavingManager.MODE_DISABLED,
+                PowerSavingManager.MODE_ALWAYS_PERFORMANCE, PowerSavingManager.MODE_MODERATE,
+                PowerSavingManager.MODE_ALWAYS_SAVING
         };
         Spinner sp = newSpinner(modes);
         sp.setContentDescription(getString(R.string.a11y_settings_power_saving));
-        sp.setSelection(prefs.getPowerSavingMode());
+        for (int i = 0; i < modeIds.length; i++) {
+            if (modeIds[i] == prefs.getPowerSavingMode()) sp.setSelection(i);
+        }
         sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                prefs.setPowerSavingMode(position);
+                prefs.setPowerSavingMode(modeIds[position]);
             }
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
@@ -1786,6 +2027,20 @@ public class SettingsActivity extends AppCompatActivity {
         }));
         section.addView(threshold);
 
+        TextView criticalLabel = label(getString(R.string.settings_power_saving_critical_n,
+                prefs.getPowerSavingCriticalThreshold()));
+        section.addView(criticalLabel);
+        section.addView(buildHint(getString(R.string.settings_power_saving_critical_desc)));
+        SeekBar critical = new SeekBar(this);
+        critical.setMax(50); // 0..50%, where 0 means never
+        critical.setProgress(prefs.getPowerSavingCriticalThreshold());
+        critical.setContentDescription(getString(R.string.settings_power_saving_critical_desc));
+        critical.setOnSeekBarChangeListener(simpleSeek(value -> {
+            prefs.setPowerSavingCriticalThreshold(value);
+            criticalLabel.setText(getString(R.string.settings_power_saving_critical_n, value));
+        }));
+        section.addView(critical);
+
         TextView intervalLabel = label(getString(R.string.settings_power_saving_interval_n,
                 prefs.getPowerSavingScanIntervalSec()));
         section.addView(intervalLabel);
@@ -1805,7 +2060,12 @@ public class SettingsActivity extends AppCompatActivity {
                 getString(R.string.settings_power_saving_reduce_animations_desc),
                 prefs.isPowerSavingReduceAnimations(), prefs::setPowerSavingReduceAnimations));
 
-        section.addView(buildHint(getString(R.string.settings_power_saving_highlight_hint)));
+        section.addView(buildSwitch(getString(R.string.settings_power_saving_refresh),
+                getString(R.string.settings_power_saving_refresh_desc),
+                prefs.isPowerSavingCapRefreshRate(), prefs::setPowerSavingCapRefreshRate));
+        section.addView(buildSwitch(getString(R.string.settings_power_saving_black),
+                getString(R.string.settings_power_saving_black_desc),
+                prefs.isPowerSavingBlackTheme(), prefs::setPowerSavingBlackTheme));
 
         section.addView(buildPowerProfileEditor());
 
@@ -1835,12 +2095,17 @@ public class SettingsActivity extends AppCompatActivity {
         LinearLayout.LayoutParams tabsParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
         tabs.setLayoutParams(tabsParams);
 
-        TextView performanceTab = profileTab(getString(R.string.settings_profile_performance));
-        TextView savingTab = profileTab(getString(R.string.settings_profile_power_saving));
-        tabs.addView(performanceTab, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        tabs.addView(savingTab, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        final PowerLevel[] levels = PowerLevel.values();
+        final int[] titles = { R.string.settings_profile_performance,
+                R.string.settings_profile_moderate, R.string.settings_profile_maximum };
+        final int[] hints = { R.string.settings_profile_performance_hint,
+                R.string.settings_profile_moderate_hint, R.string.settings_profile_maximum_hint };
+        final TextView[] tabViews = new TextView[levels.length];
+        for (int i = 0; i < levels.length; i++) {
+            tabViews[i] = profileTab(getString(titles[i]));
+            tabs.addView(tabViews[i], new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        }
         controls.addView(tabs);
 
         TextView reset = new TextView(this);
@@ -1868,32 +2133,27 @@ public class SettingsActivity extends AppCompatActivity {
         options.setOrientation(LinearLayout.VERTICAL);
         card.addView(options);
 
-        final boolean[] performanceSelected = { true };
+        final int[] selected = { 0 };
         Runnable refresh = () -> {
-            boolean performance = performanceSelected[0];
-            styleProfileTab(performanceTab, performance, true);
-            styleProfileTab(savingTab, !performance, false);
-            hint.setText(getString(performance
-                    ? R.string.settings_power_saving_performance_hint
-                    : R.string.settings_power_saving_mode_hint));
-            populatePowerProfileOptions(options, performance);
+            for (int i = 0; i < tabViews.length; i++) {
+                styleProfileTab(tabViews[i], i == selected[0], i == 0, i == tabViews.length - 1);
+            }
+            hint.setText(getString(hints[selected[0]]));
+            populatePowerProfileOptions(options, levels[selected[0]]);
         };
-
-        performanceTab.setOnClickListener(v -> {
-            performanceSelected[0] = true;
-            refresh.run();
-        });
-        savingTab.setOnClickListener(v -> {
-            performanceSelected[0] = false;
-            refresh.run();
-        });
+        for (int i = 0; i < tabViews.length; i++) {
+            final int index = i;
+            tabViews[i].setOnClickListener(v -> {
+                selected[0] = index;
+                refresh.run();
+            });
+        }
         reset.setOnClickListener(v -> newRoundedDialog()
                 .setTitle(R.string.settings_profile_reset)
-                .setMessage(performanceSelected[0]
-                        ? R.string.settings_profile_reset_performance_confirm
-                        : R.string.settings_profile_reset_saving_confirm)
+                .setMessage(getString(R.string.settings_profile_reset_confirm,
+                        getString(titles[selected[0]])))
                 .setPositiveButton(R.string.dialog_apply, (dialog, which) -> {
-                    resetPowerProfile(performanceSelected[0]);
+                    prefs.resetProfile(levels[selected[0]]);
                     refresh.run();
                     Toast.makeText(this, R.string.settings_profile_reset_done,
                             Toast.LENGTH_SHORT).show();
@@ -1917,97 +2177,64 @@ public class SettingsActivity extends AppCompatActivity {
         return tab;
     }
 
-    private void styleProfileTab(TextView tab, boolean selected, boolean left) {
+    private void styleProfileTab(TextView tab, boolean selected, boolean first, boolean last) {
         GradientDrawable background = new GradientDrawable();
         background.setColor(selected ? theme.accent : Color.TRANSPARENT);
         background.setStroke(dp(1), selected ? theme.accent : theme.separator);
         float radius = dp(8);
-        background.setCornerRadii(left
-                ? new float[] { radius, radius, 0, 0, 0, 0, radius, radius }
-                : new float[] { 0, 0, radius, radius, radius, radius, 0, 0 });
+        float left = first ? radius : 0;
+        float right = last ? radius : 0;
+        background.setCornerRadii(new float[] { left, left, right, right, right, right, left, left });
         tab.setBackground(background);
         tab.setTextColor(selected ? theme.bg : theme.textDim);
         tab.setSelected(selected);
     }
 
-    private void populatePowerProfileOptions(LinearLayout options, boolean performance) {
+    private void populatePowerProfileOptions(LinearLayout options, PowerLevel level) {
         options.removeAllViews();
-        if (performance) {
-            options.addView(buildSwitch(getString(R.string.settings_profile_ast),
-                    getString(R.string.settings_profile_ast_desc),
-                    prefs.isPerfAstHighlighting(), prefs::setPerfAstHighlighting));
-            options.addView(buildSwitch(getString(R.string.settings_profile_live_problems),
-                    getString(R.string.settings_profile_live_problems_desc),
-                    prefs.isPerfLiveProblems(), prefs::setPerfLiveProblems));
-            options.addView(buildSwitch(getString(R.string.settings_profile_auto_save),
-                    getString(R.string.settings_profile_auto_save_desc),
-                    prefs.isPerfAutoSave(), prefs::setPerfAutoSave));
-            options.addView(buildSwitch(getString(R.string.settings_profile_format_on_save),
-                    getString(R.string.settings_profile_format_on_save_desc),
-                    prefs.isPerfFormatOnSave(), prefs::setPerfFormatOnSave));
-            options.addView(buildSwitch(getString(R.string.settings_profile_minimap),
-                    getString(R.string.settings_profile_minimap_desc),
-                    prefs.isPerfMinimap(), prefs::setPerfMinimap));
-            options.addView(buildSwitch(getString(R.string.settings_profile_auto_search),
-                    getString(R.string.settings_profile_auto_search_desc),
-                    prefs.isPerfAutoSearch(), prefs::setPerfAutoSearch));
-            options.addView(buildSwitch(getString(R.string.settings_profile_inlay),
-                    getString(R.string.settings_profile_inlay_desc),
-                    prefs.isPerfInlayHints(), prefs::setPerfInlayHints));
-            options.addView(buildSwitch(getString(R.string.settings_profile_gutter),
-                    getString(R.string.settings_profile_gutter_desc),
-                    prefs.isPerfGitGutter(), prefs::setPerfGitGutter));
-            options.addView(buildSwitch(getString(R.string.settings_profile_verbose_logging),
-                    getString(R.string.settings_profile_verbose_logging_desc),
-                    prefs.isPerfVerboseLogging(), prefs::setPerfVerboseLogging));
-        } else {
-            options.addView(buildSwitch(getString(R.string.settings_profile_ast),
-                    getString(R.string.settings_profile_ast_desc),
-                    prefs.isPsAstHighlighting(), prefs::setPsAstHighlighting));
-            options.addView(buildSwitch(getString(R.string.settings_profile_live_problems),
-                    getString(R.string.settings_profile_live_problems_desc),
-                    prefs.isPsLiveProblems(), prefs::setPsLiveProblems));
-            options.addView(buildSwitch(getString(R.string.settings_profile_auto_save),
-                    getString(R.string.settings_profile_auto_save_desc),
-                    prefs.isPsAutoSave(), prefs::setPsAutoSave));
-            options.addView(buildSwitch(getString(R.string.settings_profile_format_on_save),
-                    getString(R.string.settings_profile_format_on_save_desc),
-                    prefs.isPsFormatOnSave(), prefs::setPsFormatOnSave));
-            options.addView(buildSwitch(getString(R.string.settings_profile_minimap),
-                    getString(R.string.settings_profile_minimap_desc),
-                    prefs.isPsMinimap(), prefs::setPsMinimap));
-            options.addView(buildSwitch(getString(R.string.settings_profile_auto_search),
-                    getString(R.string.settings_profile_auto_search_desc),
-                    prefs.isPsAutoSearch(), prefs::setPsAutoSearch));
-            options.addView(buildSwitch(getString(R.string.settings_profile_inlay),
-                    getString(R.string.settings_profile_inlay_desc),
-                    prefs.isPsInlayHints(), prefs::setPsInlayHints));
-            options.addView(buildSwitch(getString(R.string.settings_profile_gutter),
-                    getString(R.string.settings_profile_gutter_desc),
-                    prefs.isPsGitGutter(), prefs::setPsGitGutter));
-            options.addView(buildSwitch(getString(R.string.settings_profile_verbose_logging),
-                    getString(R.string.settings_profile_verbose_logging_desc),
-                    prefs.isPsVerboseLogging(), prefs::setPsVerboseLogging));
-        }
-    }
-
-    private void resetPowerProfile(boolean performance) {
-        if (performance) {
-            prefs.setPerfAstHighlighting(true);
-            prefs.setPerfLiveProblems(true);
-            prefs.setPerfAutoSave(true);
-            prefs.setPerfFormatOnSave(true);
-            prefs.setPerfMinimap(true);
-            prefs.setPerfAutoSearch(true);
-            prefs.setPerfVerboseLogging(true);
-        } else {
-            prefs.setPsAstHighlighting(false);
-            prefs.setPsLiveProblems(false);
-            prefs.setPsAutoSave(false);
-            prefs.setPsFormatOnSave(false);
-            prefs.setPsMinimap(false);
-            prefs.setPsAutoSearch(false);
-            prefs.setPsVerboseLogging(false);
+        for (PowerFeature feature : PowerFeature.values()) {
+            int title;
+            int description;
+            switch (feature) {
+                case AST_HIGHLIGHTING:
+                    title = R.string.settings_profile_ast;
+                    description = R.string.settings_profile_ast_desc;
+                    break;
+                case LIVE_PROBLEMS:
+                    title = R.string.settings_profile_live_problems;
+                    description = R.string.settings_profile_live_problems_desc;
+                    break;
+                case AUTO_SAVE:
+                    title = R.string.settings_profile_auto_save;
+                    description = R.string.settings_profile_auto_save_desc;
+                    break;
+                case FORMAT_ON_SAVE:
+                    title = R.string.settings_profile_format_on_save;
+                    description = R.string.settings_profile_format_on_save_desc;
+                    break;
+                case MINIMAP:
+                    title = R.string.settings_profile_minimap;
+                    description = R.string.settings_profile_minimap_desc;
+                    break;
+                case AUTO_SEARCH:
+                    title = R.string.settings_profile_auto_search;
+                    description = R.string.settings_profile_auto_search_desc;
+                    break;
+                case INLAY_HINTS:
+                    title = R.string.settings_profile_inlay;
+                    description = R.string.settings_profile_inlay_desc;
+                    break;
+                case GIT_GUTTER:
+                    title = R.string.settings_profile_gutter;
+                    description = R.string.settings_profile_gutter_desc;
+                    break;
+                default:
+                    title = R.string.settings_profile_verbose_logging;
+                    description = R.string.settings_profile_verbose_logging_desc;
+                    break;
+            }
+            options.addView(buildSwitch(getString(title), getString(description),
+                    prefs.isInProfile(level, feature), on -> prefs.setInProfile(level, feature, on)));
         }
     }
 
@@ -2123,6 +2350,14 @@ public class SettingsActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.settings_version_copied, Toast.LENGTH_SHORT).show();
         });
         section.addView(version);
+
+        TextView donate = label("");
+        SupportButton.setUp(this, donate, theme, theme.bg);
+        LinearLayout.LayoutParams block = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        block.topMargin = dp(16);
+        donate.setLayoutParams(block);
+        section.addView(donate);
 
         return section;
     }

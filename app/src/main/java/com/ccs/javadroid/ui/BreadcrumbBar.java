@@ -81,9 +81,11 @@ public class BreadcrumbBar extends HorizontalScrollView {
     }
 
     public void applyTheme(AppTheme t) {
+        int text = textColor();
+        int dim = dimColor();
         this.theme = t;
         if (t != null) setBackgroundColor(Colors.blend(t.toolbar, t.bg, 0.35f));
-        rebuild();
+        if (text != textColor() || dim != dimColor()) rebuild();
     }
 
     /**

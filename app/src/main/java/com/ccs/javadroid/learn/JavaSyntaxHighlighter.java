@@ -5,6 +5,8 @@ import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 
 import com.ccs.javadroid.util.AppTheme;
+import com.ccs.javadroid.util.SyntaxSlot;
+import com.ccs.javadroid.util.languages.WordRoles;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -18,25 +20,28 @@ import java.util.regex.Pattern;
 final class JavaSyntaxHighlighter {
 
     private static final Set<String> KEYWORDS = new HashSet<>();
-    private static final Set<String> TYPES = new HashSet<>();
+    private static final Set<String> PRIMITIVES = new HashSet<>();
     static {
         String k = "abstract,assert,break,case,catch,class,const,continue,default,do,else,enum,"
                 + "extends,final,finally,for,goto,if,implements,import,instanceof,interface,"
                 + "native,new,package,private,protected,public,return,static,strictfp,super,"
                 + "switch,synchronized,this,throw,throws,transient,try,void,volatile,while,"
-                + "true,false,null,var,record,yield,sealed,non-sealed,permits,when,exports,module,opens,provides,requires,to,uses,with,transitive";
+                + "true,false,null,var,record,yield,sealed,non-sealed,permits,when";
         for (String s : k.split(",")) KEYWORDS.add(s.trim());
-        String t = "boolean,byte,char,double,float,int,long,short,void,String";
-        for (String s : t.split(",")) TYPES.add(s.trim());
+        String t = "boolean,byte,char,double,float,int,long,short,void";
+        for (String s : t.split(",")) PRIMITIVES.add(s.trim());
     }
 
-    private static final Pattern P_COMMENT_LINE = Pattern.compile("//[^\\n]*");
-    private static final Pattern P_COMMENT_BLOCK = Pattern.compile("/\\*[\\s\\S]*?\\*/");
-    private static final Pattern P_STRING = Pattern.compile("\"(?:\\\\.|[^\"\\\\])*\"");
-    private static final Pattern P_CHAR = Pattern.compile("'(?:\\\\.|[^'\\\\])'");
-    private static final Pattern P_ANNOT = Pattern.compile("@[A-Za-z_][A-Za-z0-9_]*");
-    private static final Pattern P_NUMBER = Pattern.compile("\\b\\d+(?:\\.\\d+)?[fFdDlL]?\\b");
-    private static final Pattern P_WORD = Pattern.compile("\\b[A-Za-z_$][A-Za-z0-9_$-]*\\b");
+    /**
+     * One pass over the code, so that a keyword inside a string or a comment
+     * stays part of that string or comment.
+     */
+    private static final Pattern TOKEN = Pattern.compile(
+            "(//[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$))"
+            + "|(\"\"\"[\\s\\S]*?(?:\"\"\"|$)|\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\u+[0-9a-fA-F]{4}|\\\\.|[^'\\\\\\n])[^'\\n]?'?)"
+            + "|(@[A-Za-z_][A-Za-z0-9_]*)"
+            + "|(\\b\\d[0-9a-zA-Z_]*(?:\\.\\d[0-9a-zA-Z_]*)?)"
+            + "|(\\bnon-sealed\\b|[\\p{L}_$][\\p{L}\\d_$]*)");
 
     private JavaSyntaxHighlighter() {}
 
@@ -44,42 +49,28 @@ final class JavaSyntaxHighlighter {
         SpannableString ss = new SpannableString(code == null ? "" : code);
         if (code == null || code.isEmpty() || theme == null) return ss;
 
-        int clrComment = theme.editorComment;
-        int clrKeyword = theme.editorKeyword;
-        int clrString  = theme.editorString;
-        int clrNumber  = theme.editorNumber;
-        int clrType    = theme.editorString;
-        int clrText    = theme.text;
-
-        spanAll(ss, P_COMMENT_BLOCK, clrComment);
-        spanAll(ss, P_COMMENT_LINE, clrComment);
-        spanAll(ss, P_STRING, clrString);
-        spanAll(ss, P_CHAR, clrString);
-        spanAll(ss, P_ANNOT, clrKeyword);
-        spanAll(ss, P_NUMBER, clrNumber);
-
-        Matcher m = P_WORD.matcher(code);
+        Matcher m = TOKEN.matcher(code);
         while (m.find()) {
-            String w = m.group();
-            if (KEYWORDS.contains(w)) {
-                ss.setSpan(new ForegroundColorSpan(clrKeyword), m.start(), m.end(),
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            } else if (TYPES.contains(w)) {
-                ss.setSpan(new ForegroundColorSpan(clrType), m.start(), m.end(),
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            } else if (Character.isUpperCase(w.charAt(0))) {
-                ss.setSpan(new ForegroundColorSpan(clrType), m.start(), m.end(),
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            int color;
+            if (m.group(1) != null) color = theme.syntax(SyntaxSlot.COMMENT);
+            else if (m.group(2) != null) color = theme.syntax(SyntaxSlot.STRING);
+            else if (m.group(3) != null) color = theme.syntax(SyntaxSlot.ANNOTATION);
+            else if (m.group(4) != null) color = theme.syntax(SyntaxSlot.NUMBER);
+            else {
+                String word = m.group();
+                if (KEYWORDS.contains(word)) color = theme.syntax(SyntaxSlot.KEYWORD);
+                else if (PRIMITIVES.contains(word)) color = theme.syntax(SyntaxSlot.KEYWORD);
+                else {
+                    // The same rules as the editor's languages, so that a sample
+                    // in a lesson looks like the code it is teaching to write.
+                    SyntaxSlot slot = WordRoles.of(code, m.start(), m.end(), true);
+                    if (slot == null) continue;
+                    color = theme.syntax(slot);
+                }
             }
-        }
-        return ss;
-    }
-
-    private static void spanAll(SpannableString ss, Pattern p, int color) {
-        Matcher m = p.matcher(ss.toString());
-        while (m.find()) {
             ss.setSpan(new ForegroundColorSpan(color), m.start(), m.end(),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+        return ss;
     }
 }

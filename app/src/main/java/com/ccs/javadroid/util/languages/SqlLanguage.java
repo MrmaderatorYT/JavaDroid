@@ -1,5 +1,6 @@
 package com.ccs.javadroid.util.languages;
 
+import com.ccs.javadroid.util.SyntaxSlot;
 import android.os.Bundle;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -62,7 +63,7 @@ public class SqlLanguage implements Language {
             long kwStyle = TextStyle.makeStyle(EditorColorScheme.KEYWORD, 0, true, false, false);
             long strStyle = TextStyle.makeStyle(EditorColorScheme.LITERAL);
             long cmtStyle = TextStyle.makeStyle(EditorColorScheme.COMMENT, 0, false, true, false);
-            long numStyle = TextStyle.makeStyle(EditorColorScheme.LITERAL);
+            long numStyle = TextStyle.makeStyle(SyntaxSlot.NUMBER.colorId);
 
             for (int i = 0; i < len; ) {
                 if (delegate.isCancelled()) return null;

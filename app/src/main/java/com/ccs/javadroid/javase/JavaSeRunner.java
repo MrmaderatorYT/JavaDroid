@@ -63,6 +63,11 @@ public final class JavaSeRunner {
 
     private static volatile LaunchController activeController = null;
 
+    /** The last process that was given a program; touched on the main thread only. */
+    private static IBinder previousProcess;
+    private static final long PROCESS_EXIT_POLL_MS = 40;
+    private static final long PROCESS_EXIT_TIMEOUT_MS = 5000;
+
     private JavaSeRunner() {}
 
     public static void stopCurrent() {
@@ -76,9 +81,14 @@ public final class JavaSeRunner {
         Context app = context.getApplicationContext();
         new Handler(Looper.getMainLooper()).post(
                 () -> {
+                    // The process hosts one program. One left running by a screen
+                    // that is gone would otherwise keep it, with nobody able to
+                    // stop it any more.
+                    stopCurrent();
                     LaunchController controller = new LaunchController(app, request, callback);
                     activeController = controller;
-                    controller.bind();
+                    controller.bindWhenPreviousIsGone(android.os.SystemClock.uptimeMillis()
+                            + PROCESS_EXIT_TIMEOUT_MS);
                 });
     }
 
@@ -109,7 +119,24 @@ public final class JavaSeRunner {
             }));
         }
 
-        void bind() {
+        /**
+         * A process can host HotSpot once, and lingers for a moment after its
+         * program has ended. Binding in that moment would land in the old
+         * process, which then answers "Could not create the Java Virtual
+         * Machine" to whoever pressed Run twice in a row.
+         */
+        void bindWhenPreviousIsGone(long deadline) {
+            if (completed.get()) return;
+            if (previousProcess != null && previousProcess.pingBinder()
+                    && android.os.SystemClock.uptimeMillis() < deadline) {
+                main.postDelayed(() -> bindWhenPreviousIsGone(deadline), PROCESS_EXIT_POLL_MS);
+                return;
+            }
+            previousProcess = null;
+            bind();
+        }
+
+        private void bind() {
             if (request.runtimeHome == null || request.workingDirectory == null
                     || request.arguments.isEmpty()) {
                 finish(-30, "Invalid Java SE launch request", false);
@@ -127,7 +154,10 @@ public final class JavaSeRunner {
 
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
+            // Stopped before the process had even started: there is nothing to run.
+            if (completed.get()) return;
             serviceBinder = binder;
+            previousProcess = binder;
             try {
                 binder.linkToDeath(this, 0);
                 Message message = Message.obtain(null, JavaSeRunnerService.MSG_RUN);

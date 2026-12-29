@@ -5,6 +5,8 @@ import android.os.Bundle;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.ccs.javadroid.util.SyntaxSlot;
+
 import io.github.rosemoe.sora.lang.EmptyLanguage;
 import io.github.rosemoe.sora.lang.Language;
 import io.github.rosemoe.sora.lang.QuickQuoteHandler;
@@ -36,12 +38,37 @@ public abstract class RuleBasedLanguage implements Language {
     private final RuleBasedAnalyzer analyzer;
     private final IdentifierAutoComplete autoComplete;
     private final NewlineHandler[] newlineHandlers;
+    /** Set once the language knows where it is; completion then reads the project too. */
+    @Nullable private android.content.Context appContext;
+    @Nullable private java.io.File file;
+    @Nullable private java.io.File projectRoot;
 
     protected RuleBasedLanguage(LexicalRules rules, String[] keywords) {
         this.rules = rules;
         this.analyzer = new RuleBasedAnalyzer(rules);
         this.autoComplete = new IdentifierAutoComplete(keywords);
         this.newlineHandlers = new NewlineHandler[]{ new BracePairNewlineHandler(useTab()) };
+    }
+
+    /**
+     * Turns on completion that knows the project. Without it only the words of
+     * the file are offered.
+     *
+     * @param context any context of the app; only its application context is kept
+     */
+    public RuleBasedLanguage inProject(@Nullable android.content.Context context, @Nullable java.io.File file,
+                                       @Nullable java.io.File projectRoot) {
+        this.appContext = context == null ? null : context.getApplicationContext();
+        this.file = file;
+        this.projectRoot = projectRoot;
+        return this;
+    }
+
+    /** The language's own suggestions; false to fall back to the words of the file. */
+    protected boolean complete(@NonNull android.content.Context appContext, @Nullable java.io.File file,
+                               @Nullable java.io.File projectRoot, @NonNull ContentReference content,
+                               @NonNull CharPosition position, @NonNull CompletionPublisher publisher) {
+        return false;
     }
 
     /** The token rules this language was built from; for tests. */
@@ -74,6 +101,7 @@ public abstract class RuleBasedLanguage implements Language {
     public void requireAutoComplete(@NonNull ContentReference content, @NonNull CharPosition position,
                                     @NonNull CompletionPublisher publisher,
                                     @NonNull Bundle extraArguments) {
+        if (appContext != null && complete(appContext, file, projectRoot, content, position, publisher)) return;
         // The language's own symbol rules, not Java's: a Clojure name may hold a
         // hyphen or a question mark, and computing the prefix with Java's idea
         // of a word would cut "empty?" down to "empty".
@@ -176,6 +204,22 @@ public abstract class RuleBasedLanguage implements Language {
                     return TextStyle.makeStyle(EditorColorScheme.COMMENT, 0, false, true, false);
                 case OPERATOR:
                     return TextStyle.makeStyle(EditorColorScheme.OPERATOR);
+                case NUMBER:
+                    return TextStyle.makeStyle(SyntaxSlot.NUMBER.colorId);
+                case ANNOTATION:
+                    return TextStyle.makeStyle(SyntaxSlot.ANNOTATION.colorId);
+                case KEY:
+                    return TextStyle.makeStyle(SyntaxSlot.KEY.colorId);
+                case TYPE:
+                    return TextStyle.makeStyle(SyntaxSlot.CLASS.colorId);
+                case DECLARATION:
+                    return TextStyle.makeStyle(SyntaxSlot.METHOD_DECLARATION.colorId);
+                case CALL:
+                    return TextStyle.makeStyle(SyntaxSlot.METHOD_CALL.colorId);
+                case FIELD:
+                    return TextStyle.makeStyle(SyntaxSlot.FIELD.colorId);
+                case CONSTANT:
+                    return TextStyle.makeStyle(SyntaxSlot.STATIC_FIELD.colorId, 0, false, true, false);
                 default:
                     return TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL);
             }

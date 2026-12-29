@@ -26,7 +26,6 @@
     <string name="zen_mode_menu">ज़ेन मोड (पूरी स्क्रीन)</string>
     <string name="deps_title">निर्भरताएँ</string>
     <string name="menu_uml_diagram">UML क्लास आरेख</string>
-    <string name="run_config_title">प्रोग्राम आर्ग्युमेंट</string>
     <string name="regex_tester_title">रेगेक्स टेस्टर</string>
     <string name="base64_title">Base64 एनकोडर</string>
     <string name="local_history_title">स्थानीय इतिहास</string>

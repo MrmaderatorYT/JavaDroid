@@ -48,7 +48,7 @@ public class AiChatActivity extends AppCompatActivity {
     private String projectRoot = "";
     private boolean agentMode = false;
     private boolean planOnlyMode = false;
-    private GeminiAgent agent;
+    private CodingAgent agent;
     private PendingEdits.AgentChangeSet pendingChangeSet;
     private TextView btnSendRef;
 
@@ -61,11 +61,11 @@ public class AiChatActivity extends AppCompatActivity {
      * this list — it goes in the system prompt, once per request, so it does not
      * accumulate a fresh copy of the whole file for every turn.</p>
      */
-    private final java.util.ArrayList<GeminiService.ChatMessage> history = new java.util.ArrayList<>();
+    private final java.util.ArrayList<ChatMessage> history = new java.util.ArrayList<>();
 
     /**
      * Roughly how much conversation to carry. Characters rather than tokens
-     * because the exact tokeniser is Google's; four characters to a token is the
+     * because every model counts tokens its own way; four characters to one is the
      * usual rule of thumb, so this is about 6k tokens of history — generous next
      * to the file context and far from the model's limit.
      */
@@ -73,6 +73,8 @@ public class AiChatActivity extends AppCompatActivity {
 
     /** True while a request is in flight; a second send would corrupt the view. */
     private boolean awaitingReply = false;
+    /** The question being answered outside of agent mode, or null. */
+    private AiClient asking;
 
     private ChatHistoryStore historyStore;
     /** The conversation being written to, or -1 before one is opened. */
@@ -275,7 +277,7 @@ public class AiChatActivity extends AppCompatActivity {
         }
 
         btnSend.setOnClickListener(v -> {
-            if (awaitingReply && agentMode && agent != null) stopAgentTurn();
+            if (awaitingReply) stopTurn();
             else sendMessage();
         });
 
@@ -297,12 +299,12 @@ public class AiChatActivity extends AppCompatActivity {
     private void loadAiSettings() {
         new Thread(() -> {
             final String modelName = getModelDisplayName();
-            final boolean hasKey = GeminiService.hasApiKey(this);
+            final boolean hasKey = new AiSettings(this).isReady();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 tvModelLabel.setText(modelName);
                 if (!hasKey) {
-                    addText("System", getString(R.string.ai_key_not_set));
+                    addText("System", getString(R.string.ai_not_set_up));
                     showApiKeyDialog();
                 }
             });
@@ -559,7 +561,7 @@ public class AiChatActivity extends AppCompatActivity {
             // ever removed, so the view drifts out of step with the conversation.
             return;
         }
-        if (!GeminiService.hasApiKey(this)) {
+        if (!new AiSettings(this).isReady()) {
             addText("System", getString(R.string.ai_key_needed_first));
             showApiKeyDialog();
             return;
@@ -572,7 +574,7 @@ public class AiChatActivity extends AppCompatActivity {
         if (agentMode) {
             // Agent mode - AI can execute tools
             if (agent == null) {
-                agent = new GeminiAgent(this, new GeminiAgent.AgentCallback() {
+                agent = new CodingAgent(this, new CodingAgent.AgentCallback() {
                     @Override
                     public void onToolCall(String toolName, String args) {
                         // The first concrete agent step replaces the loading row;
@@ -595,8 +597,8 @@ public class AiChatActivity extends AppCompatActivity {
                         // reached the history or the database, so an agent
                         // session vanished on leaving the screen and the model
                         // could not refer to what it had just done.
-                        history.add(new GeminiService.ChatMessage(pendingAgentPrompt, true));
-                        history.add(new GeminiService.ChatMessage(text, false));
+                        history.add(new ChatMessage(pendingAgentPrompt, true));
+                        history.add(new ChatMessage(text, false));
                         historyStore.addMessage(conversationId, true, pendingAgentPrompt);
                         historyStore.addMessage(conversationId, false, text);
                         trimHistory();
@@ -659,8 +661,8 @@ public class AiChatActivity extends AppCompatActivity {
         for (int i = 0; i < changeSet.changes.size(); i++) {
             PendingEdits.FileChange change = changeSet.changes.get(i);
             CheckBox checkBox = new CheckBox(this);
-            checkBox.setText((change.created ? "Create: " : change.deleted ? "Delete: " : "Edit: ")
-                    + change.path);
+            checkBox.setText(getString(change.created ? R.string.ai_change_create
+                    : change.deleted ? R.string.ai_change_delete : R.string.ai_change_edit, change.path));
             checkBox.setTextColor(textColor);
             checkBox.setChecked(true);
             selected[i] = checkBox;
@@ -671,28 +673,28 @@ public class AiChatActivity extends AppCompatActivity {
         scroll.setFillViewport(false);
         scroll.addView(reviewContent);
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Review " + changeSet.changes.size() + " file change(s)")
+                .setTitle(getString(R.string.ai_review_title, changeSet.changes.size()))
                 .setView(scroll)
-                .setPositiveButton("Apply selected", (dialog, which) -> {
+                .setPositiveButton(R.string.ai_review_apply, (dialog, which) -> {
                     pendingChangeSet = null;
                     java.util.ArrayList<PendingEdits.FileChange> chosen = new java.util.ArrayList<>();
                     for (int i = 0; i < selected.length; i++) {
                         if (selected[i].isChecked()) chosen.add(changeSet.changes.get(i));
                     }
                     if (chosen.isEmpty()) {
-                        Toast.makeText(this, "No files selected", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, R.string.ai_review_none, Toast.LENGTH_SHORT).show();
                     } else {
                         PendingEdits.stageChangeSet(this,
                                 new PendingEdits.AgentChangeSet(changeSet.projectRoot, chosen));
-                        Toast.makeText(this, "Applying reviewed changes…", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, R.string.ai_review_applying, Toast.LENGTH_SHORT).show();
                         finish();
                     }
                 })
-                .setNegativeButton("Reject", (dialog, which) -> {
+                .setNegativeButton(R.string.ai_review_reject, (dialog, which) -> {
                     pendingChangeSet = null;
                     PendingEdits.discardChangeSet(this);
                 })
-                .setNeutralButton("Keep chatting", null)
+                .setNeutralButton(R.string.ai_review_later, null)
                 .show();
     }
 
@@ -724,12 +726,15 @@ public class AiChatActivity extends AppCompatActivity {
         return out.toString();
     }
 
-    private void stopAgentTurn() {
-        if (agent != null) agent.cancel();
+    private void stopTurn() {
+        boolean agentTurn = asking == null;
+        if (asking != null) asking.cancel();
+        else if (agent != null) agent.cancel();
+        asking = null;
         agent = null;
         setAwaitingReply(false);
         removeLastLine();
-        addText("System", "Agent stopped. No proposed changes were applied.");
+        addText("System", getString(agentTurn ? R.string.ai_agent_stopped : R.string.ai_stopped));
     }
 
     /**
@@ -742,14 +747,18 @@ public class AiChatActivity extends AppCompatActivity {
      */
     private void askModel(String userText) {
         setAwaitingReply(true);
-        GeminiService.chat(this, buildSystemPrompt(), userText, historyWindow(),
-                new GeminiService.ResponseCallback() {
+        java.util.List<ChatMessage> messages = new java.util.ArrayList<>(history);
+        messages.add(new ChatMessage(userText, true));
+        asking = new AiClient(this);
+        asking.ask(buildSystemPrompt(), messages,
+                new AiClient.Answer<String>() {
                     @Override public void onSuccess(String response) {
+                        asking = null;
                         setAwaitingReply(false);
                         removeLastLine();
                         addText("AI", response);
-                        history.add(new GeminiService.ChatMessage(userText, true));
-                        history.add(new GeminiService.ChatMessage(response, false));
+                        history.add(new ChatMessage(userText, true));
+                        history.add(new ChatMessage(response, false));
                         // Written only once the pair is complete, so a conversation
                         // reopened later never begins with a question that was
                         // never answered.
@@ -759,6 +768,7 @@ public class AiChatActivity extends AppCompatActivity {
                     }
 
                     @Override public void onError(String error) {
+                        asking = null;
                         setAwaitingReply(false);
                         removeLastLine();
                         addText("AI", error);
@@ -770,14 +780,14 @@ public class AiChatActivity extends AppCompatActivity {
     }
 
     /** History as the request should see it, oldest first. */
-    private java.util.List<GeminiService.ChatMessage> historyWindow() {
+    private java.util.List<ChatMessage> historyWindow() {
         return history.isEmpty() ? null : new java.util.ArrayList<>(history);
     }
 
     /** Drops the oldest turns once the conversation outgrows the budget. */
     private void trimHistory() {
         int total = 0;
-        for (GeminiService.ChatMessage m : history) total += m.getText().length();
+        for (ChatMessage m : history) total += m.getText().length();
         // In pairs, so the list never starts with a model reply to a question
         // that is no longer there.
         while (total > HISTORY_BUDGET_CHARS && history.size() >= 2) {
@@ -790,8 +800,8 @@ public class AiChatActivity extends AppCompatActivity {
     private void setAwaitingReply(boolean waiting) {
         awaitingReply = waiting;
         if (btnSendRef != null) {
-            btnSendRef.setText(waiting && agentMode ? "■" : "➤");
-            btnSendRef.setContentDescription(waiting && agentMode ? "Stop agent" : "Send message");
+            btnSendRef.setText(waiting ? "■" : "➤");
+            btnSendRef.setContentDescription(getString(waiting ? R.string.debug_stop : R.string.a11y_ai_send));
             btnSendRef.setEnabled(true);
             btnSendRef.setAlpha(1f);
         }
@@ -852,7 +862,7 @@ public class AiChatActivity extends AppCompatActivity {
         menu.getMenu().add(0, agentId, agentId, getString(R.string.ai_action_agent))
                 .setCheckable(true).setChecked(agentMode);
         int planId = agentId + 1;
-        menu.getMenu().add(0, planId, planId, "Plan only (read-only)")
+        menu.getMenu().add(0, planId, planId, getString(R.string.ai_plan_only))
                 .setCheckable(true).setChecked(planOnlyMode);
 
         menu.setOnMenuItemClickListener(item -> {
@@ -867,8 +877,7 @@ public class AiChatActivity extends AppCompatActivity {
                 planOnlyMode = !planOnlyMode;
                 if (planOnlyMode) agentMode = true;
                 Toast.makeText(this, planOnlyMode
-                        ? "Plan only: the agent can inspect but not edit files"
-                        : "Plan only disabled", Toast.LENGTH_SHORT).show();
+                        ? R.string.ai_plan_only_on : R.string.ai_plan_only_off, Toast.LENGTH_SHORT).show();
                 return true;
             }
             performQuickAction(actions[item.getItemId()]);
@@ -882,7 +891,7 @@ public class AiChatActivity extends AppCompatActivity {
             addText("System", getString(R.string.ai_need_file));
             return;
         }
-        if (!GeminiService.hasApiKey(this)) {
+        if (!new AiSettings(this).isReady()) {
             showApiKeyDialog();
             return;
         }
@@ -916,104 +925,176 @@ public class AiChatActivity extends AppCompatActivity {
         return sb.toString();
     }
 
+    // ── Service, model and key ────────────────────────────────
+
     private void showModelDialog() {
-        // The list Google returned for this key when it was verified, falling
-        // back to the built-in one. A hardcoded list goes out of date, and a
-        // model that no longer exists fails every message.
-        final String[] ids = GeminiService.models(this);
-        final String[] names = GeminiService.modelDisplayNames(this);
-        String current = GeminiService.getSelectedModel(this);
-        int checked = 0;
-        for (int i = 0; i < ids.length; i++) {
-            if (ids[i].equals(current)) { checked = i; break; }
+        AiSettings settings = new AiSettings(this);
+        AiProvider provider = settings.provider();
+        if (!settings.isReady()) {
+            showApiKeyDialog();
+            return;
         }
-        com.ccs.javadroid.ui.Dialogs.rounded(this)
-                .setTitle(R.string.ai_model_select)
-                .setSingleChoiceItems(names, checked, (d, w) -> {
-                    GeminiService.setSelectedModel(this, ids[w]);
-                    tvModelLabel.setText(names[w]);
-                    addText("System", getString(R.string.ai_model_changed, names[w]));
-                    d.dismiss();
+        java.util.List<AiDialect.Model> models = new java.util.ArrayList<>();
+        android.widget.ArrayAdapter<String> names =
+                new android.widget.ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
+        EditText filter = dialogField(R.string.ai_model_filter, "");
+        String chosen = settings.model(provider);
+        Runnable show = () -> {
+            String wanted = filter.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            models.clear();
+            names.clear();
+            for (AiDialect.Model m : settings.models(provider)) {
+                if (!(m.id + " " + m.name).toLowerCase(java.util.Locale.ROOT).contains(wanted)) continue;
+                models.add(m);
+                names.add((m.id.equals(chosen) ? "✓ " : "") + m.name);
+            }
+        };
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) { show.run(); }
+        });
+        android.widget.ListView list = new android.widget.ListView(this);
+        list.setAdapter(names);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.addView(filter);
+        content.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320)));
+        show.run();
+
+        androidx.appcompat.app.AlertDialog dialog = com.ccs.javadroid.ui.Dialogs.rounded(this)
+                .setTitle(titleOf(provider))
+                .setView(content)
+                // For a model the service has but does not list.
+                .setPositiveButton(R.string.ai_model_use_typed, (d, w) -> {
+                    String typed = filter.getText().toString().trim();
+                    if (!typed.isEmpty()) chooseModel(settings, provider, typed, typed, true);
                 })
+                .setNeutralButton(R.string.ai_provider_change, (d, w) -> showApiKeyDialog())
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+        list.setOnItemClickListener((parent, row, at, id) -> {
+            chooseModel(settings, provider, models.get(at).id, models.get(at).name, false);
+            dialog.dismiss();
+        });
+        new AiClient(this).listModels(new AiClient.Answer<java.util.List<AiDialect.Model>>() {
+            @Override public void onSuccess(java.util.List<AiDialect.Model> found) { show.run(); }
+            @Override public void onError(String error) {
+                if (dialog.isShowing() && models.isEmpty()) filter.setError(error);
+            }
+        });
     }
 
-    private void showApiKeyDialog() {
-        EditText input = new EditText(this);
-        input.setHint(R.string.ai_api_key_hint);
-        input.setHintTextColor(dimColor);
-        input.setTextColor(textColor);
-        input.setPadding(48, 24, 48, 24);
-        input.setSingleLine(true);
-        String saved = GeminiService.getApiKey(this);
-        if (saved != null && !saved.isEmpty()) input.setText(saved);
+    private void chooseModel(AiSettings settings, AiProvider provider, String id, String name, boolean typed) {
+        settings.setModel(provider, id, typed);
+        tvModelLabel.setText(getModelDisplayName());
+        addText("System", getString(R.string.ai_model_changed, name));
+    }
 
-        com.ccs.javadroid.ui.Dialogs.rounded(this)
-                .setTitle(R.string.ai_api_key_title)
-                .setMessage(R.string.ai_api_key_message)
-                .setView(input)
+    private String titleOf(AiProvider provider) {
+        return provider.title != null ? provider.title : getString(R.string.ai_provider_custom);
+    }
+
+    private EditText dialogField(int hint, String text) {
+        EditText field = new EditText(this);
+        field.setHint(hint);
+        field.setHintTextColor(dimColor);
+        field.setTextColor(textColor);
+        field.setSingleLine(true);
+        field.setPadding(dp(16), dp(12), dp(16), dp(12));
+        field.setText(text);
+        return field;
+    }
+
+    /** Which service to use, and what it takes to be let in. */
+    private void showApiKeyDialog() {
+        AiSettings settings = new AiSettings(this);
+        AiProvider[] providers = AiProvider.values();
+        String[] titles = new String[providers.length];
+        for (int i = 0; i < providers.length; i++) titles[i] = titleOf(providers[i]);
+
+        android.widget.Spinner choice = new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, titles);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        choice.setAdapter(adapter);
+        choice.setSelection(settings.provider().ordinal());
+        choice.setPadding(dp(8), dp(8), dp(8), dp(8));
+        EditText address = dialogField(R.string.ai_address_hint, settings.address(AiProvider.CUSTOM));
+        address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        EditText input = dialogField(R.string.ai_key_hint, "");
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.addView(choice);
+        content.addView(address);
+        content.addView(input);
+
+        androidx.appcompat.app.AlertDialog dialog = com.ccs.javadroid.ui.Dialogs.rounded(this)
+                .setTitle(R.string.ai_provider_title)
+                .setMessage(R.string.ai_provider_message)
+                .setView(content)
                 .setPositiveButton(R.string.ai_key_save_verify, (d, w) -> {
-                    String key = GeminiService.sanitizeApiKey(input.getText().toString());
-                    if (key.isEmpty()) return;
-                    String problem = GeminiService.describeKeyProblem(this, key);
-                    if (problem != null) {
-                        // Offered, never refused. Only shapes that cannot be a key
-                        // reach here, and even then Google owns the format — being
-                        // told "this cannot work" while holding a key that does
-                        // would be worse than the silent failure this replaces.
-                        com.ccs.javadroid.ui.Dialogs.rounded(this)
-                                .setTitle(R.string.ai_key_check_title)
-                                .setMessage(problem)
-                                .setPositiveButton(R.string.ai_key_save_anyway, (d2, w2) -> storeApiKey(key))
-                                .setNegativeButton(android.R.string.cancel, null)
-                                .show();
+                    AiProvider provider = providers[choice.getSelectedItemPosition()];
+                    boolean custom = provider == AiProvider.CUSTOM;
+                    String key = AiSettings.tidyKey(input.getText().toString());
+                    if (custom ? settings.setCustomAddress(address.getText().toString()).isEmpty() : key.isEmpty()) {
                         return;
                     }
-                    storeApiKey(key);
+                    storeApiKey(settings, provider, key);
                 })
-                .setNeutralButton(R.string.ai_key_get, (d, w) -> {
-                    Intent browserIntent = new Intent(Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://aistudio.google.com/apikey"));
-                    startActivity(browserIntent);
-                })
+                .setNeutralButton(R.string.ai_key_get, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+        android.widget.Button getKey = dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL);
+        getKey.setOnClickListener(v -> {
+            // The dialog stays: the key found there is to be pasted into it.
+            String page = providers[choice.getSelectedItemPosition()].keyPage;
+            if (page != null) startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(page)));
+        });
+        choice.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View row, int at, long id) {
+                address.setVisibility(providers[at] == AiProvider.CUSTOM ? View.VISIBLE : View.GONE);
+                getKey.setVisibility(providers[at].keyPage == null ? View.GONE : View.VISIBLE);
+                input.setText(settings.key(providers[at]));
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
     }
 
     /**
      * Saves the key and says what actually happened.
      *
-     * <p>Storing can fail — the keystore may be unavailable — and the old code
-     * ignored that and reported success anyway, which is how a key could be
-     * "saved" and then not be there. Nothing is claimed until it is true, and
-     * the key is then checked against the API so a wrong one is named here
-     * rather than surfacing later as an opaque error mid-conversation.</p>
+     * <p>Storing can fail — the keystore may be unavailable. Nothing is claimed
+     * until it is true, and the key is then tried, so that a wrong one is named
+     * here rather than in the middle of a conversation.</p>
      */
-    private void storeApiKey(String key) {
-        if (!GeminiService.setApiKey(this, key)) {
+    private void storeApiKey(AiSettings settings, AiProvider provider, String key) {
+        if (!settings.setKey(provider, key)) {
             com.ccs.javadroid.ui.Dialogs.rounded(this)
                     .setTitle(R.string.ai_key_save_failed_title)
                     .setMessage(R.string.ai_key_save_failed_message)
-                    .setPositiveButton("OK", null)
+                    .setPositiveButton(android.R.string.ok, null)
                     .show();
             return;
         }
+        settings.setProvider(provider);
+        // Holds what it had started with the service before.
+        if (agent != null && !awaitingReply) agent = null;
         tvModelLabel.setText(getModelDisplayName());
-        addText("System", getString(R.string.ai_key_saved_checking));
-        GeminiService.verifyApiKey(this, key, new GeminiService.ResponseCallback() {
-            @Override
-            public void onSuccess(String response) {
-                // Said after verification, because that is when the live model
-                // list arrives and the selection may have moved onto it.
+        addText("System", getString(R.string.ai_checking, titleOf(provider)));
+        new AiClient(this).listModels(new AiClient.Answer<java.util.List<AiDialect.Model>>() {
+            @Override public void onSuccess(java.util.List<AiDialect.Model> models) {
+                // Said now, because which models there are has only just been learnt
+                // and the selection may have moved onto one of them.
                 addText("System", getString(R.string.ai_key_verified, getModelDisplayName()));
                 tvModelLabel.setText(getModelDisplayName());
             }
 
-            @Override
-            public void onError(String error) {
-                // The key stays stored: it may be the network that failed, and
-                // discarding a key the user just pasted would be its own bug.
+            @Override public void onError(String error) {
+                // The key stays: it may be the network that failed, and throwing
+                // away a key just pasted would be a fault of its own.
                 addText("System", getString(R.string.ai_key_saved_unverified, error));
             }
         });
@@ -1051,7 +1132,7 @@ public class AiChatActivity extends AppCompatActivity {
 
         messagesContainer.removeAllViews();
         pendingPlaceholderAt = -1;
-        for (GeminiService.ChatMessage m : historyStore.loadMessages(id)) {
+        for (ChatMessage m : historyStore.loadMessages(id)) {
             addText(m.isFromUser() ? "You" : "AI", m.getText());
         }
         if (announce) {
@@ -1083,7 +1164,8 @@ public class AiChatActivity extends AppCompatActivity {
     }
 
     private String getModelDisplayName() {
-        return GeminiService.displayNameOf(GeminiService.getSelectedModel(this));
+        String name = new AiSettings(this).modelName();
+        return name.isEmpty() ? getString(R.string.ai_model_select) : name;
     }
 
     private void applyColors() {
@@ -1139,6 +1221,7 @@ public class AiChatActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         if (agent != null) agent.cancel();
+        if (asking != null) asking.cancel();
         // An opened-but-unused conversation should not clutter the saved list.
         if (historyStore != null && history.isEmpty()) {
             historyStore.discardIfEmpty(conversationId);

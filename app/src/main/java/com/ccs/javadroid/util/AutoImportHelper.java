@@ -177,6 +177,12 @@ public final class AutoImportHelper {
     public static List<ImportSuggestion> findMissingImports(@NonNull Context context,
                                                              @Nullable File projectRoot,
                                                              @NonNull String source) {
+        return findMissingImports(context.getClassLoader(), projectRoot, source);
+    }
+
+    static List<ImportSuggestion> findMissingImports(@NonNull ClassLoader cl,
+                                                     @Nullable File projectRoot,
+                                                     @NonNull String source) {
         List<ImportSuggestion> result = new ArrayList<>();
 
         List<String> existingImports = parseImports(source);
@@ -191,13 +197,14 @@ public final class AutoImportHelper {
         String currentPackage = parsePackage(source);
         Set<String> declaredClasses = findDeclaredClasses(source);
 
-        Set<String> usedClassNames = extractUsedClassNames(source);
-
-        ClassLoader cl = context.getClassLoader();
+        // The names inside the import lines themselves are not uses: with
+        // "import java.util.Map.Entry;" nobody has asked for Map.
+        Set<String> usedClassNames = extractUsedClassNames(P_IMPORT.matcher(source).replaceAll(""));
 
         for (String className : usedClassNames) {
             if (importedSimpleNames.contains(className)) continue;
             if (declaredClasses.contains(className)) continue;
+            if (isImportedOnDemand(className, existingImports, cl)) continue;
             if (currentPackage != null) {
                 try {
                     Class.forName(currentPackage + "." + className, false, cl);
@@ -207,13 +214,54 @@ public final class AutoImportHelper {
             }
 
             String fqcn = resolveClass(className, existingImports, currentPackage, cl, projectRoot);
-            if (fqcn != null && isImportable(fqcn)) {
+            if (fqcn != null && isImportable(fqcn)
+                    && !isInScope(fqcn, existingImports, currentPackage)) {
                 int insertLine = findImportInsertLine(source);
                 result.add(new ImportSuggestion(className, fqcn, insertLine));
             }
         }
 
         return result;
+    }
+
+    /**
+     * Whether one of the {@code import pkg.*;} lines already brings the class in.
+     *
+     * <p>Asked before the table of common names, which knows one owner for each
+     * name. With {@code import java.sql.*;} the table would still answer
+     * {@code java.util.Date}, and a single-type import beats the wildcard — the
+     * program would silently get the other class.</p>
+     */
+    private static boolean isImportedOnDemand(String className, List<String> imports,
+                                              ClassLoader cl) {
+        for (String imp : imports) {
+            if (!imp.endsWith(".*")) continue;
+            String owner = imp.substring(0, imp.length() - 2);
+            if (exists(owner + "." + className, cl) || exists(owner + "$" + className, cl)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean exists(String name, ClassLoader cl) {
+        try {
+            Class.forName(name, false, cl);
+            return true;
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether the type needs no import: its package is imported whole, or it is
+     * the package of this very file. Covers the classes the class loader does
+     * not know — the project's own.
+     */
+    private static boolean isInScope(String fqcn, List<String> imports,
+                                     @Nullable String currentPackage) {
+        String owner = fqcn.substring(0, fqcn.lastIndexOf('.'));
+        return owner.equals(currentPackage) || imports.contains(owner + ".*");
     }
 
     /**

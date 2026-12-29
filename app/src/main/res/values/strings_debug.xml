@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="debug_unsupported_file">Only Java and Kotlin can be debugged</string>
+    <string name="debug_copy_value">Copy value</string>
+    <string name="debug_remove_watch">Remove watch</string>
+</resources>

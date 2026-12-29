@@ -36,11 +36,6 @@
             android:textStyle="bold"
             android:layout_marginStart="6dp" />
 
-        <View
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
         <!-- Tabs in a horizontal scroll -->
         <HorizontalScrollView
             android:layout_width="0dp"
@@ -71,19 +66,19 @@
                     android:contentDescription="@string/a11y_welcome_projects_tab" />
 
                 <TextView
-                    android:id="@+id/sidebarMaterials"
+                    android:id="@+id/sidebarLearn"
                     android:layout_width="wrap_content"
                     android:layout_height="30dp"
                     android:gravity="center_vertical"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
-                    android:text="@string/welcome_sidebar_materials"
+                    android:text="@string/welcome_sidebar_learn"
                     android:textColor="#DFE1E5"
                     android:textSize="11sp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
-                    android:contentDescription="@string/a11y_welcome_materials_tab" />
+                    android:contentDescription="@string/welcome_sidebar_learn" />
 
                 <TextView
                     android:id="@+id/sidebarCredits"
@@ -235,6 +230,15 @@
                 android:scrollbars="vertical" />
 
         </FrameLayout>
+
+        <TextView
+            android:id="@+id/btnSupport"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            android:text="@string/support_project"
+            android:textSize="12sp" />
 
     </LinearLayout>
 

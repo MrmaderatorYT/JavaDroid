@@ -30,7 +30,9 @@ public class SwingSamplesTest {
             StringWriter diagnostics = new StringWriter();
             Main compiler = new Main(new PrintWriter(diagnostics), new PrintWriter(diagnostics), false, null, null);
             boolean compiled = compiler.compile(new String[]{
-                    "-source", "17", "-target", "17", "-proc:none", "-encoding", "UTF-8", "-d", dir.toString(), source.toString()});
+                    "-source", "17", "-target", "17", "-proc:none", "-encoding", "UTF-8",
+                    // Not the app's own, which has a javax.swing.Icon for the Kotlin compiler.
+                    "-classpath", dir.toString(), "-d", dir.toString(), source.toString()});
             assertTrue("Sample failed to compile: " + diagnostics, compiled);
             try (URLClassLoader loader = new URLClassLoader(new URL[]{dir.toUri().toURL()}, null)) {
                 check.run(loader.loadClass("com.example.sample.Main"));

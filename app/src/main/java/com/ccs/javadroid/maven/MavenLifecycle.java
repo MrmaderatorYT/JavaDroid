@@ -108,14 +108,6 @@ public final class MavenLifecycle {
         File sourceJar = new File(targetDir, jarName);
 
         if (!sourceJar.exists()) {
-            // Also try with .SNAPSHOT or other naming
-            File[] jars = targetDir.listFiles((dir, name) -> name.endsWith(".jar"));
-            if (jars != null && jars.length > 0) {
-                sourceJar = jars[0]; // take the first JAR
-            }
-        }
-
-        if (!sourceJar.exists()) {
             if (log != null) log.onLine("install: no JAR found in target/ — run package first");
             return null;
         }

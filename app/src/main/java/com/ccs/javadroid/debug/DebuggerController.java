@@ -1,216 +1,247 @@
 package com.ccs.javadroid.debug;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.ccs.javadroid.debug.jdwp.JdwpDebugSession;
+
 import java.io.File;
-import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
- * Manages a debug session: compilation with instrumentation, launching,
- * and receiving debug events from DebugBridge.
+ * Stands between the screen and whatever runtime the program is on.
+ *
+ * <p>The screen is only ever called on the main thread and never waits; the
+ * session is only ever called off it.</p>
  */
-public class DebuggerController {
+public final class DebuggerController {
 
-    public interface DebugListener {
-        void onBreakpointHit(DebugEvent event);
-        void onDebugOutput(String text);
-        void onDebugError(String text);
-        void onDebugStarted();
-        void onDebugEnded();
-    }
+    public static final class Pause {
+        public final String thread;
+        /** The top frame first. */
+        public final List<DebugFrame> frames;
+        /** Why, when it is not simply a breakpoint or a step; or null. */
+        public final String reason;
 
-    public static class DebugEvent {
-        public final String className;
-        public final String sourceFile;
-        public final String methodName;
-        public final String methodSig;
-        public final int line;
-        public final List<DebugVariable> variables;
-        public final StackTraceElement[] callStack;
-
-        public DebugEvent(String className, String sourceFile, String methodName,
-                          String methodSig, int line, List<DebugVariable> variables,
-                          StackTraceElement[] callStack) {
-            this.className = className;
-            this.sourceFile = sourceFile;
-            this.methodName = methodName;
-            this.methodSig = methodSig;
-            this.line = line;
-            this.variables = variables;
-            this.callStack = callStack;
+        Pause(String thread, List<DebugFrame> frames, String reason) {
+            this.thread = thread;
+            this.frames = frames;
+            this.reason = reason;
         }
     }
 
-    private static DebuggerController instance;
-    private final Handler uiHandler = new Handler(Looper.getMainLooper());
-    private final CopyOnWriteArrayList<DebugListener> listeners = new CopyOnWriteArrayList<>();
-    private volatile boolean debugging = false;
-    private Thread monitorThread;
-    /** key = 1-індексований рядок; value = умова (порожня = безумовний брейкпоінт).
-     *  Note: ConcurrentHashMap does NOT allow null values, so we use "" instead. */
-    private final Map<Integer, String> breakpoints = new ConcurrentHashMap<>();
-
-    public static synchronized DebuggerController getInstance() {
-        if (instance == null) instance = new DebuggerController();
-        return instance;
+    public interface Listener {
+        void onStarted();
+        void onPaused(Pause pause);
+        void onResumed();
+        void onMessage(String text);
+        void onEnded();
     }
+
+    private static final DebuggerController INSTANCE = new DebuggerController();
+    private static final String PREFERENCES = "debugger";
+
+    public final Breakpoints breakpoints = new Breakpoints();
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "debugger");
+        t.setDaemon(true);
+        return t;
+    });
+    private Listener listener;
+    private boolean loaded;
+    private volatile DebugSession session;
+    private volatile Pause pause;
+    /** Files compiled from a copy, by the name the copy went under. */
+    private final Map<String, File> compiledAs = new ConcurrentHashMap<>();
 
     private DebuggerController() {}
 
-    public void addListener(DebugListener l) { listeners.add(l); }
-    public void removeListener(DebugListener l) { listeners.remove(l); }
+    public static DebuggerController getInstance() { return INSTANCE; }
 
-    public boolean isDebugging() { return debugging; }
+    public void setListener(Listener listener) { this.listener = listener; }
 
-    public void setBreakpoints(Map<Integer, String> bp) {
-        breakpoints.clear();
-        if (bp != null) {
-            for (Map.Entry<Integer, String> e : bp.entrySet()) {
-                // ConcurrentHashMap does not allow null values; normalize to ""
-                String val = (e.getValue() != null) ? e.getValue() : "";
-                breakpoints.put(e.getKey(), val);
-            }
-        }
-        DebugBridge.setBreakpoints(breakpoints);
+    /** Brings back the breakpoints of the last time. */
+    public void load(Context context) {
+        if (loaded) return;
+        loaded = true;
+        SharedPreferences saved = context.getApplicationContext()
+                .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
+        breakpoints.load(saved.getString("breakpoints", ""));
+        breakpoints.setListener(() -> {
+            saved.edit().putString("breakpoints", breakpoints.save()).apply();
+            sendBreakpoints();
+        });
     }
 
-    public void toggleBreakpoint(int line) {
-        if (breakpoints.containsKey(line)) {
-            breakpoints.remove(line);
-            DebugBridge.removeBreakpoint(line);
-        } else {
-            breakpoints.put(line, "");
-            DebugBridge.addBreakpoint(line, null);
-        }
-    }
+    // ── One session ─────────────────────────────────────────────────────────
 
-    /** Встановлює/замінює брейкпоінт з умовою (null/empty = безумовний). */
-    public void setBreakpoint(int line, String condition) {
-        String cond = (condition != null && !condition.trim().isEmpty()) ? condition.trim() : "";
-        breakpoints.put(line, cond);
-        DebugBridge.addBreakpoint(line, cond.isEmpty() ? null : cond);
-    }
-
-    public boolean hasBreakpoint(int line) {
-        return breakpoints.containsKey(line);
-    }
-
-    public String getBreakpointCondition(int line) {
-        return breakpoints.get(line);
-    }
-
-    public Map<Integer, String> getBreakpoints() {
-        return Collections.unmodifiableMap(breakpoints);
-    }
-
-    /** Рядки, де брейкпоінт має непорожню умову (для жовтих крапок у gutter). */
-    public java.util.Set<Integer> getConditionalBreakpointLines() {
-        java.util.Set<Integer> out = new java.util.HashSet<>();
-        for (Map.Entry<Integer, String> e : breakpoints.entrySet()) {
-            if (e.getValue() != null && !e.getValue().trim().isEmpty()) out.add(e.getKey());
-        }
-        return out;
-    }
-
-    public void startDebug(String sourceCode, String className, File classDir,
-                           File dexDir, File androidJar, String javaTarget,
-                           Context context, ClassLoader parentCl, File jniLibsDir) {
-        if (debugging) return;
-        debugging = true;
-        DebugBridge.reset();
-        DebugBridge.setBreakpoints(breakpoints);
-
-        notifyStarted();
-
-        monitorThread = new Thread(() -> {
-            try {
-                while (debugging) {
-                    DebugBridge.waitForEvent();
-                    if (!debugging) break;
-
-                    String cn = DebugBridge.getCurrentClassName();
-                    String sf = DebugBridge.getCurrentSourceFile();
-                    String mn = DebugBridge.getCurrentMethod();
-                    String ms = DebugBridge.getCurrentMethodSig();
-                    int ln = DebugBridge.getCurrentLine();
-                    Object[] locals = DebugBridge.getCurrentLocals();
-                    String[] names = DebugBridge.getCurrentLocalNames();
-                    String[] types = DebugBridge.getCurrentLocalTypes();
-                    StackTraceElement[] stack = DebugBridge.getDebugStackTrace();
-
-                    List<DebugVariable> vars = new ArrayList<>();
-                    if (names != null && locals != null) {
-                        for (int i = 0; i < names.length; i++) {
-                            String name = (i < names.length) ? names[i] : "arg" + i;
-                            String type = (types != null && i < types.length) ? types[i] : "unknown";
-                            Object val = (i < locals.length) ? locals[i] : null;
-                            vars.add(new DebugVariable(name, type, val));
-                        }
-                    }
-
-                    DebugEvent event = new DebugEvent(cn, sf, mn, ms, ln, vars, stack);
-                    uiHandler.post(() -> {
-                        for (DebugListener l : listeners) {
-                            l.onBreakpointHit(event);
-                        }
-                    });
-
-                    DebugBridge.waitForResume();
-                }
-            } catch (Exception e) {
-                uiHandler.post(() -> {
-                    for (DebugListener l : listeners) {
-                        l.onDebugError("Debug monitor error: " + e.getMessage());
-                    }
-                });
-            } finally {
-                debugging = false;
-                uiHandler.post(() -> {
-                    for (DebugListener l : listeners) {
-                        l.onDebugEnded();
-                    }
+    /** A session to run a program with; nothing happens until something does. */
+    public DebugSession begin(boolean javaSe, boolean pauseAtStart, boolean pauseOnExceptions) {
+        finish();
+        DebugSession next = javaSe ? new JdwpDebugSession() : new ArtDebugSession(main.getLooper().getThread());
+        compiledAs.clear();
+        next.setPauseAtStart(pauseAtStart);
+        next.setPauseOnExceptions(pauseOnExceptions);
+        next.attach(new DebugSession.Host() {
+            @Override public void paused(String thread, List<DebugFrame> frames, String reason) {
+                Pause now = new Pause(thread, frames, reason);
+                tell(next, l -> {
+                    pause = now;
+                    l.onPaused(now);
                 });
             }
-        }, "DebugMonitor");
-        monitorThread.setDaemon(true);
-        monitorThread.start();
-    }
 
-    public void stopDebug() {
-        DebugBridge.stop();
-        debugging = false;
-        if (monitorThread != null) {
-            monitorThread.interrupt();
-        }
-    }
+            @Override public void resumed() {
+                tell(next, l -> {
+                    pause = null;
+                    l.onResumed();
+                });
+            }
 
-    public void resume() {
-        DebugBridge.resume();
-    }
-    public void stepOver() {
-        DebugBridge.stepOver();
-    }
-    public void stepInto() {
-        DebugBridge.stepInto();
-    }
-    public void stepOut() {
-        DebugBridge.stepOut();
-    }
+            @Override public void message(String text) { tell(next, l -> l.onMessage(text)); }
 
-    public boolean isPaused() { return DebugBridge.isPaused(); }
+            @Override public void ended() {
+                tell(next, l -> {
+                    session = null;
+                    pause = null;
+                    l.onEnded();
+                });
+            }
 
-    private void notifyStarted() {
-        uiHandler.post(() -> {
-            for (DebugListener l : listeners) {
-                l.onDebugStarted();
+            @Override public void compiledAs(File original, String key) {
+                compiledAs.put(key, original);
+                next.setBreakpoints(byKey());
             }
         });
+        session = next;
+        next.setBreakpoints(byKey());
+        if (listener != null) listener.onStarted();
+        return next;
+    }
+
+    /** On the main thread, unless another session has begun by then. */
+    private void tell(DebugSession from, Consumer<Listener> news) {
+        main.post(() -> {
+            if (session == from && listener != null) news.accept(listener);
+        });
+    }
+
+    private Map<String, Map<Integer, String>> byKey() {
+        Map<String, Map<Integer, String>> keys = new HashMap<>(breakpoints.byKey());
+        for (Map.Entry<String, File> e : compiledAs.entrySet()) {
+            keys.put(e.getKey(), breakpoints.in(e.getValue()));
+        }
+        return keys;
+    }
+
+    private void sendBreakpoints() {
+        DebugSession now = session;
+        if (now != null) worker.execute(() -> now.setBreakpoints(byKey()));
+    }
+
+    /** Ends the program being debugged. */
+    public void stop() {
+        DebugSession now = session;
+        // Not on the worker, which may be waiting for an answer that never comes.
+        if (now != null) new Thread(now::stop, "debugger-stop").start();
+    }
+
+    /** The run is over, whether or not the program was ever started. */
+    public void finish() {
+        DebugSession now = session;
+        if (now != null) new Thread(now::programEnded, "debugger-stop").start();
+    }
+
+    public boolean isDebugging() { return session != null; }
+    public boolean isPaused() { return pause != null; }
+    public Pause pause() { return pause; }
+
+    public void resume() { control(DebugSession::resume); }
+    public void stepOver() { control(DebugSession::stepOver); }
+    public void stepInto() { control(DebugSession::stepInto); }
+    public void stepOut() { control(DebugSession::stepOut); }
+
+    private void control(Consumer<DebugSession> action) {
+        DebugSession now = session;
+        if (now != null && pause != null) worker.execute(() -> action.accept(now));
+    }
+
+    // ── Questions ───────────────────────────────────────────────────────────
+
+    public void variables(int frame, Consumer<List<DebugVariable>> then) {
+        ask(s -> s.variables(frame), then);
+    }
+
+    public void children(DebugVariable parent, Consumer<List<DebugVariable>> then) {
+        ask(s -> s.children(parent), then);
+    }
+
+    public void evaluate(int frame, String expression, Consumer<DebugVariable> then) {
+        ask(s -> s.evaluate(frame, expression), then);
+    }
+
+    /** The answer is dropped when the program has moved on before it came. */
+    private <T> void ask(Function<DebugSession, T> question, Consumer<T> then) {
+        DebugSession now = session;
+        Pause asked = pause;
+        if (now == null || asked == null) return;
+        worker.execute(() -> {
+            if (pause != asked) return;
+            T answer = question.apply(now);
+            main.post(() -> {
+                if (pause == asked) then.accept(answer);
+            });
+        });
+    }
+
+    /** The first frame that has a file in the project, as its index and that file. */
+    public void locate(File project, List<DebugFrame> frames, int from, java.util.function.BiConsumer<Integer, File> then) {
+        Pause asked = pause;
+        worker.execute(() -> {
+            for (int i = from; i < frames.size(); i++) {
+                File file = fileOf(frames.get(i).sourceKey, project);
+                if (file == null) continue;
+                int found = i;
+                main.post(() -> {
+                    if (pause == asked) then.accept(found, file);
+                });
+                return;
+            }
+        });
+    }
+
+    private File fileOf(String key, File project) {
+        if (key == null) return null;
+        File original = compiledAs.get(key);
+        if (original != null) return original;
+        if (project == null) return null;
+        String name = key.substring(key.lastIndexOf('/') + 1);
+        Deque<File> open = new ArrayDeque<>(Collections.singletonList(project));
+        while (!open.isEmpty()) {
+            File[] children = open.pop().listFiles();
+            if (children == null) continue;
+            for (File child : children) {
+                if (child.isDirectory()) {
+                    if (!child.getName().startsWith(".")) open.push(child);
+                } else if (child.getName().equals(name) && SourceKey.of(child).equals(key)) {
+                    return child;
+                }
+            }
+        }
+        return null;
     }
 }

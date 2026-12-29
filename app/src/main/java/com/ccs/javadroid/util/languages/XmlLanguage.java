@@ -1,5 +1,6 @@
 package com.ccs.javadroid.util.languages;
 
+import com.ccs.javadroid.util.SyntaxSlot;
 import android.os.Bundle;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -26,9 +27,27 @@ import io.github.rosemoe.sora.widget.schemes.EditorColorScheme;
 public class XmlLanguage implements Language {
 
     private final XmlAnalyzeManager manager;
+    /** Set when the language knows where it is; Maven and Ant files are completed then. */
+    @Nullable private final android.content.Context appContext;
+    @Nullable private final java.io.File file;
+    @Nullable private final java.io.File projectRoot;
 
+    /** Highlighting only. */
     public XmlLanguage() {
+        this(null, null, null);
+    }
+
+    /**
+     * @param context     any context of the app; only its application context is kept
+     * @param file        the file being edited, when it has been saved
+     * @param projectRoot the open project's directory
+     */
+    public XmlLanguage(@Nullable android.content.Context context, @Nullable java.io.File file,
+                       @Nullable java.io.File projectRoot) {
         manager = new XmlAnalyzeManager();
+        this.appContext = context == null ? null : context.getApplicationContext();
+        this.file = file;
+        this.projectRoot = projectRoot;
     }
 
     @NonNull
@@ -55,6 +74,9 @@ public class XmlLanguage implements Language {
     @Override
     public void requireAutoComplete(@NonNull ContentReference content, @NonNull CharPosition position,
                                     @NonNull CompletionPublisher publisher, @NonNull Bundle extraArguments) {
+        if (appContext == null) return;
+        com.ccs.javadroid.completion.LanguageCompletions.buildXml(appContext, file, projectRoot,
+                content, position, publisher);
     }
 
     @Override
@@ -92,8 +114,8 @@ public class XmlLanguage implements Language {
             int len = text.length();
 
             long styleNormal = TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL);
-            long styleKeyword = TextStyle.makeStyle(EditorColorScheme.KEYWORD, 0, true, false, false); // Tag name
-            long styleAttr = TextStyle.makeStyle(EditorColorScheme.IDENTIFIER_NAME); // Attr name
+            long styleKeyword = TextStyle.makeStyle(SyntaxSlot.TAG.colorId); // Tag name
+            long styleAttr = TextStyle.makeStyle(SyntaxSlot.ATTRIBUTE.colorId); // Attr name
             long styleLiteral = TextStyle.makeStyle(EditorColorScheme.LITERAL); // Attr value / Entity
             long styleComment = TextStyle.makeStyle(EditorColorScheme.COMMENT, 0, false, true, false); // Comment
             long styleOperator = TextStyle.makeStyle(EditorColorScheme.OPERATOR); // Delimiters <, >, =

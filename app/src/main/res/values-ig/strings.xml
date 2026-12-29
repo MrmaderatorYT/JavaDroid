@@ -341,8 +341,6 @@ Root: ngwa nchekwa Documents/JavaDroid/.</string>
     <string name="dialog_debug_evaluate_title">Nyochaa Expression</string>
     <string name="dialog_debug_watch_title">Tinye Watch Expression</string>
     <string name="debug_no_variables">Enweghị mgbanwe</string>
-    <string name="debug_no_stack">Enweghị ndepụta ọkpọ</string>
-    <string name="debug_not_debugging">Ọ dịghị na-edebug</string>
     <string name="menu_class_browser">Chọgharịa klaasị</string>
     <string name="class_browser_title">Ihe nchọgharị klaasị</string>
     <string name="class_browser_hint">eg. Sistemu, ArrayList, okhttp3…</string>
@@ -403,9 +401,6 @@ Root: ngwa nchekwa Documents/JavaDroid/.</string>
     <string name="ai_title">AI onye enyemaka</string>
     <string name="ai_input_hint">Jụọ maka koodu gị…</string>
     <string name="ai_model_select">Họrọ ụdị AI</string>
-    <string name="ai_api_key_title">Gemini API igodo</string>
-    <string name="ai_api_key_message">Nweta igodo API efu gị na aistudio.google.com</string>
-    <string name="ai_api_key_hint">Tapawa igodo API gị na aistudio.google.com</string>
     <string name="ai_loading">Na-eche…</string>
     <string name="settings_ai_section">Ntọala AI</string>
     <string name="settings_ai_model">Ụdị AI</string>
@@ -468,8 +463,7 @@ Root: ngwa nchekwa Documents/JavaDroid/.</string>
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, mmalite, ProfileInstaller na ihe akụrụngwa.</string>
     <string name="credits_use_android_jar">Ejikọtara ya ka ọrụ gị wee nwee ike ikpokọta megide gam akporo API na ngwaọrụ ahụ.</string>
     <string name="credits_java_trademark">Java™ na OpenJDK bụ ụghalaahịa nke Oracle na/ma ọ bụ ndị mmekọ ya. JavaDroid bụ ọrụ nọọrọ onwe ya, nke Oracle ejikọtaghị ma ọ bụ kwado ya.</string>
-    <string name="credits_java_no_jdk">Ọ nweghị JDK ma ọ bụ JVM ejikọtala. Eclipse Compiler na-achịkọta isi mmalite maka Java, tụgharịrị ka ọ bụrụ DEX site na D8, ma gbuo ya site na oge ịgba ọsọ gam akporo (ART) - ya mere ụfọdụ omume ụlọ akwụkwọ ọkọlọtọ dị iche na JVM desktọpụ.</string>
-    <string name="credits_java_android_libs">Ọbá akwụkwọ klaasị dị na koodu gị bụ gam akporo, ọ bụghị Java SE. Ngwugwu dị ka java.awt, javax.swing na java.rmi adịghị na gam akporo.</string>
+    <string name="credits_java_android_libs">ART: Ọbá akwụkwọ klaasị dị na koodu gị bụ gam akporo, ọ bụghị Java SE. Ngwugwu dị ka java.awt, javax.swing na java.rmi adịghị na gam akporo.</string>
     <string name="credits_java_target_meaning">Ntọala ebumnuche Java na-achịkwa isi mmalite na ọkwa-faịlụ agafere na mkpokọta. Ọ naghị agbakwunye nkwado oge ịgba ọsọ: njirimara asụsụ nke chọrọ oge ọhụhụ ọhụụ ka chọrọ oge ọsọ ahụ.</string>
     <string name="credits_java_build_files">A na-agụ faịlụ Gradle na Maven wulite, ọ bụghị egbu ya. JavaDroid na-atụgharị ha maka ndabere na nhazi isi mmalite, wee jiri pipeline nke ya chịkọta - enweghị Gradle daemon na-agba na ngwaọrụ ahụ.</string>
     <string name="open_with_label">Mepee na JavaDroid</string>
@@ -533,11 +527,7 @@ Root: ngwa nchekwa Documents/JavaDroid/.</string>
     <string name="find_scope_hint">Chọọ na faịlụ niile…</string>
     <string name="debug_breakpoint_set">● Ebe nkwụsịtụ na ahịrị %1$d</string>
     <string name="debug_breakpoint_removed">○ Wepụrụ ebe nkwụsịtụ na ahịrị %1$d</string>
-    <string name="debug_no_watch">Enweghị nkwupụta elekere.
-Tap \'+ Tinye Watch\' ka ịgbakwunye otu.</string>
-    <string name="debug_java_only">Debug na-akwado naanị faịlụ java</string>
     <string name="debug_starting">▶ Malite nnọkọ nbibi…</string>
-    <string name="debug_file_label">Faịlụ: %1$s</string>
     <string name="debug_breakpoints_label">Ebe nkwụsịtụ: %1$d</string>
     <string name="breakpoint_dialog_title">Ebe nkwụsịtụ na ahịrị %1$d</string>
     <string name="breakpoint_condition_hint">ọnọdụ, dịka ọmụmaatụ. m== 5</string>
@@ -1049,13 +1039,12 @@ Emezughị Clang++ maka %1$s: %2$s</string>
     <string name="lesson_clear_output">Kpochapụ mmepụta</string>
     <string name="lesson_hide_output">Zoo mmepụta</string>
     <string name="lesson_no_output">Emechara mmemme na-enweghị mmepụta.</string>
-    <string name="lesson_compiling">Na-achịkọta ihe atụ Java 8…</string>
+    <string name="lesson_compiling">Na-achịkọta ihe atụ Java…</string>
     <string name="lesson_dexing">Na-atụgharị atụ na DEX…</string>
     <string name="lesson_executing">Ọmụmaatụ na-agba ọsọ…</string>
     <string name="toast_no_build_script">Enweghị edemede arụrụ (pom.xml ma ọ bụ build.gradle)</string>
     <string name="toast_build_script_required">pom.xml ma ọ bụ build.gradle chọrọ</string>
     <string name="console_sync_build">▶ %1$s: nbudata ndabere…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: chịkọta + ọsọ…</string>
     <string name="lib_already_present">Ekwuputala %1$s</string>
     <string name="settings_ast_highlighting">AST dabeere na syntax na-akọwapụta</string>
@@ -1265,9 +1254,6 @@ Na-emegharị: %7$s</string>
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Akwadoghị debugging maka Java SE 21</string>
-    <string name="debug_javase_unsupported_msg">Debugging na-arụ ọrụ na gam akporo Dalvik (Java 8–17). Ọrụ Java SE 21 na-agba ọsọ na OpenJDK nwe obodo.\n\nBiko jiri Gbaa ọsọ (Run) ma ọ bụ gbanwee gaa na Java 8–17.</string>
-    <string name="debug_javase_unsupported_banner">⚠ Akwadoghị debugging maka Java SE 21. Gbanwee gaa na Java 8–17 ma ọ bụ jiri Gbaa ọsọ.</string>
     <string name="btn_run_instead">Gbaa ọsọ kama</string>
 
     <string name="settings_section_about">Banyere</string>
@@ -1318,7 +1304,6 @@ Ngwaọrụ: %5$s</string>
     <string name="settings_theme_follow_hint_night">Android nọ na ọnọdụ gbara ọchịchịrị - nhọrọ a ga-abụ isiokwu abalị gị.</string>
     <string name="settings_theme_follow_hint_day">Android nọ na ọnọdụ ọkụ - nhọrọ a ga-abụ isiokwu ụbọchị gị.</string>
     <string name="settings_theme_follow_hint_off">Otu isiokwu mgbe niile, ihe ọ bụla Android na-eme.</string>
-    <string name="run_config_env_note">A na-edobe mgbanwe dị iche iche maka ịgba ọsọ ma wepụ ya ma emesịa, ka ha ghara ịbanye na nke na-esote.</string>
     <string name="a11y_console_scroll_to_end">Pịgharịa console ka ọ kwụsị</string>
     <string name="console_autoscroll_following">Pịgharịa na akpaaka - console na-eso mpụta ọhụrụ</string>
     <string name="console_autoscroll_paused">Akwụsịchara akpaaka-pịgharịa - pịa ka ima elu na njedebe</string>
@@ -1575,10 +1560,6 @@ GitLab na Bitbucket URL na-arụ ọrụ n\'otu ụzọ ahụ.</string>
     <string name="maven_branch_repositories">Ebe nchekwa</string>
     <string name="maven_none_declared">onweghi onye ekwuputara</string>
     <string name="maven_central_implicit">Maven Central (n\'ezoghị ọnụ)</string>
-    <string name="maven_validate_deps">%1$d akwadoro ekwuputa</string>
-    <string name="maven_validate_ok">kwadoro: wulite ihe ịga nke ọma</string>
-    <string name="maven_validate_warned">kwadoro: emechara ya na ịdọ aka ná ntị</string>
-    <string name="maven_phase_no_verify">Onye wuru n\'ime ya enweghị usoro nyocha-mmekọrịta, yabụ nyochaa enweghị ike ịgba ọsọ. Jiri ule na ngwugwu.</string>
     <string name="maven_phase_no_site">Ọgbọ saịtị chọrọ ngwa mgbakwunye saịtị Maven, nke anaghị arụ ọrụ na ngwaọrụ.</string>
     <string name="maven_phase_no_deploy">Anaghị akwado ibuga na ebe nchekwa dịpụrụ adịpụ. Jiri wụnye maka ebe nchekwa mpaghara.</string>
     <string name="settings_native_section">Koodu obodo (JNI)</string>
@@ -1748,7 +1729,6 @@ GitLab na Bitbucket URL na-arụ ọrụ n\'otu ụzọ ahụ.</string>
     <string name="semantic_ready">Jụọ maka ọrụ a n\'okwu nke aka gị.</string>
     <string name="semantic_reading">Na-agụ ọrụ ahụ…</string>
     <string name="semantic_asking">Na-ajụ maka faịlụ %1$d…</string>
-    <string name="semantic_no_key">Tọọ igodo Gemini API n\'ime ntọala iji jiri ọchụchọ ọmụmụ.</string>
     <string name="semantic_no_project">Mepee ọrụ mbụ</string>
     <string name="semantic_empty_project">Enweghị ebe Java ma ọ bụ Kotlin chọtara ebe a</string>
     <string name="semantic_no_match">Ọ nweghị ihe dị n\'ọrụ a dabara nke ahụ.</string>

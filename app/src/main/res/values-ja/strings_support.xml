@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="support_project">プロジェクトを支援</string>
+    <string name="support_link_copied">ブラウザが見つかりません。リンクをコピーしました。</string>
+</resources>

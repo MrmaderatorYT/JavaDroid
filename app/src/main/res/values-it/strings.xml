@@ -292,8 +292,6 @@
     <string name="dialog_debug_evaluate_title">Valuta un\'espressione</string>
     <string name="dialog_debug_watch_title">Aggiungi un\'espressione da osservare</string>
     <string name="debug_no_variables">Nessuna variabile nello scope</string>
-    <string name="debug_no_stack">Nessuno stack di chiamate</string>
-    <string name="debug_not_debugging">Debug non attivo</string>
     <string name="menu_class_browser">Sfoglia le classi</string>
     <string name="class_browser_title">Esploratore di classi</string>
     <string name="class_browser_hint">es. System, ArrayList, okhttp3…</string>
@@ -354,9 +352,6 @@
     <string name="ai_title">Assistente IA</string>
     <string name="ai_input_hint">Chiedi qualcosa sul tuo codice…</string>
     <string name="ai_model_select">Scegli il modello IA</string>
-    <string name="ai_api_key_title">Chiave API di Gemini</string>
-    <string name="ai_api_key_message">Richiedi la tua chiave gratuita su aistudio.google.com</string>
-    <string name="ai_api_key_hint">Incolla la chiave API da aistudio.google.com</string>
     <string name="ai_loading">Sto pensando…</string>
     <string name="settings_ai_section">Impostazioni IA</string>
     <string name="settings_ai_model">Modello IA</string>
@@ -419,8 +414,7 @@
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, Startup, ProfileInstaller e i widget Material.</string>
     <string name="credits_use_android_jar">Incluso perché i tuoi progetti possano compilare contro l\'API Android sul dispositivo.</string>
     <string name="credits_java_trademark">Java™ e OpenJDK sono marchi di Oracle e/o delle sue affiliate. JavaDroid è un progetto indipendente, non affiliato a Oracle né approvato da essa.</string>
-    <string name="credits_java_no_jdk">Non è incluso alcun JDK o JVM. I sorgenti vengono compilati dall\'Eclipse Compiler for Java, convertiti in DEX da D8 ed eseguiti dal runtime di Android (ART): per questo alcuni comportamenti della libreria standard differiscono da una JVM desktop.</string>
-    <string name="credits_java_android_libs">La libreria di classi a disposizione del tuo codice è quella di Android, non Java SE. Pacchetti come java.awt, javax.swing e java.rmi su Android non esistono.</string>
+    <string name="credits_java_android_libs">In modalità ART il codice dispone della libreria di classi di Android, non di Java SE: pacchetti come java.awt, javax.swing e java.rmi non ne fanno parte. La modalità Java SE 21 porta con sé la propria libreria di classi, compresi AWT e Swing.</string>
     <string name="credits_java_target_meaning">L\'impostazione della Java di destinazione stabilisce il livello dei sorgenti e dei file class passato al compilatore. Non aggiunge supporto a runtime: una funzione del linguaggio che richiede un runtime più recente continua a richiederlo.</string>
     <string name="credits_java_build_files">I file di build Gradle e Maven vengono letti, non eseguiti. JavaDroid li analizza per ricavarne dipendenze e struttura delle cartelle, poi compila con la propria pipeline: sul dispositivo non gira alcun demone Gradle.</string>
     <string name="open_with_label">Apri in JavaDroid</string>
@@ -483,10 +477,7 @@
     <string name="find_scope_hint">Cerca in tutti i file…</string>
     <string name="debug_breakpoint_set">● Breakpoint alla riga %1$d</string>
     <string name="debug_breakpoint_removed">○ Breakpoint rimosso alla riga %1$d</string>
-    <string name="debug_no_watch">Nessuna espressione osservata.\nTocca «+ Aggiungi» per inserirne una.</string>
-    <string name="debug_java_only">Il debug supporta solo i file .java</string>
     <string name="debug_starting">▶ Avvio della sessione di debug…</string>
-    <string name="debug_file_label">File: %1$s</string>
     <string name="debug_breakpoints_label">Breakpoint: %1$d</string>
     <string name="breakpoint_dialog_title">Breakpoint alla riga %1$d</string>
     <string name="breakpoint_condition_hint">condizione, es. i == 5</string>
@@ -975,13 +966,12 @@
     <string name="lesson_clear_output">Svuota l\'output</string>
     <string name="lesson_hide_output">Nascondi l\'output</string>
     <string name="lesson_no_output">Il programma è terminato senza output.</string>
-    <string name="lesson_compiling">Compilazione dell\'esempio Java 8…</string>
+    <string name="lesson_compiling">Compilazione dell\'esempio Java…</string>
     <string name="lesson_dexing">Conversione dell\'esempio in DEX…</string>
     <string name="lesson_executing">Esecuzione dell\'esempio…</string>
     <string name="toast_no_build_script">Nessuno script di build (pom.xml o build.gradle)</string>
     <string name="toast_build_script_required">Serve un pom.xml o un build.gradle</string>
     <string name="console_sync_build">▶ %1$s: download delle dipendenze…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: compilazione ed esecuzione…</string>
     <string name="lib_already_present">%1$s è già dichiarata</string>
     <string name="settings_ast_highlighting">Evidenziazione basata su AST</string>
@@ -1165,9 +1155,6 @@
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Il debug non è supportato per Java SE 21</string>
-    <string name="debug_javase_unsupported_msg">Il debug interattivo (breakpoint, controllo variabili) è basato su Android Dalvik (Java 8–17). I progetti Java SE 21 vengono eseguiti su OpenJDK nativo senza strumentazione Dalvik.\n\nUsa Esegui o passa a Java 8–17.</string>
-    <string name="debug_javase_unsupported_banner">⚠ Debug non supportato per Java SE 21. Passa a Java 8–17 o usa Esegui.</string>
     <string name="btn_run_instead">Esegui invece</string>
 
     <string name="settings_section_about">Informazioni</string>
@@ -1689,7 +1676,6 @@
     <string name="settings_theme_follow_hint_night">Android è in modalità scura — questa scelta diventa il tema notturno.</string>
     <string name="settings_theme_follow_hint_day">Android è in modalità chiara — questa scelta diventa il tema diurno.</string>
     <string name="settings_theme_follow_hint_off">Un solo tema sempre, qualunque cosa faccia Android.</string>
-    <string name="run_config_env_note">Le variabili valgono per l\'esecuzione e vengono rimosse dopo, così non passano a quella successiva.</string>
     <string name="db_menu_schema">Schema</string>
     <string name="schema_title">Schema del database</string>
     <string name="schema_loading">Lettura dello schema…</string>
@@ -1704,7 +1690,6 @@
     <string name="semantic_ready">Chiedi del progetto con parole tue.</string>
     <string name="semantic_reading">Lettura del progetto…</string>
     <string name="semantic_asking">Richiesta su %1$d file…</string>
-    <string name="semantic_no_key">Imposta una chiave API Gemini nelle impostazioni per usare la ricerca semantica.</string>
     <string name="semantic_no_project">Apri prima un progetto</string>
     <string name="semantic_empty_project">Nessun sorgente Java o Kotlin qui</string>
     <string name="semantic_no_match">In questo progetto non c\'è nulla di pertinente.</string>
@@ -1749,10 +1734,6 @@
     <string name="maven_branch_repositories">Repository</string>
     <string name="maven_none_declared">niente di dichiarato</string>
     <string name="maven_central_implicit">Maven Central (implicito)</string>
-    <string name="maven_validate_deps">%1$d dipendenze dichiarate</string>
-    <string name="maven_validate_ok">validate: BUILD SUCCESS</string>
-    <string name="maven_validate_warned">validate: terminato con avvisi</string>
-    <string name="maven_phase_no_verify">Il builder integrato non ha una fase integration-test, quindi verify non può essere eseguito. Usa test e package.</string>
     <string name="maven_phase_no_site">La generazione del sito richiede il plugin site di Maven, che sul dispositivo non viene eseguito.</string>
     <string name="maven_phase_no_deploy">Il deploy su un repository remoto non è supportato. Usa install per il repository locale.</string>
     <string name="pathbar_a11y">Percorso del file attivo — tocca per copiarlo</string>

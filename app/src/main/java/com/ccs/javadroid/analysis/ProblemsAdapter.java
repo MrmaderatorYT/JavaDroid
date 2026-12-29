@@ -214,6 +214,8 @@ public class ProblemsAdapter extends RecyclerView.Adapter<ProblemsAdapter.VH> {
         }
         h.message.setText(p.message);
         h.message.setTextColor(theme != null ? theme.text : 0xFFA9B7C6);
+        com.ccs.javadroid.learn.ErrorHelp.bindProblem(h.explain, p.message, p.file == null ? ""
+                : p.file.getName() + (p.line > 0 ? ":" + p.line : ""), theme);
         h.itemView.setOnClickListener(v -> {
             if (listener != null) listener.onProblemClicked(p);
         });
@@ -228,12 +230,14 @@ public class ProblemsAdapter extends RecyclerView.Adapter<ProblemsAdapter.VH> {
         final TextView severity;
         final TextView location;
         final TextView message;
+        final TextView explain;
 
         VH(View v) {
             super(v);
             severity = v.findViewById(R.id.problemSeverity);
             location = v.findViewById(R.id.problemLocation);
             message = v.findViewById(R.id.problemMessage);
+            explain = v.findViewById(R.id.problemExplain);
         }
     }
 }

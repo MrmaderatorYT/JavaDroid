@@ -26,7 +26,6 @@
     <string name="zen_mode_menu">அமைதிப் பயன்முறை (முழுத்திரை)</string>
     <string name="deps_title">சார்புகள்</string>
     <string name="menu_uml_diagram">UML வகுப்பு வரைபடம்</string>
-    <string name="run_config_title">நிரல் அளபுருக்கள்</string>
     <string name="regex_tester_title">Regex சோதனையாளர்</string>
     <string name="base64_title">Base64 குறியாக்கி</string>
     <string name="local_history_title">உள்ளூர் வரலாறு</string>

@@ -12,9 +12,6 @@ import org.objectweb.asm.Opcodes;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Method;
@@ -80,13 +77,80 @@ public final class DexRunner {
         }
     }
 
+    /** Unwinds a stopped program from inside its own println. */
+    private static final class ProgramStopped extends Error {
+        ProgramStopped() {
+            super("Run stopped", null, false, false);
+        }
+    }
+
+    /**
+     * Whether a program is still on the console, possibly one that was stopped
+     * but ignores the interrupt. Until it ends, nothing else can run on ART.
+     */
+    public static boolean isBusy() {
+        return SYSTEM_STREAM_LOCK.isLocked();
+    }
+
     public static void runDexMain(Context context, File jniLibsDir, File dexDir, String className,
                                   ProjectCompiler.Callback callback) {
         runDexMain(context, jniLibsDir, dexDir, className, callback, null, false);
     }
 
+    /** A lesson example: the arguments set for the user's projects are not for it. */
+    static void runSnippetMain(Context context, File dexDir, String className,
+                               ProjectCompiler.Callback callback) {
+        runDexMain(context, null, dexDir, className, callback, null, false, RunConfig.none());
+    }
+
+    /**
+     * Runs {@code main} on the side, as the shell does with every line typed.
+     *
+     * <p>It is not a run of its own: it takes nothing over from one in progress,
+     * and Stop has nothing to do with it.</p>
+     */
+    public static void runAside(Context context, File dexDir, String className, ProjectCompiler.Callback callback) {
+        try {
+            DexClassLoader loader = DexLoader.load(context, dexDir, null);
+            if (loader == null) throw new IllegalStateException("nothing to run in " + dexDir);
+            Method main = loader.loadClass(className).getMethod("main", String[].class);
+            if (!SYSTEM_STREAM_LOCK.tryLock(STREAM_LOCK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                ProjectCompiler.postResult(callback,
+                        context.getString(com.ccs.javadroid.R.string.run_previous_still_running));
+                return;
+            }
+            ByteArrayOutputStream printed = new ByteArrayOutputStream();
+            PrintStream out = new PrintStream(printed, true, "UTF-8");
+            PrintStream oldOut = System.out;
+            PrintStream oldErr = System.err;
+            String failure = "";
+            try {
+                System.setOut(out);
+                System.setErr(out);
+                main.invoke(null, (Object) new String[0]);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                e.getCause().printStackTrace(out);
+                failure = "Execution Exception:\n";
+            } finally {
+                System.setOut(oldOut);
+                System.setErr(oldErr);
+                SYSTEM_STREAM_LOCK.unlock();
+            }
+            ProjectCompiler.postResult(callback, failure + printed.toString("UTF-8"));
+        } catch (Throwable e) {
+            ProjectCompiler.postResult(callback, "System Error: " + e);
+        }
+    }
+
     public static void runDexMain(Context context, File jniLibsDir, File dexDir, String className,
                                   ProjectCompiler.Callback callback, File projectRoot, boolean usesSwing) {
+        runDexMain(context, jniLibsDir, dexDir, className, callback, projectRoot, usesSwing,
+                RunConfig.from(context));
+    }
+
+    private static void runDexMain(Context context, File jniLibsDir, File dexDir, String className,
+                                   ProjectCompiler.Callback callback, File projectRoot,
+                                   boolean usesSwing, RunConfig runConfig) {
         // Not reset here: Stop pressed while the project was still compiling has
         // to survive into this phase, or the program the user cancelled launches
         // anyway the moment the build finishes.
@@ -97,37 +161,13 @@ public final class DexRunner {
         final long runGeneration = RunCancellation.current();
         activeRunThread = Thread.currentThread();
         try {
-            File dexFile = new File(dexDir, "classes.dex");
-            if (!dexFile.exists()) {
+            File nativeLibDir = jniLibsDir != null ? jniLibsDir : new File(context.getCacheDir(), "jni_libs");
+            if (!nativeLibDir.exists()) nativeLibDir.mkdirs();
+            DexClassLoader cl = DexLoader.load(context, dexDir, nativeLibDir);
+            if (cl == null) {
                 ProjectCompiler.postResult(callback, "Error: classes.dex not found in " + dexDir.getAbsolutePath());
                 return;
             }
-
-            // Android 14+ (API 34+) requires read-only dex file
-            File secureDexDir = new File(context.getDir("dex", Context.MODE_PRIVATE), "run_" + System.currentTimeMillis());
-            secureDexDir.mkdirs();
-            File secureDex = new File(secureDexDir, "classes.dex");
-            try (FileInputStream fis = new FileInputStream(dexFile);
-                 FileOutputStream fos = new FileOutputStream(secureDex)) {
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = fis.read(buf)) != -1) fos.write(buf, 0, n);
-            }
-            secureDex.setReadOnly();
-
-            File nativeLibDir = jniLibsDir != null ? jniLibsDir : new File(context.getCacheDir(), "jni_libs");
-            if (!nativeLibDir.exists()) nativeLibDir.mkdirs();
-
-            File optDir = new File(secureDexDir, "opt");
-            if (optDir.exists()) deleteRecursive(optDir);
-            optDir.mkdirs();
-
-            DexClassLoader cl = new DexClassLoader(
-                    secureDex.getAbsolutePath(),
-                    optDir.getAbsolutePath(),
-                    nativeLibDir.getAbsolutePath(),
-                    context.getClassLoader()
-            );
             Class<?> cls = cl.loadClass(className);
             Method main;
             boolean takesArgs = true;
@@ -141,10 +181,16 @@ public final class DexRunner {
                     throw new NoSuchMethodException("No main(String[]) or main() method found in " + className);
                 }
             }
-            final RunConfig runConfig = RunConfig.from(context);
             final boolean verbose = new AppPreferences(context).isVerboseLoggingEnabled();
             ByteArrayOutputStream execOut = new ByteArrayOutputStream();
             OutputStream interceptor = new Utf8ConsoleOutputStream(execOut, chunk -> {
+                // A loop that ignores the interrupt still prints, and printing is
+                // where it can be ended: otherwise it would run on unseen, filling
+                // execOut until the whole app is out of memory.
+                if (!RunCancellation.isCurrent(runGeneration)
+                        && Thread.currentThread().getContextClassLoader() == cl) {
+                    throw new ProgramStopped();
+                }
                 ProjectCompiler.postOutput(callback, chunk);
                 if (verbose) Log.d("JavaDroidProgram", chunk);
             });
@@ -185,6 +231,7 @@ public final class DexRunner {
                         utilities.getMethod("configureCompatSession", long.class).invoke(null, runGeneration);
                         if (!RunCancellation.isCurrent(runGeneration) || cancelled()) throw new InterruptedException("Run stopped");
                     }
+                    if (runConfig.debugger != null) runConfig.debugger.programStarting();
                     if (takesArgs) {
                         main.invoke(null, new Object[]{runConfig.args});
                     } else {
@@ -207,7 +254,8 @@ public final class DexRunner {
                     if (usesSwing && !cancelled() && RunCancellation.isCurrent(runGeneration))
                         com.ccs.javadroid.swing.SwingBridge.forceCloseCompat();
                     if (cancelled() || (e instanceof InterruptedException)
-                            || (e.getCause() instanceof InterruptedException)) {
+                            || (e.getCause() instanceof InterruptedException)
+                            || (e.getCause() instanceof ProgramStopped)) {
                         ProjectCompiler.postResult(callback, stoppedMessage(context));
                     } else {
                         e.printStackTrace(ps);
@@ -215,6 +263,7 @@ public final class DexRunner {
                         ProjectCompiler.postResult(callback, "Execution Exception:\n" + execOut.toString("UTF-8"));
                     }
                 } finally {
+                    if (runConfig.debugger != null) runConfig.debugger.programEnded();
                     if (usesSwing) com.ccs.javadroid.swing.SwingBridge.endCompatSession(runGeneration);
                     currentThread.setContextClassLoader(previousLoader);
                     if (previousProjectDir == null) System.clearProperty("javadroid.projectDir");
@@ -242,133 +291,6 @@ public final class DexRunner {
         }
     }
 
-    public static void debugRunDex(Context context, String className, File dexDir,
-                                   File debugCacheDir, File jniLibsDir, ProjectCompiler.Callback callback) {
-        try {
-            File dexFile = new File(dexDir, "classes.dex");
-            if (!dexFile.exists()) {
-                ProjectCompiler.postResult(callback, "Error: classes.dex not found in " + dexDir.getAbsolutePath());
-                return;
-            }
-
-            File secureDexDir = new File(context.getDir("dex", Context.MODE_PRIVATE), "debug_" + System.currentTimeMillis());
-            secureDexDir.mkdirs();
-            File secureDex = new File(secureDexDir, "classes.dex");
-            try (FileInputStream fis = new FileInputStream(dexFile);
-                 FileOutputStream fos = new FileOutputStream(secureDex)) {
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = fis.read(buf)) != -1) fos.write(buf, 0, n);
-            }
-            secureDex.setReadOnly();
-
-            File optDir = new File(secureDexDir, "opt");
-            if (optDir.exists()) deleteRecursive(optDir);
-            optDir.mkdirs();
-
-            File nativeLibDir;
-            if (jniLibsDir != null && jniLibsDir.exists()) {
-                nativeLibDir = jniLibsDir;
-            } else {
-                nativeLibDir = NativeBuildHelper.findLatestJniLibsDir(context);
-                if (nativeLibDir == null) {
-                    nativeLibDir = new File(context.getCacheDir(), "jni_libs");
-                }
-            }
-            if (!nativeLibDir.exists()) nativeLibDir.mkdirs();
-
-            DexClassLoader cl = new DexClassLoader(
-                    secureDex.getAbsolutePath(),
-                    optDir.getAbsolutePath(),
-                    nativeLibDir.getAbsolutePath(),
-                    context.getClassLoader()
-            );
-
-            Class<?> cls = cl.loadClass(className);
-            Method main;
-            boolean takesArgs = true;
-            try {
-                main = cls.getMethod("main", String[].class);
-            } catch (NoSuchMethodException e) {
-                try {
-                    main = cls.getMethod("main");
-                    takesArgs = false;
-                } catch (NoSuchMethodException e2) {
-                    throw new NoSuchMethodException("No main(String[]) or main() method found in " + className);
-                }
-            }
-            final RunConfig runConfig = RunConfig.from(context);
-
-            ByteArrayOutputStream execOut = new ByteArrayOutputStream();
-            OutputStream interceptor = new OutputStream() {
-                private StringBuilder line = new StringBuilder();
-                @Override
-                public void write(int b) throws IOException {
-                    execOut.write(b);
-                    if (b == '\n') {
-                        line.setLength(0);
-                    } else if (b != '\r') {
-                        line.append((char) b);
-                    }
-                }
-                @Override
-                public void write(byte[] b, int off, int len) throws IOException {
-                    execOut.write(b, off, len);
-                    for (int i = off; i < off + len; i++) {
-                        if (b[i] == '\n') {
-                            line.setLength(0);
-                        } else if (b[i] != '\r') {
-                            line.append((char) b[i]);
-                        }
-                    }
-                }
-                @Override
-                public void flush() throws IOException {
-                    execOut.flush();
-                    if (line.length() > 0) {
-                        line.setLength(0);
-                    }
-                }
-            };
-            PrintStream ps = new PrintStream(interceptor, true, "UTF-8");
-            if (!SYSTEM_STREAM_LOCK.tryLock(STREAM_LOCK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                ProjectCompiler.postResult(callback,
-                        context.getString(com.ccs.javadroid.R.string.run_previous_still_running));
-                return;
-            }
-            try {
-                PrintStream oldOut = System.out;
-                PrintStream oldErr = System.err;
-                System.setOut(ps);
-                System.setErr(ps);
-                Runnable restoreEnv = runConfig.applyEnv();
-                try {
-                    if (takesArgs) {
-                        main.invoke(null, new Object[]{runConfig.args});
-                    } else {
-                        main.invoke(null);
-                    }
-                    ps.flush();
-                    ProjectCompiler.postResult(callback, execOut.toString("UTF-8"));
-                } catch (Throwable e) {
-                    Log.e("JavaDroidDebug", "Debug execution exception", e);
-                    e.printStackTrace(ps);
-                    ps.flush();
-                    ProjectCompiler.postResult(callback, "Execution Exception:\n" + execOut.toString("UTF-8"));
-                } finally {
-                    restoreEnv.run();
-                    System.setOut(oldOut);
-                    System.setErr(oldErr);
-                    ps.close();
-                }
-            } finally {
-                SYSTEM_STREAM_LOCK.unlock();
-            }
-        } catch (Throwable e) {
-            ProjectCompiler.postResult(callback, "System Error: " + e.getMessage() + "\n" + Log.getStackTraceString(e));
-        }
-    }
-
     public static String findMainClass(List<Path> classes) {
         for (Path c : classes) {
             try {
@@ -390,13 +312,5 @@ public final class DexRunner {
             } catch (Exception ignored) {}
         }
         return null;
-    }
-
-    private static void deleteRecursive(File f) {
-        if (f.isDirectory()) {
-            File[] c = f.listFiles();
-            if (c != null) for (File child : c) deleteRecursive(child);
-        }
-        f.delete();
     }
 }

@@ -27,17 +27,24 @@ public final class EcjCompiler {
 
     public static String compileEcj(File androidJar, String classpath, File outDir,
                                     String javaTarget, File... srcFiles) {
-        return compileEcjInternal(androidJar, classpath, outDir, javaTarget, false, srcFiles);
+        return compileEcjInternal(androidJar, classpath, null, outDir, javaTarget, false, srcFiles);
+    }
+
+    /** As {@link #compileEcj}, finding other classes the file uses under {@code sourceRoot}. */
+    public static String compileEcjFile(File androidJar, String classpath, File sourceRoot, File outDir,
+                                        String javaTarget, File source) {
+        return compileEcjInternal(androidJar, classpath, sourceRoot == null ? null : sourceRoot.getAbsolutePath(),
+                outDir, javaTarget, false, source);
     }
 
     /** Compile against an explicit Java SE symbol archive, without the host VM's boot classes. */
     public static String compileEcjForSymbols(File symbols, String classpath, File outDir,
                                               String javaTarget, File... srcFiles) {
-        return compileEcjInternal(symbols, classpath, outDir, javaTarget, true, srcFiles);
+        return compileEcjInternal(symbols, classpath, null, outDir, javaTarget, true, srcFiles);
     }
 
-    private static String compileEcjInternal(File androidJar, String classpath, File outDir,
-                                             String javaTarget, boolean explicitSymbols,
+    private static String compileEcjInternal(File androidJar, String classpath, String sourcePath,
+                                             File outDir, String javaTarget, boolean explicitSymbols,
                                              File... srcFiles) {
         ByteArrayOutputStream ecjOut = new ByteArrayOutputStream();
         ByteArrayOutputStream ecjErr = new ByteArrayOutputStream();
@@ -51,48 +58,36 @@ public final class EcjCompiler {
                     }
                 }
                 : new Main(outWriter, errWriter, false, null, null);
+        // Entries that are not archives only make ECJ print ZipExceptions.
+        String libraries = filterClasspath(classpath);
+        boolean hasLibraries = libraries != null && !libraries.isEmpty();
         List<String> args = new ArrayList<>();
         for (String flag : ecjVersionFlags(javaTarget)) args.add(flag);
         args.add("-proc:none");
+        if (RunConfig.debugging()) {
+            args.add("-g");
+            // Otherwise a variable nobody reads is not there to be looked at.
+            args.add("-preserveAllLocals");
+        }
         boolean isJava9OrAbove = javaTarget != null && !javaTarget.equals("1.8") && !javaTarget.startsWith("1.");
         if (isJava9OrAbove) {
             args.add("-classpath");
-            if (classpath != null && !classpath.isEmpty()) {
-                args.add(androidJar.getAbsolutePath() + File.pathSeparator + classpath);
-            } else {
-                args.add(androidJar.getAbsolutePath());
-            }
+            args.add(androidJar.getAbsolutePath() + (hasLibraries ? File.pathSeparator + libraries : ""));
         } else {
             args.add("-bootclasspath");
             args.add(androidJar.getAbsolutePath());
-            if (classpath != null && !classpath.isEmpty()) {
+            if (hasLibraries) {
                 args.add("-classpath");
-                args.add(classpath);
+                args.add(libraries);
             }
+        }
+        if (sourcePath != null) {
+            args.add("-sourcepath");
+            args.add(sourcePath);
         }
         args.add("-d");
         args.add(outDir.getAbsolutePath());
         for (File s : srcFiles) args.add(s.getAbsolutePath());
-
-        // Filter out non-jar files from classpath to suppress ZipException warnings
-        String filteredCp = filterClasspath(classpath);
-        if (filteredCp != null && !filteredCp.equals(classpath)) {
-            args.clear();
-            for (String flag : ecjVersionFlags(javaTarget)) args.add(flag);
-            args.add("-proc:none");
-            if (isJava9OrAbove) {
-                args.add("-classpath");
-                args.add(androidJar.getAbsolutePath() + File.pathSeparator + filteredCp);
-            } else {
-                args.add("-bootclasspath");
-                args.add(androidJar.getAbsolutePath());
-                args.add("-classpath");
-                args.add(filteredCp);
-            }
-            args.add("-d");
-            args.add(outDir.getAbsolutePath());
-            for (File s : srcFiles) args.add(s.getAbsolutePath());
-        }
 
         boolean ok;
         synchronized (SYSTEM_STREAM_LOCK) {

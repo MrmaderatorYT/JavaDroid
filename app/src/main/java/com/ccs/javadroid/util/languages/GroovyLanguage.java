@@ -1,5 +1,18 @@
 package com.ccs.javadroid.util.languages;
 
+import android.content.Context;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import com.ccs.javadroid.completion.LanguageCompletions;
+
+import java.io.File;
+
+import io.github.rosemoe.sora.lang.completion.CompletionPublisher;
+import io.github.rosemoe.sora.text.CharPosition;
+import io.github.rosemoe.sora.text.ContentReference;
+
 /**
  * Groovy source ({@code .groovy}, {@code .gvy}, {@code .gy}).
  *
@@ -17,7 +30,7 @@ public class GroovyLanguage extends RuleBasedLanguage {
             "package", "private", "protected", "public", "return", "short", "static", "strictfp",
             "super", "switch", "synchronized", "this", "threadsafe", "throw", "throws",
             "trait", "transient", "true", "try", "var", "void", "volatile", "while",
-            "it", "println", "print", "each", "with", "collect", "findAll", "inject"
+            "it"
     };
 
     private static final LexicalRules RULES = LexicalRules.builder(KEYWORDS)
@@ -29,9 +42,19 @@ public class GroovyLanguage extends RuleBasedLanguage {
             .charLiteral(LexicalRules.CharLiteral.NONE)
             .annotations()
             .extraSymbolChars("_$")
+            .words(LexicalRules.Words.TYPED)
             .build();
 
     public GroovyLanguage() {
         super(RULES, KEYWORDS);
+    }
+
+    @Override
+    protected boolean complete(@NonNull Context appContext, @Nullable File file, @Nullable File projectRoot,
+                               @NonNull ContentReference content, @NonNull CharPosition position,
+                               @NonNull CompletionPublisher publisher) {
+        LanguageCompletions.script(appContext, file, projectRoot, false,
+                content, position, publisher);
+        return true;
     }
 }

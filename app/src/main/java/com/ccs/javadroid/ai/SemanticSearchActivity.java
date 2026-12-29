@@ -109,10 +109,10 @@ public class SemanticSearchActivity extends AppCompatActivity {
         // trip and a decrypt — not something the first frame should wait on.
         // Until it comes back the status line keeps its neutral text.
         new Thread(() -> {
-            if (GeminiService.hasApiKey(this)) return;
+            if (new AiSettings(this).isReady()) return;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                status.setText(R.string.semantic_no_key);
+                status.setText(R.string.semantic_not_set_up);
             });
         }).start();
     }
@@ -124,8 +124,8 @@ public class SemanticSearchActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.semantic_no_project, Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!GeminiService.hasApiKey(this)) {
-            status.setText(R.string.semantic_no_key);
+        if (!new AiSettings(this).isReady()) {
+            status.setText(R.string.semantic_not_set_up);
             return;
         }
 
@@ -153,7 +153,7 @@ public class SemanticSearchActivity extends AppCompatActivity {
 
             runOnUiThread(() -> status.setText(getString(R.string.semantic_asking, digest.size())));
 
-            GeminiService.quickPrompt(this, prompt, new GeminiService.ResponseCallback() {
+            new AiClient(this).ask("", java.util.Collections.singletonList(new ChatMessage(prompt, true)), new AiClient.Answer<String>() {
                 @Override
                 public void onSuccess(String response) {
                     runOnUiThread(() -> render(response, digest));

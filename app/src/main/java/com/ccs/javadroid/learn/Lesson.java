@@ -52,6 +52,14 @@ public final class Lesson {
         return content[lang];
     }
 
+    /** Як {@link #content}, але прочитане не лишається в пам'яті. */
+    List<LessonBlock> readContent(int lang) {
+        synchronized (this) {
+            if (content[lang] != null) return content[lang];
+        }
+        return contentLoader == null ? content(lang) : contentLoader.load(lang);
+    }
+
     interface ContentLoader {
         List<LessonBlock> load(int language);
     }

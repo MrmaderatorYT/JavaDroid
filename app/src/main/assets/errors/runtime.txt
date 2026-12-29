@@ -1,0 +1,519 @@
+# Exceptions and errors thrown while a program runs. Same format as compile.txt.
+# The message to match is the header of the trace: "java.lang.Foo: text".
+# HotSpot and ART word the same exception differently, hence two "match" lines.
+
+[npe-call]
+match NullPointerException: Cannot invoke "(?<call>.+?)" because .+ is null
+match NullPointerException: Attempt to invoke \w+ method '(?:[\w.$\[\]]+ )?(?<call>.+?)' on a null object reference
+lesson exceptions-idea
+uk Програма викликала `{call}` там, де об'єкта немає: змінна містить `null`.
+uk.fix Знайдіть у рядку, на який вказує траса, змінну перед крапкою. Їй не присвоїли об'єкт, або метод повернув `null`.
+uk.fix `map.get(key)` повертає `null`, якщо ключа немає: візьміть `getOrDefault`.
+uk.fix Якщо `null` тут можливий, перевірте його: `if (value != null)`.
+en The program called `{call}` where there is no object: the variable holds `null`.
+en.fix On the line the trace points to, find the variable before the dot. Nobody assigned an object to it, or a method returned `null`.
+en.fix `map.get(key)` returns `null` when the key is missing: use `getOrDefault`.
+en.fix If `null` is possible here, check for it: `if (value != null)`.
+
+[npe]
+match NullPointerException
+lesson exceptions-idea
+uk Програма звернулася до об'єкта, якого немає: змінна містить `null`. Так буває, коли поле чи елемент масиву ніхто не заповнив.
+uk.fix Знайдіть у рядку, на який вказує траса, змінну зі значенням `null`.
+uk.fix Масив об'єктів спершу повний `null`: створіть кожен елемент через `new`.
+uk.fix `Integer` зі значенням `null` не можна перетворити на `int`.
+en The program used an object that is not there: the variable holds `null`. It happens when nobody has filled in a field or an array element.
+en.fix On the line the trace points to, find the variable that is `null`.
+en.fix An array of objects starts out full of `null`: create each element with `new`.
+en.fix An `Integer` that is `null` cannot become an `int`.
+
+[array-index]
+match ArrayIndexOutOfBoundsException: Index (?<index>-?\d+) out of bounds for length (?<length>\d+)
+match ArrayIndexOutOfBoundsException: length=(?<length>\d+); index=(?<index>-?\d+)
+lesson arrays-basics
+uk Ви звернулися до елемента {index}, а в масиві їх {length}. Лік починається з нуля, тож останній елемент має номер на одиницю менший за довжину.
+uk.fix У циклі пишіть `i < array.length`, а не `i <= array.length`.
+uk.fix Перевірте, звідки взявся номер {index}.
+en You asked for element {index}, and the array has {length}. Counting starts at zero, so the last element's number is one less than the length.
+en.fix In a loop write `i < array.length` and not `i <= array.length`.
+en.fix Check where the number {index} came from.
+
+[string-index]
+match StringIndexOutOfBoundsException
+lesson strings-immutability
+uk Ви взяли символ або частину рядка за його межами. Перший символ має номер 0, останній — `text.length() - 1`.
+uk.fix Перед `charAt` і `substring` перевірте довжину рядка: він може бути й порожнім.
+uk.fix `indexOf` повертає `-1`, якщо нічого не знайшов: перевірте це перед `substring`.
+en You took a character or a part of a string beyond its ends. The first character has number 0, the last `text.length() - 1`.
+en.fix Before `charAt` and `substring`, check the length: the string may even be empty.
+en.fix `indexOf` returns `-1` when it finds nothing: check for that before `substring`.
+
+[list-index]
+match IndexOutOfBoundsException: Index:? (?<index>-?\d+)(?: out of bounds for length |, Size: )(?<length>\d+)
+lesson collections-arraylist
+uk Ви звернулися до елемента {index}, а в списку їх {length}. Лік починається з нуля.
+uk.fix У циклі пишіть `i < list.size()`.
+uk.fix Новий елемент додають через `add`: `set` і `get` працюють лише з тими, що вже є.
+en You asked for element {index}, and the list has {length}. Counting starts at zero.
+en.fix In a loop write `i < list.size()`.
+en.fix Add a new element with `add`: `set` and `get` work only with those already there.
+
+[index]
+match IndexOutOfBoundsException
+lesson collections-arraylist
+uk Номер елемента виходить за межі списку, масиву чи рядка.
+uk.fix Перевірте номер: він має бути від 0 до розміру мінус один.
+en The number of the element is beyond the ends of a list, an array or a string.
+en.fix Check the number: it must be from 0 to the size minus one.
+
+[negative-size]
+match NegativeArraySizeException
+lesson arrays-basics
+uk Програма створювала масив від'ємного розміру.
+uk.fix Перевірте обчислення розміру перед `new`.
+en The program was creating an array of negative size.
+en.fix Check how the size is computed before the `new`.
+
+[array-store]
+match ArrayStoreException
+lesson generics-wildcards
+uk У масив поклали об'єкт не того типу. Масив `String[]` можна передати як `Object[]`, але класти в нього числа однаково не можна.
+uk.fix Створюйте масив того типу, який справді зберігаєте, або візьміть список.
+en An object of the wrong type was put into an array. A `String[]` can be passed as an `Object[]`, but it still takes no numbers.
+en.fix Create the array with the type you really store, or use a list.
+
+[divide-by-zero]
+match ArithmeticException: (?:/ by zero|divide by zero)
+lesson ops-arithmetic
+uk Ціле число ділили на нуль операцією `/` або `%`.
+uk.fix Перевірте дільник: `if (count != 0)`.
+uk.fix Середнє порожнього списку не існує: опрацюйте цей випадок окремо.
+en A whole number was divided by zero with `/` or `%`.
+en.fix Check the divisor: `if (count != 0)`.
+en.fix An empty list has no average: treat that case separately.
+
+[overflow]
+match ArithmeticException: (?:integer|long) overflow
+lesson types-integers
+uk Результат не вмістився в тип. Методи на кшталт `Math.addExact` повідомляють про це винятком, а звичайний `+` мовчки дав би хибне число.
+uk.fix Візьміть `long` або `BigInteger`.
+en The result did not fit into the type. Methods such as `Math.addExact` report this with an exception, while a plain `+` would silently give a wrong number.
+en.fix Use `long` or `BigInteger`.
+
+[arithmetic]
+match ArithmeticException
+lesson types-bignumbers
+uk Обчислення не має точного результату. Для `BigDecimal` так буває з нескінченним дробом, наприклад 1 / 3.
+uk.fix Зазначте точність: `a.divide(b, 10, RoundingMode.HALF_UP)`.
+en The calculation has no exact result. With `BigDecimal` this happens with an endless fraction, such as 1 / 3.
+en.fix State the precision: `a.divide(b, 10, RoundingMode.HALF_UP)`.
+
+[class-cast]
+match ClassCastException: (?:class )?(?<from>\S+) cannot be cast to (?:class )?(?<to>\S+)
+lesson patterns-instanceof
+uk Об'єкт насправді має тип `{from}`, а програма перетворювала його на `{to}`.
+uk.fix Спершу перевірте: `if (value instanceof String text) { ... }`.
+uk.fix Якщо об'єкт із колекції, зазначте її тип: `List<String>` замість `List`.
+en The object is really a `{from}`, and the program was casting it to `{to}`.
+en.fix Check first: `if (value instanceof String text) { ... }`.
+en.fix If it came from a collection, give the collection a type: `List<String>` and not `List`.
+
+[class-cast-other]
+match ClassCastException
+lesson patterns-instanceof
+uk Об'єкт має інший тип, ніж той, на який його перетворювали.
+uk.fix Спершу перевірте тип через `instanceof`.
+en The object has another type than the one it was being cast to.
+en.fix Check the type with `instanceof` first.
+
+[number-format]
+match NumberFormatException: For input string: "(?<text>.*?)"
+lesson object-wrappers
+uk Текст «{text}» не вдалося прочитати як число. Заважають пробіли, літери, кома замість крапки або порожній рядок.
+uk.fix Приберіть пробіли: `Integer.parseInt(text.trim())`.
+uk.fix Для дробів беріть `Double.parseDouble`, а роздільник — крапка.
+uk.fix Якщо текст вводить користувач, ловіть `NumberFormatException` і просіть ввести ще раз.
+en The text “{text}” could not be read as a number. Spaces, letters, a comma instead of a point or an empty string get in the way.
+en.fix Remove the spaces: `Integer.parseInt(text.trim())`.
+en.fix For fractions use `Double.parseDouble`, with a point as the separator.
+en.fix If a user types the text, catch `NumberFormatException` and ask again.
+
+[number-format-other]
+match NumberFormatException
+lesson object-wrappers
+uk Текст не вдалося прочитати як число: він порожній, дорівнює `null` або містить зайві символи.
+uk.fix Виведіть текст у лапках перед перетворенням, щоб побачити, що в ньому насправді.
+en The text could not be read as a number: it is empty, `null`, or has extra characters.
+en.fix Print the text in quotes before converting it, to see what it really holds.
+
+[input-mismatch]
+match InputMismatchException
+lesson io-char-streams
+uk `Scanner` чекав числа, а отримав щось інше. Хибне слово лишається у вводі, тож повторний `nextInt()` спіткнеться об нього ж.
+uk.fix Перевіряйте перед читанням: `if (in.hasNextInt())`.
+uk.fix Після помилки пропустіть рядок: `in.nextLine()`.
+en The `Scanner` expected a number and got something else. The wrong word stays in the input, so calling `nextInt()` again trips over it too.
+en.fix Check before reading: `if (in.hasNextInt())`.
+en.fix After a mistake skip the line: `in.nextLine()`.
+
+[optional-empty]
+match NoSuchElementException: No value present
+lesson lambda-optional
+uk З порожнього `Optional` брали значення методом `get()` або `orElseThrow()`.
+uk.fix Зазначте запасне значення: `result.orElse(...)`.
+uk.fix Або виконайте дію, лише якщо значення є: `result.ifPresent(...)`.
+en A value was taken with `get()` or `orElseThrow()` from an empty `Optional`.
+en.fix Give a fallback: `result.orElse(...)`.
+en.fix Or act only when there is a value: `result.ifPresent(...)`.
+
+[no-element]
+match NoSuchElementException
+lesson collections-overview
+uk Елементів більше немає: ітератор дійшов кінця, колекція порожня або скінчився ввід у `Scanner`.
+uk.fix Перевіряйте перед читанням: `hasNext()`, `hasNextLine()`, `isEmpty()`.
+en There are no more elements: the iterator reached the end, the collection is empty, or the `Scanner` ran out of input.
+en.fix Check before reading: `hasNext()`, `hasNextLine()`, `isEmpty()`.
+
+[concurrent-modification]
+match ConcurrentModificationException
+lesson collections-arraylist
+uk Колекцію змінили, поки цикл `for` її проходив. Зазвичай це `remove` або `add` усередині циклу по тому самому списку.
+uk.fix Видаляйте за умовою: `list.removeIf(x -> x < 0)`.
+uk.fix Або зберіть зміни в окремий список і застосуйте після циклу.
+en The collection was changed while a `for` loop was walking over it. Usually it is a `remove` or `add` inside a loop over the same list.
+en.fix Remove by condition: `list.removeIf(x -> x < 0)`.
+en.fix Or gather the changes in another list and apply them after the loop.
+
+[unsupported]
+match UnsupportedOperationException
+lesson collections-immutable
+uk Об'єкт не вміє того, про що його просять. Найчастіше це зміна незмінної колекції: `List.of(...)`, `Arrays.asList(...)`, `stream.toList()`.
+uk.fix Зробіть копію, яку можна змінювати: `new ArrayList<>(list)`.
+en The object cannot do what it was asked to. Most often an unmodifiable collection was changed: `List.of(...)`, `Arrays.asList(...)`, `stream.toList()`.
+en.fix Make a copy that can change: `new ArrayList<>(list)`.
+
+[stack-overflow]
+match StackOverflowError
+lesson errors-stackoverflow
+uk Методи викликали один одного, доки не скінчився стек. Майже завжди це рекурсія без виходу: у трасі повторюються ті самі рядки.
+uk.fix Перевірте умову зупинки: чи справді кожен виклик наближає до неї.
+uk.fix Пошукайте випадкове коло: `toString()` чи `equals()`, який викликає сам себе.
+uk.fix Дуже глибоку рекурсію перепишіть циклом.
+en Methods kept calling each other until the stack ran out. It is almost always recursion without an exit: the same lines repeat in the trace.
+en.fix Check the stopping condition: does every call really move towards it?
+en.fix Look for an accidental circle: a `toString()` or `equals()` that calls itself.
+en.fix Rewrite very deep recursion as a loop.
+
+[out-of-memory]
+match OutOfMemoryError
+lesson errors-oom
+uk Програмі не вистачило пам'яті. Або вона створила щось завелике, або збирає об'єкти в колекцію, з якої нічого не видаляє.
+uk.fix Пошукайте цикл, що додає елементи без кінця.
+uk.fix Великий файл читайте рядками, а не цілком.
+en The program ran out of memory. Either it created something too big, or it keeps gathering objects in a collection and never removes any.
+en.fix Look for a loop that adds elements without end.
+en.fix Read a large file line by line and not all at once.
+
+[class-not-found]
+match (?:NoClassDefFoundError|ClassNotFoundException)(?:: (?:Failed resolution of: L|Didn't find class ")?(?<name>[\w./$]+).*)?$
+lesson errors-linkage
+uk Під час роботи не знайшовся клас `{name}`. Компілятор міг його бачити, але до запущеної програми він не потрапив.
+uk.fix Перевірте залежності проєкту та назву класу.
+uk.fix `java.awt`, `javax.swing` і частини Java SE в режимі ART немає: виберіть цільову Java SE 21.
+en The class `{name}` was not found at run time. The compiler may have seen it, but it did not get into the running program.
+en.fix Check the project's dependencies and the name of the class.
+en.fix ART mode has no `java.awt`, `javax.swing` or some other parts of Java SE: choose Java SE 21 as the target.
+
+[no-such-member]
+match (?:NoSuchMethodError|NoSuchFieldError|AbstractMethodError|IncompatibleClassChangeError|UnsupportedClassVersionError|VerifyError|IllegalAccessError|UnsatisfiedLinkError|LinkageError)
+lesson errors-linkage
+uk Класи програми не пасують один до одного: код скомпільовано з однією версією класу чи бібліотеки, а запущено з іншою. В режимі ART так буває й тоді, коли Android не має якогось методу Java SE.
+uk.fix Зберіть проєкт заново.
+uk.fix Перевірте, чи немає двох версій однієї бібліотеки.
+uk.fix Спробуйте цільову Java SE 21, якщо методу немає в Android.
+en The program's classes do not match: the code was compiled with one version of a class or library and run with another. In ART mode it also happens when Android lacks a Java SE method.
+en.fix Rebuild the project.
+en.fix Check that there are no two versions of the same library.
+en.fix Try Java SE 21 as the target if Android does not have the method.
+
+[initializer]
+match ExceptionInInitializerError
+lesson classes-init-order
+uk Клас не вдалося підготувати до роботи: виняток стався у `static`-полі або блоці `static { }`.
+uk.fix Шукайте причину нижче в трасі, після `Caused by`.
+en A class could not be prepared for use: an exception happened in a `static` field or in a `static { }` block.
+en.fix Look for the cause further down the trace, after `Caused by`.
+
+[assertion]
+match (?:AssertionError|AssertionFailedError|ComparisonFailure)
+lesson errors-assert
+uk Перевірка не справдилася: `assert` або тест очікував одного, а програма дала інше.
+uk.fix Порівняйте очікуване й справжнє значення в повідомленні.
+uk.fix Вирішіть, що хибне: код чи саме очікування.
+en A check did not hold: an `assert` or a test expected one thing and the program gave another.
+en.fix Compare the expected and the actual value in the message.
+en.fix Decide which one is wrong: the code or the expectation.
+
+[file-not-found]
+match (?:FileNotFoundException|NoSuchFileException)(?:: (?<path>.+?)(?: \(.+\)|: open failed.*)?)?$
+lesson io-files
+uk Файл `{path}` не знайдено або до нього немає доступу. Відносний шлях рахується від робочої теки програми.
+uk.fix Виведіть повний шлях: `System.out.println(Path.of("data.txt").toAbsolutePath());`.
+uk.fix Перед читанням перевірте `Files.exists(path)`.
+uk.fix Для запису спершу створіть теку: `Files.createDirectories(...)`.
+en The file `{path}` was not found or cannot be accessed. A relative path is counted from the program's working folder.
+en.fix Print the full path: `System.out.println(Path.of("data.txt").toAbsolutePath());`.
+en.fix Check `Files.exists(path)` before reading.
+en.fix To write, create the folder first: `Files.createDirectories(...)`.
+
+[file-exists]
+match (?:FileAlreadyExistsException|DirectoryNotEmptyException)
+lesson io-files
+uk За цим шляхом уже щось є: файл існує, а його просили створити, або тека не порожня.
+uk.fix Дозвольте заміну: `StandardCopyOption.REPLACE_EXISTING`.
+uk.fix Для теки візьміть `Files.createDirectories`: він не скаржиться, якщо тека вже є.
+en Something is already at this path: the file exists and was to be created, or the folder is not empty.
+en.fix Allow replacing: `StandardCopyOption.REPLACE_EXISTING`.
+en.fix For a folder use `Files.createDirectories`: it does not complain when the folder is there.
+
+[access-denied]
+match (?:AccessDeniedException|SecurityException)
+lesson io-files
+uk Система не дозволила цю дію: немає доступу до файлу або потрібного дозволу.
+uk.fix Працюйте з файлами всередині теки проєкту.
+en The system did not allow this: there is no access to the file, or a permission is missing.
+en.fix Work with files inside the project's folder.
+
+[eof]
+match EOFException
+lesson io-byte-streams
+uk Дані скінчилися раніше, ніж програма прочитала все, що хотіла.
+uk.fix Читайте в тому самому порядку й тих самих типів, у яких записували.
+uk.fix Перевірте, чи закрили потік після запису.
+en The data ended before the program had read all it wanted.
+en.fix Read in the same order and with the same types as you wrote.
+en.fix Check that the stream was closed after writing.
+
+[not-serializable]
+match NotSerializableException(?:: (?<type>\S+))?
+lesson io-serialization
+uk Об'єкт `{type}` не можна серіалізувати: його клас не реалізує `Serializable`. Це може бути й поле всередині іншого об'єкта.
+uk.fix Додайте `implements Serializable`.
+uk.fix Поле, яке не треба зберігати, позначте `transient`.
+en The object `{type}` cannot be serialized: its class does not implement `Serializable`. It may also be a field inside another object.
+en.fix Add `implements Serializable`.
+en.fix Mark a field that need not be saved `transient`.
+
+[unknown-host]
+match (?:UnknownHostException|UnresolvedAddressException)
+lesson net-basics
+uk Ім'я сервера не вдалося перетворити на адресу: немає інтернету або в назві одрук.
+uk.fix Перевірте з'єднання й адресу. `InetAddress` та `Socket` потребують лише імені, без `https://`.
+en The server's name could not be turned into an address: there is no internet, or the name is misspelled.
+en.fix Check the connection and the address. `InetAddress` and `Socket` take only the name, without `https://`.
+
+[connect]
+match ConnectException
+lesson net-tcp
+uk За цією адресою ніхто не відповідає: сервер не запущено або порт інший.
+uk.fix Спершу запустіть сервер, потім клієнт.
+uk.fix Порівняйте номер порту в обох програмах.
+en Nobody answers at this address: the server is not running, or the port is different.
+en.fix Start the server first and then the client.
+en.fix Compare the port number in both programs.
+
+[bind]
+match BindException
+lesson net-tcp
+uk Порт уже зайнятий: можливо, ваш попередній сервер ще працює. Порти до 1024 звичайній програмі недоступні.
+uk.fix Зупиніть попередній запуск або візьміть інший порт, наприклад 8081.
+en The port is taken: your previous server may still be running. Ports below 1024 are closed to ordinary programs.
+en.fix Stop the previous run, or use another port, such as 8081.
+
+[timeout]
+match (?:SocketTimeoutException|HttpTimeoutException|HttpConnectTimeoutException|TimeoutException)
+lesson async-errors-timeouts
+uk Відповідь не надійшла за відведений час.
+uk.fix Збільште час очікування або повторіть спробу.
+uk.fix Перевірте, чи той, від кого чекають відповіді, взагалі працює.
+en No answer came within the allowed time.
+en.fix Allow more time or try again.
+en.fix Check that whoever should answer is running at all.
+
+[socket]
+match (?:SocketException|ProtocolException|SSLException|SSLHandshakeException)
+lesson net-tcp
+uk Мережеве з'єднання обірвалося або сторони не змогли домовитися.
+uk.fix Перевірте, чи не закрили сокет раніше, ніж дочитали дані.
+uk.fix Обробіть обрив у `catch (IOException e)`: у мережі це буденна подія.
+en The network connection broke, or the two sides could not agree.
+en.fix Check that the socket was not closed before the data was read.
+en.fix Handle the break in `catch (IOException e)`: on a network it is an everyday event.
+
+[io]
+match (?:IOException|UncheckedIOException)
+lesson io-files
+uk Не вдалося прочитати або записати дані: файл, мережа чи інший потік дав збій.
+uk.fix Подивіться на текст після двокрапки: там причина від системи.
+uk.fix Не користуйтеся потоком після `close()`.
+en Data could not be read or written: a file, the network or another stream failed.
+en.fix Look at the text after the colon: it gives the system's reason.
+en.fix Do not use a stream after `close()`.
+
+[interrupted]
+match InterruptedException
+lesson threads-interrupt
+uk Потік чекав у `sleep`, `wait` або `join`, а його попросили зупинитися. Це не збій, а прохання.
+uk.fix Завершіть роботу потоку, а якщо не можете — поновіть позначку: `Thread.currentThread().interrupt();`.
+en The thread was waiting in `sleep`, `wait` or `join` and was asked to stop. It is a request, not a failure.
+en.fix Finish the thread's work, or if you cannot, set the mark again: `Thread.currentThread().interrupt();`.
+
+[monitor-state]
+match IllegalMonitorStateException
+lesson sync-wait-notify
+uk `wait()`, `notify()` або `unlock()` викликав потік, який не тримає цього замка.
+uk.fix Викликайте `wait` і `notify` лише в `synchronized` блоці на тому самому об'єкті.
+uk.fix `unlock()` має виконувати той потік, який зробив `lock()`.
+en `wait()`, `notify()` or `unlock()` was called by a thread that does not hold the lock.
+en.fix Call `wait` and `notify` only inside a `synchronized` block on the same object.
+en.fix `unlock()` must be done by the thread that did `lock()`.
+
+[thread-state]
+match IllegalThreadStateException
+lesson threads-lifecycle
+uk Потік запустили вдруге. Об'єкт `Thread` можна запустити лише один раз, навіть якщо він уже завершився.
+uk.fix Створіть новий `Thread` або скористайтеся пулом `ExecutorService`.
+en The thread was started a second time. A `Thread` object can be started only once, even after it has finished.
+en.fix Create a new `Thread`, or use an `ExecutorService` pool.
+
+[rejected]
+match RejectedExecutionException
+lesson async-threadpool
+uk Пул не прийняв задачу: його вже зупинили або черга переповнена.
+uk.fix Викликайте `shutdown()` лише тоді, коли всі задачі передано.
+en The pool did not take the task: it has been shut down already, or its queue is full.
+en.fix Call `shutdown()` only after every task has been submitted.
+
+[execution]
+match (?:ExecutionException|CompletionException|CancellationException)
+lesson async-errors-timeouts
+uk Задача в іншому потоці закінчилася винятком або її скасували. Сама причина — всередині цього винятку.
+uk.fix Візьміть справжню причину через `e.getCause()`.
+en A task in another thread ended with an exception or was cancelled. The real reason is inside this exception.
+en.fix Get the real reason with `e.getCause()`.
+
+[date-parse]
+match DateTimeParseException
+lesson time-duration-format
+uk Текст не схожий на дату в очікуваному форматі. Без вказівок `LocalDate.parse` розуміє лише `2026-03-08`.
+uk.fix Опишіть свій формат: `DateTimeFormatter.ofPattern("dd.MM.yyyy")`.
+en The text does not look like a date in the expected format. Without instructions `LocalDate.parse` understands only `2026-03-08`.
+en.fix Describe your format: `DateTimeFormatter.ofPattern("dd.MM.yyyy")`.
+
+[date]
+match (?:DateTimeException|UnsupportedTemporalTypeException|ZoneRulesException)
+lesson time-local
+uk Такої дати чи часу немає або цей тип їх не зберігає. Наприклад, 30 лютого або години в `LocalDate`.
+uk.fix Перевірте числа: місяці рахують від 1 до 12.
+uk.fix Для дати з часом візьміть `LocalDateTime`.
+en There is no such date or time, or this type does not hold it. For example, 30 February, or hours in a `LocalDate`.
+en.fix Check the numbers: months go from 1 to 12.
+en.fix For a date with a time use `LocalDateTime`.
+
+[format]
+match (?:IllegalFormat\w*Exception|\w+Format(?:Flags|Conversion|Argument|Precision|Width)\w*Exception|DuplicateFormatFlagsException)
+lesson strings-formatting
+uk Шаблон у `printf` чи `String.format` не відповідає аргументам: `%d` потребує цілого числа, `%f` — дробового, `%s` приймає будь-що.
+uk.fix Порівняйте кількість і типи позначок з аргументами.
+uk.fix Щоб надрукувати сам знак відсотка, пишіть `%%`.
+en The pattern in `printf` or `String.format` does not match the arguments: `%d` needs a whole number, `%f` a fraction, `%s` takes anything.
+en.fix Compare the number and types of the marks with the arguments.
+en.fix To print the percent sign itself, write `%%`.
+
+[regex]
+match PatternSyntaxException
+lesson strings-regex
+uk У регулярному виразі помилка: незакрита дужка або знак на кшталт `*`, перед яким нічого немає.
+uk.fix Щоб шукати сам знак, поставте перед ним `\\` або скористайтеся `Pattern.quote(text)`.
+en The regular expression has a mistake: an unclosed bracket, or a sign such as `*` with nothing before it.
+en.fix To look for the sign itself, put `\\` before it, or use `Pattern.quote(text)`.
+
+[enum-constant]
+match IllegalArgumentException: No enum constant (?<name>\S+)
+lesson enum-basics
+uk У переліку немає константи `{name}`. `valueOf` чекає точної назви, з тими самими великими й малими літерами.
+uk.fix Зведіть текст до потрібного вигляду: `text.trim().toUpperCase()`.
+en The enum has no constant `{name}`. `valueOf` wants the exact name, with the same upper and lower case letters.
+en.fix Bring the text to the right form: `text.trim().toUpperCase()`.
+
+[comparison-contract]
+match Comparison method violates its general contract
+lesson object-comparable
+uk Правило порівняння суперечить саме собі: наприклад, каже, що A більше за B і водночас B більше за A.
+uk.fix Порівнюйте через `Integer.compare(a, b)` або `Comparator.comparing(...)`, а не відніманням.
+uk.fix Для однакових значень повертайте 0.
+en The comparison rule contradicts itself: it says, for example, that A is greater than B and B is greater than A.
+en.fix Compare with `Integer.compare(a, b)` or `Comparator.comparing(...)` and not by subtraction.
+en.fix Return 0 for equal values.
+
+[illegal-argument]
+match IllegalArgumentException
+lesson exceptions-throw-custom
+uk Метод отримав значення, з яким не може працювати, і сам про це повідомив.
+uk.fix Прочитайте текст після двокрапки: зазвичай там сказано, що не так.
+uk.fix Знайдіть у трасі перший рядок свого коду: саме там передали хибне значення.
+en A method got a value it cannot work with and said so itself.
+en.fix Read the text after the colon: it usually tells what is wrong.
+en.fix Find the first line of your own code in the trace: that is where the wrong value was passed.
+
+[stream-reused]
+match IllegalStateException: stream has already been operated upon or closed
+lesson streams-pipeline
+uk Потік `Stream` можна пройти лише один раз, а його використали знову.
+uk.fix Створіть новий: ще раз викличте `list.stream()`.
+en A `Stream` can be walked only once, and it was used again.
+en.fix Create a new one: call `list.stream()` again.
+
+[illegal-state]
+match IllegalStateException
+lesson exceptions-throw-custom
+uk Метод викликано невчасно: об'єкт ще не готовий або вже закритий.
+uk.fix Перевірте порядок викликів і прочитайте текст після двокрапки.
+en The method was called at the wrong time: the object is not ready yet or is already closed.
+en.fix Check the order of the calls and read the text after the colon.
+
+[clone]
+match CloneNotSupportedException
+lesson object-tostring-clone
+uk Клас не дозволив копіювати себе: `clone()` працює лише з тими, хто реалізує `Cloneable`.
+uk.fix Напишіть копіювальний конструктор: це простіше й надійніше.
+en The class did not allow copying: `clone()` works only for those that implement `Cloneable`.
+en.fix Write a copy constructor: it is simpler and safer.
+
+[match]
+match MatchException
+lesson patterns-switch
+uk Жодна гілка `switch` не підійшла, хоча під час компіляції здавалося, що враховано все. Або виняток кинув сам `record`, коли його розбирали.
+uk.fix Зберіть проєкт заново: до `enum` чи `sealed` могли додати новий варіант.
+en No branch of the `switch` matched, though everything seemed covered when it was compiled. Or a `record` itself threw while it was being taken apart.
+en.fix Rebuild the project: a new variant may have been added to the `enum` or `sealed` type.
+
+[reflection]
+match (?:NoSuchMethodException|NoSuchFieldException|IllegalAccessException|InstantiationException|InaccessibleObjectException)
+lesson reflect-basics
+uk Рефлексія не знайшла члена класу з такою назвою й типами параметрів або не має до нього доступу.
+uk.fix Для закритих членів беріть `getDeclaredMethod` і `setAccessible(true)`.
+uk.fix Типи параметрів зазначайте точно: `int.class` і `Integer.class` різні.
+en Reflection did not find a member with this name and parameter types, or has no access to it.
+en.fix For private members use `getDeclaredMethod` and `setAccessible(true)`.
+en.fix State parameter types exactly: `int.class` and `Integer.class` differ.
+
+[other]
+match .
+lesson exceptions-idea
+uk Програму зупинив виняток. Перший рядок траси називає його тип і причину, а рядки `at ...` показують, хто кого викликав: від місця збою до `main`.
+uk.fix Прочитайте текст після двокрапки.
+uk.fix Знайдіть у трасі перший рядок свого коду й погляньте на цей рядок у редакторі.
+en An exception stopped the program. The first line of the trace names its type and reason, and the `at ...` lines show who called whom, from the place of failure to `main`.
+en.fix Read the text after the colon.
+en.fix Find the first line of your own code in the trace and look at that line in the editor.

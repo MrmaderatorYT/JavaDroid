@@ -141,15 +141,9 @@ public class JShellActivity extends AppCompatActivity {
 
                 ProjectCompiler.runD8DexPublic(androidJar, dexDir, classFile);
 
-                ProjectCompiler.debugRunDex(this, "JShellMain", dexDir, cacheDir, null, new ProjectCompiler.Callback() {
+                com.ccs.javadroid.tools.compilers.DexRunner.runAside(this, dexDir, "JShellMain", new ProjectCompiler.Callback() {
                     @Override public void onProgress(String msg) { appendOutput(msg + "\n"); }
-                    @Override public void onResult(String res) { 
-                        if (!res.trim().isEmpty() && !res.equals("Success")) {
-                            // res contains the full output of the run
-                            // Wait, debugRunDex gives us the result. We already append onProgress.
-                        }
-                        appendOutput("\n");
-                    }
+                    @Override public void onResult(String res) { appendOutput(res + "\n"); }
                     @Override public void onProblems(java.util.List<com.ccs.javadroid.analysis.ProblemItem> problems) {}
                 });
             } catch (Exception e) {

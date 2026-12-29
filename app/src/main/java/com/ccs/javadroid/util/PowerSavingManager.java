@@ -25,10 +25,13 @@ public final class PowerSavingManager {
     public static final int MODE_AUTO = 0;
     public static final int MODE_DISABLED = 1;
     public static final int MODE_ALWAYS_PERFORMANCE = 2;
+    /** Maximum saving, always. */
     public static final int MODE_ALWAYS_SAVING = 3;
+    public static final int MODE_MODERATE = 4;
 
     public interface Listener {
-        void onPowerSavingStateChanged(boolean powerSavingActive);
+        /** The level changed. */
+        void onPowerLevelChanged(PowerLevel level);
     }
 
     private final AppPreferences prefs;
@@ -37,11 +40,11 @@ public final class PowerSavingManager {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
 
-    private volatile boolean cachedSaving;
+    private volatile PowerLevel announced = PowerLevel.PERFORMANCE;
     private volatile boolean cachedCharging;
     private volatile int cachedBatteryLevel = 100;
     private volatile boolean cachedSystemPowerSave;
-    private volatile boolean cachedThermal;
+    private volatile int cachedThermal;
     private volatile boolean receiverRegistered;
 
     private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
@@ -98,7 +101,7 @@ public final class PowerSavingManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && powerManager != null) {
             try {
                 PowerManager.OnThermalStatusChangedListener tl = status -> {
-                    cachedThermal = status >= PowerManager.THERMAL_STATUS_MODERATE;
+                    cachedThermal = status;
                     recomputeState();
                 };
                 powerManager.addThermalStatusListener(tl);
@@ -151,7 +154,7 @@ public final class PowerSavingManager {
     }
 
     private synchronized void recomputeState() {
-        if (powerManager != null && prefs.isPowerSavingRespectSystem()) {
+        if (powerManager != null) {
             try {
                 cachedSystemPowerSave = powerManager.isPowerSaveMode();
             } catch (Throwable ignored) {}
@@ -159,40 +162,22 @@ public final class PowerSavingManager {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && powerManager != null) {
             try {
-                cachedThermal = powerManager.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE;
+                cachedThermal = powerManager.getCurrentThermalStatus();
             } catch (Throwable ignored) {}
         }
 
-        boolean previous = cachedSaving;
-        int mode = getMode();
-        boolean newSaving;
-        switch (mode) {
-            case MODE_DISABLED:
-            case MODE_ALWAYS_PERFORMANCE:
-                newSaving = false;
-                break;
-            case MODE_ALWAYS_SAVING:
-                newSaving = true;
-                break;
-            case MODE_AUTO:
-            default:
-                newSaving = cachedSystemPowerSave
-                        || (!cachedCharging && cachedBatteryLevel < prefs.getPowerSavingBatteryThreshold())
-                        || cachedThermal;
-                break;
-        }
-
-        cachedSaving = newSaving;
-        if (previous != newSaving) {
-            notifyListeners(newSaving);
+        PowerLevel now = level();
+        if (announced != now) {
+            announced = now;
+            notifyListeners(now);
         }
     }
 
-    private void notifyListeners(boolean active) {
+    private void notifyListeners(PowerLevel level) {
         mainHandler.post(() -> {
             for (Listener l : listeners) {
                 try {
-                    l.onPowerSavingStateChanged(active);
+                    l.onPowerLevelChanged(level);
                 } catch (Throwable ignored) {}
             }
         });
@@ -211,110 +196,93 @@ public final class PowerSavingManager {
         recomputeState();
     }
 
-    public boolean isPowerSavingActive() {
+    /** How much is being given up right now. */
+    public PowerLevel level() {
         com.ccs.javadroid.profiler.PerformanceMonitor monitor =
                 com.ccs.javadroid.profiler.PerformanceMonitor.get();
-        if (monitor != null && monitor.isLowMemoryDevice()) return true;
-        int mode = getMode();
-        switch (mode) {
-            case MODE_DISABLED:
-            case MODE_ALWAYS_PERFORMANCE:
-                return false;
-            case MODE_ALWAYS_SAVING:
-                return true;
-            case MODE_AUTO:
-            default:
-                return cachedSaving;
-        }
+        if (monitor != null && monitor.isLowMemoryDevice()) return PowerLevel.MAXIMUM;
+        PowerLevel.Device device = new PowerLevel.Device();
+        device.battery = cachedBatteryLevel;
+        device.charging = cachedCharging;
+        device.systemSaver = cachedSystemPowerSave && prefs.isPowerSavingRespectSystem();
+        // THERMAL_STATUS_MODERATE and THERMAL_STATUS_SEVERE, which Android 9 does not have.
+        device.warm = cachedThermal >= 2;
+        device.hot = cachedThermal >= 3;
+        return PowerLevel.of(getMode(), device, prefs.getPowerSavingBatteryThreshold(),
+                prefs.getPowerSavingCriticalThreshold());
     }
 
-    public boolean isPerformanceMode() {
-        int mode = getMode();
-        if (mode == MODE_ALWAYS_PERFORMANCE) {
-            return true;
-        }
-        if (mode == MODE_AUTO) {
-            return !cachedSaving;
-        }
-        return false;
+    public boolean isPowerSavingActive() {
+        return level() != PowerLevel.PERFORMANCE;
+    }
+
+    /**
+     * Whether everything is allowed whatever the editor's own switches say.
+     * Not so with saving disabled: there the switches decide.
+     */
+    private boolean byOwnSwitch() {
+        return getMode() == MODE_DISABLED && level() == PowerLevel.PERFORMANCE;
+    }
+
+    private boolean runs(PowerFeature feature, boolean ownSwitch) {
+        return byOwnSwitch() ? ownSwitch : prefs.isInProfile(level(), feature);
     }
 
     public int getProblemsScanIntervalMs() {
-        if (isPowerSavingActive()) {
-            return prefs.getPowerSavingScanIntervalSec() * 1000;
+        switch (level()) {
+            case MAXIMUM:
+                return prefs.getPowerSavingScanIntervalSec() * 1000;
+            case MODERATE:
+                return Math.max(5, prefs.getPowerSavingScanIntervalSec() / 6) * 1000;
+            default:
+                return byOwnSwitch() ? 2_500 : 1_200;
         }
-        if (isPerformanceMode()) {
-            return 1_200;
-        }
-        return 2_500;
     }
 
     public boolean shouldAutoSave() {
-        if (isPowerSavingActive()) {
-            return prefs.isPsAutoSave();
-        }
-        return isPerformanceMode() ? prefs.isPerfAutoSave() : prefs.isAutoSave();
-    }
-
-    public boolean shouldAutoSearch() {
-        if (isPowerSavingActive()) {
-            return prefs.isPsAutoSearch();
-        }
-        return isPerformanceMode() ? prefs.isPerfAutoSearch() : prefs.isAutoSearchEnabled();
+        return runs(PowerFeature.AUTO_SAVE, prefs.isAutoSave());
     }
 
     public boolean shouldFormatOnSave() {
-        if (isPowerSavingActive()) {
-            return prefs.isPsFormatOnSave();
-        }
-        return isPerformanceMode() ? prefs.isPerfFormatOnSave() : prefs.isFormatOnSave();
+        return runs(PowerFeature.FORMAT_ON_SAVE, prefs.isFormatOnSave());
     }
 
-    public boolean shouldLogVerbose() {
-        if (isPowerSavingActive()) {
-            return prefs.isPsVerboseLogging();
-        }
-        return isPerformanceMode() ? prefs.isPerfVerboseLogging() : prefs.isVerboseLoggingEnabled();
-    }
-
+    /** Motion that carries no meaning: the gliding cursor and its blinking. */
     public boolean shouldReduceAnimations() {
         return isPowerSavingActive() && prefs.isPowerSavingReduceAnimations();
     }
 
-    public boolean shouldUseMinimap() {
-        if (!prefs.isMinimap()) {
-            return false;
-        }
-        if (isPowerSavingActive()) {
-            return prefs.isPsMinimap();
-        }
-        return isPerformanceMode() ? prefs.isPerfMinimap() : prefs.isMinimap();
+    public boolean shouldCapRefreshRate() {
+        return isPowerSavingActive() && prefs.isPowerSavingCapRefreshRate();
+    }
+
+    /** Whether the screen should go black until the battery is better. */
+    public boolean shouldUseBlackTheme() {
+        return level() == PowerLevel.MAXIMUM && prefs.isPowerSavingBlackTheme();
+    }
+
+    public boolean shouldUseMinimap(boolean landscape) {
+        return prefs.isMinimap(landscape) && runs(PowerFeature.MINIMAP, true);
     }
 
     public boolean shouldUseAstHighlighting() {
-        if (!prefs.isAstHighlighting()) {
-            return false;
-        }
-        if (isPowerSavingActive()) {
-            return prefs.isPsAstHighlighting();
-        }
-        return isPerformanceMode() ? prefs.isPerfAstHighlighting() : prefs.isAstHighlighting();
+        return prefs.isAstHighlighting() && runs(PowerFeature.AST_HIGHLIGHTING, true);
     }
 
     public boolean shouldRunInlayHints() {
-        if (!prefs.isInlayHintsEnabled()) return false;
-        if (isPowerSavingActive()) return prefs.isPsInlayHints();
-        return isPerformanceMode() ? prefs.isPerfInlayHints() : true;
+        return prefs.isInlayHintsEnabled() && runs(PowerFeature.INLAY_HINTS, true);
     }
 
     public boolean shouldRunGitGutter() {
-        if (isPowerSavingActive()) return prefs.isPsGitGutter();
-        return isPerformanceMode() ? prefs.isPerfGitGutter() : true;
+        return runs(PowerFeature.GIT_GUTTER, true);
     }
 
     public int getLiveMetricsIntervalMs() {
-        if (isPowerSavingActive()) return 2000;
-        return isPerformanceMode() ? 500 : 1000;
+        switch (level()) {
+            case MAXIMUM:  return 2000;
+            case MODERATE: return 1500;
+            default:       return byOwnSwitch() ? 1000 : 500;
+        }
     }
 
     public boolean shouldRunTodoScan() {
@@ -322,25 +290,6 @@ public final class PowerSavingManager {
     }
 
     public boolean shouldRunLiveProblems() {
-        if (isPowerSavingActive()) {
-            return prefs.isPsLiveProblems();
-        }
-        return isPerformanceMode() ? prefs.isPerfLiveProblems() : prefs.isLiveProblemsEnabled();
-    }
-
-    public boolean isCharging() {
-        return cachedCharging;
-    }
-
-    public int getBatteryLevel() {
-        return cachedBatteryLevel;
-    }
-
-    public boolean isSystemPowerSaveMode() {
-        return cachedSystemPowerSave;
-    }
-
-    public boolean isThermalPressure() {
-        return cachedThermal;
+        return runs(PowerFeature.LIVE_PROBLEMS, prefs.isLiveProblemsEnabled());
     }
 }

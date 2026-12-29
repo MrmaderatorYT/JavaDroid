@@ -104,9 +104,6 @@ final class EditorWorkspace {
     InlayHintsOverlay inlayOverlay1;
     InlayHintsOverlay inlayOverlay2;
 
-    /** Debug decoration for whichever pane is active; replaced when focus moves. */
-    com.ccs.javadroid.debug.DebugEditorDecorator activeEditorDecorator;
-
     /** The draggable handle between the two panes, shown only while split. */
     android.view.View editorDivider;
 

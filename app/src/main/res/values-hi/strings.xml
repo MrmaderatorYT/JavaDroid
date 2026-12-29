@@ -341,8 +341,6 @@ Root: ऐप स्टोरेज दस्तावेज़/JavaDroid/।</st
     <string name="dialog_debug_evaluate_title">अभिव्यक्ति मूल्यांकन</string>
     <string name="dialog_debug_watch_title">वॉच अभिव्यक्ति जोड़ें</string>
     <string name="debug_no_variables">कोई चर नहीं</string>
-    <string name="debug_no_stack">कोई कॉल स्टैक नहीं</string>
-    <string name="debug_not_debugging">डीबग नहीं हो रहा</string>
     <string name="menu_class_browser">कक्षाएँ ब्राउज़ करें</string>
     <string name="class_browser_title">क्लास ब्राउज़र</string>
     <string name="class_browser_hint">जैसे सिस्टम, ArrayList, okhttp3…</string>
@@ -403,9 +401,6 @@ Root: ऐप स्टोरेज दस्तावेज़/JavaDroid/।</st
     <string name="ai_title">एआई सहायक</string>
     <string name="ai_input_hint">अपने कोड के बारे में पूछें...</string>
     <string name="ai_model_select">एआई मॉडल का चयन करें</string>
-    <string name="ai_api_key_title">जेमिनी एपीआई कुंजी</string>
-    <string name="ai_api_key_message">अपनी निःशुल्क API कुंजी aistudio.google.com</string>
-    <string name="ai_api_key_hint">पर प्राप्त करें aistudio.google.com</string>
     <string name="ai_loading">सोच रहा हूँ...</string>
     <string name="settings_ai_section">एआई सेटिंग्स</string>
     <string name="settings_ai_model">एआई मॉडल</string>
@@ -468,8 +463,7 @@ Root: ऐप स्टोरेज दस्तावेज़/JavaDroid/।</st
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, स्टार्टअप, प्रोफ़ाइल इंस्टॉलर और सामग्री विजेट।</string>
     <string name="credits_use_android_jar">बंडल किया गया ताकि आपके प्रोजेक्ट डिवाइस पर Android API के विरुद्ध संकलित हो सकें।</string>
     <string name="credits_java_trademark">Java™ और OpenJDK Oracle और/या उसके सहयोगियों के ट्रेडमार्क हैं। JavaDroid एक स्वतंत्र परियोजना है, जो न तो Oracle से संबद्ध है और न ही Oracle द्वारा समर्थित है।</string>
-    <string name="credits_java_no_jdk">कोई JDK या JVM बंडल नहीं किया गया है. स्रोतों को जावा के लिए एक्लिप्स कंपाइलर द्वारा संकलित किया जाता है, D8 द्वारा DEX में परिवर्तित किया जाता है, और एंड्रॉइड के स्वयं के रनटाइम (ART) द्वारा निष्पादित किया जाता है - यही कारण है कि कुछ मानक-लाइब्रेरी व्यवहार डेस्कटॉप JVM से भिन्न होता है।</string>
-    <string name="credits_java_android_libs">आपके कोड के लिए उपलब्ध क्लास लाइब्रेरी एंड्रॉइड की है, जावा एसई की नहीं। java.awt, javax.swing और java.rmi जैसे पैकेज Android पर मौजूद नहीं हैं।</string>
+    <string name="credits_java_android_libs">ART: आपके कोड के लिए उपलब्ध क्लास लाइब्रेरी एंड्रॉइड की है, जावा एसई की नहीं। java.awt, javax.swing और java.rmi जैसे पैकेज Android पर मौजूद नहीं हैं।</string>
     <string name="credits_java_target_meaning">जावा लक्ष्य सेटिंग कंपाइलर को दिए गए स्रोत और क्लास-फ़ाइल स्तर को नियंत्रित करती है। यह रनटाइम समर्थन नहीं जोड़ता है: एक भाषा सुविधा जिसे नए रनटाइम की आवश्यकता होती है उसे अभी भी उस रनटाइम की आवश्यकता होती है।</string>
     <string name="credits_java_build_files">ग्रैडल और मेवेन बिल्ड फ़ाइलें पढ़ी जाती हैं, निष्पादित नहीं की जातीं। JavaDroid उन्हें निर्भरता और स्रोत लेआउट के लिए पार्स करता है, फिर अपनी पाइपलाइन के साथ संकलित करता है - डिवाइस पर कोई ग्रैडल डेमॉन नहीं चलता है।</string>
     <string name="open_with_label">JavaDroid में खोलें</string>
@@ -533,11 +527,7 @@ Root: ऐप स्टोरेज दस्तावेज़/JavaDroid/।</st
     <string name="find_scope_hint">सभी फ़ाइलों में खोजें…</string>
     <string name="debug_breakpoint_set">● लाइन %1$d</string>
     <string name="debug_breakpoint_removed">पर ब्रेकप्वाइंट ○ लाइन %1$d</string>
-    <string name="debug_no_watch">पर ब्रेकप्वाइंट हटा दिया गया कोई घड़ी अभिव्यक्ति नहीं।
-एक जोड़ने के लिए \'+ घड़ी जोड़ें\' टैप करें।</string>
-    <string name="debug_java_only">डीबग केवल .java फ़ाइलों का समर्थन करता है</string>
     <string name="debug_starting">▶ डिबग सत्र प्रारंभ हो रहा है…</string>
-    <string name="debug_file_label">फ़ाइल: %1$s</string>
     <string name="debug_breakpoints_label">ब्रेकप्वाइंट: %1$d</string>
     <string name="breakpoint_dialog_title">लाइन %1$d पर ब्रेकप्वाइंट</string>
     <string name="breakpoint_condition_hint">हालत, उदा. मैं == 5</string>
@@ -1049,13 +1039,12 @@ C++ स्रोतों (.cpp) के लिए बाहरी NDK.
     <string name="lesson_clear_output">साफ़ आउटपुट</string>
     <string name="lesson_hide_output">आउटपुट छुपाएं</string>
     <string name="lesson_no_output">प्रोग्राम बिना आउटपुट के ख़त्म हो गया.</string>
-    <string name="lesson_compiling">जावा 8 उदाहरण संकलित करना…</string>
+    <string name="lesson_compiling">जावा उदाहरण संकलित करना…</string>
     <string name="lesson_dexing">उदाहरण को DEX में परिवर्तित करना...</string>
     <string name="lesson_executing">चल रहा उदाहरण...</string>
     <string name="toast_no_build_script">कोई बिल्ड स्क्रिप्ट नहीं (pom.xml या build.gradle)</string>
     <string name="toast_build_script_required">pom.xml या build.gradle आवश्यक</string>
     <string name="console_sync_build">▶ %1$s: डाउनलोडिंग निर्भरताएँ…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: कंपाइल + रन…</string>
     <string name="lib_already_present">%1$s पहले से ही घोषित है</string>
     <string name="settings_ast_highlighting">एएसटी-आधारित सिंटैक्स हाइलाइटिंग</string>
@@ -1265,9 +1254,6 @@ Value %3$d · %4$s · %5$s</string>
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Java SE 21 के लिए डिबग समर्थित नहीं है</string>
-    <string name="debug_javase_unsupported_msg">इंटरैक्टिव डिबगिंग Android Dalvik (Java 8–17) पर काम करती है। Java SE 21 प्रोजेक्ट नेटिव OpenJDK पर निष्पादित होते हैं।\n\nकृपया Run का उपयोग करें या Java 8–17 पर स्विच करें।</string>
-    <string name="debug_javase_unsupported_banner">⚠ Java SE 21 के लिए डिबग समर्थित नहीं है। डिबग करने के लिए Java 8–17 पर स्विच करें या Run का उपयोग करें।</string>
     <string name="btn_run_instead">इसके बजाय चलाएं</string>
 
     <string name="settings_section_about">के बारे में</string>
@@ -1318,7 +1304,6 @@ Android: %3$s (API %4$d)
     <string name="settings_theme_follow_hint_night">एंड्रॉइड डार्क मोड में है - यह चयन आपकी रात की थीम बन जाता है।</string>
     <string name="settings_theme_follow_hint_day">एंड्रॉइड लाइट मोड में है - यह चयन आपके दिन का विषय बन जाता है।</string>
     <string name="settings_theme_follow_hint_off">हर समय एक थीम, चाहे एंड्रॉइड कुछ भी करे।</string>
-    <string name="run_config_env_note">वेरिएबल को रन के लिए सेट किया जाता है और बाद में हटा दिया जाता है, ताकि वे अगले में लीक न हो जाएं।</string>
     <string name="a11y_console_scroll_to_end">कंसोल को अंत तक स्क्रॉल करें</string>
     <string name="console_autoscroll_following">ऑटो-स्क्रॉल ऑन - कंसोल नए आउटपुट का अनुसरण करता है</string>
     <string name="console_autoscroll_paused">ऑटो-स्क्रॉल रोका गया - अंत तक जाने के लिए टैप करें</string>
@@ -1575,10 +1560,6 @@ GitLab और बिटबकेट यूआरएल उसी तरह क�
     <string name="maven_branch_repositories">भंडार</string>
     <string name="maven_none_declared">कोई भी घोषित नहीं</string>
     <string name="maven_central_implicit">मावेन सेंट्रल (अंतर्निहित)</string>
-    <string name="maven_validate_deps">%1$d निर्भरताएँ घोषित</string>
-    <string name="maven_validate_ok">सत्यापित करें: सफलता का निर्माण करें</string>
-    <string name="maven_validate_warned">सत्यापित करें: चेतावनियों के साथ समाप्त</string>
-    <string name="maven_phase_no_verify">अंतर्निहित बिल्डर में कोई एकीकरण-परीक्षण चरण नहीं है, इसलिए सत्यापन नहीं चल सकता। परीक्षण और पैकेज का प्रयोग करें.</string>
     <string name="maven_phase_no_site">साइट निर्माण के लिए मेवेन साइट प्लगइन की आवश्यकता होती है, जो डिवाइस पर नहीं चलता है।</string>
     <string name="maven_phase_no_deploy">किसी दूरस्थ रिपोजिटरी में परिनियोजन समर्थित नहीं है. स्थानीय रिपॉजिटरी के लिए इंस्टॉल का उपयोग करें।</string>
     <string name="settings_native_section">मूल कोड (जेएनआई)</string>
@@ -1748,7 +1729,6 @@ GitLab और बिटबकेट यूआरएल उसी तरह क�
     <string name="semantic_ready">प्रोजेक्ट के बारे में अपने शब्दों में पूछें.</string>
     <string name="semantic_reading">प्रोजेक्ट पढ़ना...</string>
     <string name="semantic_asking">%1$d फ़ाइलों के बारे में पूछ रहे हैं…</string>
-    <string name="semantic_no_key">सिमेंटिक खोज का उपयोग करने के लिए सेटिंग्स में जेमिनी एपीआई कुंजी सेट करें।</string>
     <string name="semantic_no_project">पहले एक प्रोजेक्ट खोलें</string>
     <string name="semantic_empty_project">यहां कोई जावा या कोटलिन स्रोत नहीं मिला</string>
     <string name="semantic_no_match">इस प्रोजेक्ट में कुछ भी उससे मेल नहीं खाता।</string>

@@ -254,7 +254,7 @@ public final class AnchoredMenu {
         // non-focusable popup is not modal by default, and the same tap would
         // otherwise also land on whatever is underneath — opening the project
         // whose menu was just dismissed, for instance.
-        window.setTouchModal(true);
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.setTouchModal(true);
         window.setElevation(dp(12));
         // Carried into the window at add time rather than applied after it
         // appears, so there is no frame in which the bars were asked for.

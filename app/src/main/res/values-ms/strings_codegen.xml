@@ -22,5 +22,4 @@
     <string name="settings_theme_follow_hint_night">Android dalam mod gelap — pilihan ini menjadi tema malam anda.</string>
     <string name="settings_theme_follow_hint_day">Android dalam mod cerah — pilihan ini menjadi tema siang anda.</string>
     <string name="settings_theme_follow_hint_off">Satu tema sepanjang masa, apa pun yang Android lakukan.</string>
-    <string name="run_config_env_note">Pemboleh ubah ditetapkan untuk larian itu dan dibuang selepasnya, jadi ia tidak bocor ke larian berikutnya.</string>
 </resources>

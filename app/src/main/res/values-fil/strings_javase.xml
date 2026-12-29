@@ -17,5 +17,4 @@
     <string name="javase_compiling">Compiling with ECJ for JDK 21…</string>
     <string name="javase_running">Running %1$s in the embedded JVM…</string>
     <string name="javase_no_sources">No Java sources found.</string>
-    <string name="problems_javase_classpath_note">Java SE 21: Live analysis currently uses the Android classpath, so standard Java SE classes may be reported as unavailable. Use the build or run result as the source of truth.</string>
 </resources>

@@ -372,8 +372,6 @@
     <string name="dialog_debug_evaluate_title">Evaluate Expression</string>
     <string name="dialog_debug_watch_title">Add Watch Expression</string>
     <string name="debug_no_variables">No variables in scope</string>
-    <string name="debug_no_stack">No call stack</string>
-    <string name="debug_not_debugging">Not debugging</string>
 
     <!-- Class Browser -->
     <string name="menu_class_browser">Browse Classes</string>
@@ -444,9 +442,6 @@
     <string name="ai_title">AI Assistant</string>
     <string name="ai_input_hint">Ask about your code…</string>
     <string name="ai_model_select">Select AI Model</string>
-    <string name="ai_api_key_title">Gemini API Key</string>
-    <string name="ai_api_key_message">Get your free API key at aistudio.google.com</string>
-    <string name="ai_api_key_hint">Paste your API key from aistudio.google.com</string>
     <string name="ai_loading">Thinking…</string>
     <string name="settings_ai_section">AI Settings</string>
     <string name="settings_ai_model">AI Model</string>
@@ -527,9 +522,8 @@
     <string name="credits_use_android_jar">Bundled so your projects can compile against the Android API on the device.</string>
 
     <string name="credits_java_trademark">Java™ and OpenJDK are trademarks of Oracle and/or its affiliates. JavaDroid is an independent project, neither affiliated with nor endorsed by Oracle.</string>
-    <string name="credits_java_no_jdk">No JDK or JVM is bundled. Sources are compiled by the Eclipse Compiler for Java, converted to DEX by D8, and executed by Android\'s own runtime (ART) — which is why some standard-library behaviour differs from a desktop JVM.</string>
     <string name="credits_java_runtime_modes">ART mode compiles with ECJ, converts classes to DEX with D8, and runs them on Android. Optional Java SE 21 mode downloads a verified OpenJDK Mobile runtime, compiles with ECJ inside that JVM, and runs ordinary .class files without D8. It is a runtime image, not a full JDK, so javac and Android APIs are not included.</string>
-    <string name="credits_java_android_libs">The class library available to your code is Android\'s, not Java SE. Packages such as java.awt, javax.swing and java.rmi do not exist on Android.</string>
+    <string name="credits_java_android_libs">In ART mode your code sees Android\'s class library, not Java SE: packages such as java.awt, javax.swing and java.rmi are not part of it. Java SE 21 mode brings its own class library, including AWT and Swing.</string>
     <string name="credits_java_target_meaning">The Java target setting controls the source and class-file level passed to the compiler. It does not add runtime support: a language feature that needs a newer runtime still needs that runtime.</string>
     <string name="credits_java_build_files">Gradle and Maven build files are read, not executed. JavaDroid parses them for dependencies and source layout, then compiles with its own pipeline — no Gradle daemon runs on the device.</string>
 
@@ -602,10 +596,7 @@
     <!-- MainActivity - Debug -->
     <string name="debug_breakpoint_set">● Breakpoint at line %1$d</string>
     <string name="debug_breakpoint_removed">○ Removed breakpoint at line %1$d</string>
-    <string name="debug_no_watch">No watch expressions.\nTap \'+ Add Watch\' to add one.</string>
-    <string name="debug_java_only">Debug only supports .java files</string>
     <string name="debug_starting">▶ Starting debug session…</string>
-    <string name="debug_file_label">File: %1$s</string>
     <string name="debug_breakpoints_label">Breakpoints: %1$d</string>
 
     <!-- MainActivity - Breakpoint dialog -->
@@ -1187,7 +1178,7 @@
     <string name="lesson_clear_output">Clear output</string>
     <string name="lesson_hide_output">Hide output</string>
     <string name="lesson_no_output">Program finished without output.</string>
-    <string name="lesson_compiling">Compiling Java 8 example…</string>
+    <string name="lesson_compiling">Compiling Java example…</string>
     <string name="lesson_dexing">Converting example to DEX…</string>
     <string name="lesson_executing">Running example…</string>
 
@@ -1197,7 +1188,6 @@
     <string name="toast_no_build_script">No build script (pom.xml or build.gradle)</string>
     <string name="toast_build_script_required">pom.xml or build.gradle required</string>
     <string name="console_sync_build">▶ %1$s: downloading dependencies…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: compile + run…</string>
     <string name="lib_already_present">%1$s is already declared</string>
 
@@ -1405,9 +1395,6 @@
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Depuração não suportada para Java SE 21</string>
-    <string name="debug_javase_unsupported_msg">A depuração interativa (pontos de interrupção, variáveis) roda no Android Dalvik (Java 8–17). Projetos Java SE 21 rodam no OpenJDK nativo sem instrumentação Dalvik.\n\nUse Executar (Run) ou mude para Java 8–17.</string>
-    <string name="debug_javase_unsupported_banner">⚠ Depuração não suportada para Java SE 21. Alterne para Java 8–17 ou use Executar.</string>
     <string name="btn_run_instead">Executar em vez disso</string>
 
     <string name="settings_section_about">About</string>

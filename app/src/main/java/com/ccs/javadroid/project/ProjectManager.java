@@ -1,12 +1,12 @@
 package com.ccs.javadroid.project;
 
 import com.ccs.javadroid.util.AppPreferences;
+import com.ccs.javadroid.util.FileEncoding;
 import android.content.Context;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.charset.Charset;
 import java.util.List;
 
 public class ProjectManager {
@@ -18,16 +18,6 @@ public class ProjectManager {
         this.context = context;
         projectRoot = new File(context.getFilesDir(), "project");
         projectRoot.mkdirs();
-    }
-
-    private String getEncoding() {
-        String encoding = new AppPreferences(context).getFileEncoding();
-        if ("UTF-8 BOM".equalsIgnoreCase(encoding)) return "UTF-8";
-        if ("UTF-16 BE BOM".equalsIgnoreCase(encoding)) return "UTF-16BE";
-        if ("UTF-16 LE BOM".equalsIgnoreCase(encoding)) return "UTF-16LE";
-        if ("Ansi".equalsIgnoreCase(encoding)) return "windows-1252";
-        // Keep old preference values readable after upgrading.
-        return encoding;
     }
 
     public void setProjectRoot(File root) {
@@ -126,28 +116,27 @@ public class ProjectManager {
     }
 
     public String readFile(File file) throws IOException {
-        byte[] bytes = java.nio.file.Files.readAllBytes(file.toPath());
-        String mode = new AppPreferences(context).getFileEncoding();
-        int offset = 0;
-        if ("UTF-8 BOM".equalsIgnoreCase(mode) && bytes.length >= 3
-                && (bytes[0] & 0xff) == 0xef && (bytes[1] & 0xff) == 0xbb && (bytes[2] & 0xff) == 0xbf) offset = 3;
-        else if (("UTF-16 BE BOM".equalsIgnoreCase(mode) || "UTF-16 LE BOM".equalsIgnoreCase(mode))
-                && bytes.length >= 2 && (((bytes[0] & 0xff) == 0xfe && (bytes[1] & 0xff) == 0xff)
-                || ((bytes[0] & 0xff) == 0xff && (bytes[1] & 0xff) == 0xfe))) offset = 2;
-        return new String(bytes, offset, bytes.length - offset, Charset.forName(getEncoding()));
+        return FileEncoding.decode(java.nio.file.Files.readAllBytes(file.toPath()),
+                new AppPreferences(context).getFileEncoding());
     }
 
     public void writeFile(File file, String content) throws IOException {
-        String mode = new AppPreferences(context).getFileEncoding();
-        byte[] body = content.getBytes(Charset.forName(getEncoding()));
-        byte[] bom = "UTF-8 BOM".equalsIgnoreCase(mode) ? new byte[]{(byte)0xef,(byte)0xbb,(byte)0xbf}
-                : "UTF-16 BE BOM".equalsIgnoreCase(mode) ? new byte[]{(byte)0xfe,(byte)0xff}
-                : "UTF-16 LE BOM".equalsIgnoreCase(mode) ? new byte[]{(byte)0xff,(byte)0xfe} : new byte[0];
-        try (FileOutputStream out = new FileOutputStream(file)) { out.write(bom); out.write(body); }
+        byte[] bytes = FileEncoding.encode(content, new AppPreferences(context).getFileEncoding(), start(file));
+        try (FileOutputStream out = new FileOutputStream(file)) { out.write(bytes); }
         // Every route that changes a file goes through here, which makes it the
         // one place that reliably knows this file is no longer what the last
         // analysis read. Only this file is dropped — the rest of the project did
         // not change.
         com.ccs.javadroid.analysis.ProblemsWorkspaceAnalyzer.invalidateFile(file);
+    }
+
+    /** The first bytes of a file, where an encoding leaves its mark; null when there is no file. */
+    private static byte[] start(File file) throws IOException {
+        if (!file.isFile()) return null;
+        try (java.io.InputStream in = new java.io.FileInputStream(file)) {
+            byte[] start = new byte[3];
+            int read = Math.max(0, in.read(start));
+            return java.util.Arrays.copyOf(start, read);
+        }
     }
 }

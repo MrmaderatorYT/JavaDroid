@@ -26,7 +26,6 @@
     <string name="zen_mode_menu">Mod zen (skrin penuh)</string>
     <string name="deps_title">Kebergantungan</string>
     <string name="menu_uml_diagram">Rajah kelas UML</string>
-    <string name="run_config_title">Argumen program</string>
     <string name="regex_tester_title">Penguji regex</string>
     <string name="base64_title">Pengekod Base64</string>
     <string name="local_history_title">Sejarah setempat</string>

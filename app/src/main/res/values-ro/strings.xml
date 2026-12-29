@@ -269,8 +269,6 @@
     <string name="dialog_debug_evaluate_title">Evaluează Expresia</string>
     <string name="dialog_debug_watch_title">Adaugă Expresie de Monitorizare</string>
     <string name="debug_no_variables">Nicio variabilă în scope</string>
-    <string name="debug_no_stack">Nicio stivă de apeluri</string>
-    <string name="debug_not_debugging">Nu se depanează</string>
     <string name="menu_class_browser">Explorează Clase</string>
     <string name="class_browser_title">Explorator de Clase</string>
     <string name="class_browser_hint">ex. System, ArrayList, okhttp3…</string>
@@ -331,9 +329,6 @@
     <string name="ai_title">Asistent AI</string>
     <string name="ai_input_hint">Întreabă despre codul tău…</string>
     <string name="ai_model_select">Selectează Model AI</string>
-    <string name="ai_api_key_title">Cheie API Gemini</string>
-    <string name="ai_api_key_message">Obține cheia API gratuită la aistudio.google.com</string>
-    <string name="ai_api_key_hint">Lipește cheia API de la aistudio.google.com</string>
     <string name="ai_loading">Se gândește…</string>
     <string name="settings_ai_section">Setări AI</string>
     <string name="settings_ai_model">Model AI</string>
@@ -386,10 +381,7 @@
     <string name="find_scope_hint">Caută în toate fișierele…</string>
     <string name="debug_breakpoint_set">● Punct de întrerupere la linia %1$d</string>
     <string name="debug_breakpoint_removed">○ Punct de întrerupere eliminat la linia %1$d</string>
-    <string name="debug_no_watch">Nicio expresie de monitorizare.\nApasă \'+ Add Watch\' pentru a adăuga una.</string>
-    <string name="debug_java_only">Depanarea acceptă doar fișiere .java</string>
     <string name="debug_starting">▶ Se pornește sesiunea de depanare…</string>
-    <string name="debug_file_label">Fișier: %1$s</string>
     <string name="debug_breakpoints_label">Puncte de întrerupere: %1$d</string>
     <string name="breakpoint_dialog_title">Punct de întrerupere la linia %1$d</string>
     <string name="breakpoint_condition_hint">condiție, ex. i == 5</string>
@@ -945,8 +937,7 @@
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, Startup, ProfileInstaller și widgeturile Material.</string>
     <string name="credits_use_android_jar">Inclus pentru ca proiectele tale să poată compila cu API-ul Android chiar pe dispozitiv.</string>
     <string name="credits_java_trademark">Java™ și OpenJDK sunt mărci ale Oracle și/sau ale afiliaților săi. JavaDroid este un proiect independent, care nu este afiliat cu Oracle și nici aprobat de aceasta.</string>
-    <string name="credits_java_no_jdk">Nu este inclus niciun JDK sau JVM. Sursele sunt compilate de Eclipse Compiler for Java, convertite în DEX de D8 și rulate de mediul propriu Android (ART) — de aceea unele comportamente ale bibliotecii standard diferă de o JVM de desktop.</string>
-    <string name="credits_java_android_libs">Biblioteca de clase disponibilă codului tău este cea Android, nu Java SE. Pachete precum java.awt, javax.swing și java.rmi nu există pe Android.</string>
+    <string name="credits_java_android_libs">În modul ART, codul tău folosește biblioteca de clase Android, nu Java SE: pachete precum java.awt, javax.swing și java.rmi nu fac parte din ea. Modul Java SE 21 are propria bibliotecă de clase, inclusiv AWT și Swing.</string>
     <string name="credits_java_target_meaning">Setarea versiunii Java țintă stabilește nivelul surselor și al fișierelor class transmis compilatorului. Nu adaugă suport la execuție: o funcție a limbajului care are nevoie de un mediu mai nou continuă să aibă nevoie de el.</string>
     <string name="credits_java_build_files">Fișierele de build Gradle și Maven sunt citite, nu executate. JavaDroid le analizează pentru dependențe și structura surselor, apoi compilează cu propriul flux — pe dispozitiv nu rulează niciun daemon Gradle.</string>
     <string name="open_with_label">Deschide în JavaDroid</string>
@@ -975,13 +966,12 @@
     <string name="lesson_clear_output">Golește ieșirea</string>
     <string name="lesson_hide_output">Ascunde ieșirea</string>
     <string name="lesson_no_output">Programul s-a încheiat fără ieșire.</string>
-    <string name="lesson_compiling">Se compilează exemplul Java 8…</string>
+    <string name="lesson_compiling">Se compilează exemplul Java…</string>
     <string name="lesson_dexing">Se convertește exemplul în DEX…</string>
     <string name="lesson_executing">Se rulează exemplul…</string>
     <string name="toast_no_build_script">Niciun script de build (pom.xml sau build.gradle)</string>
     <string name="toast_build_script_required">Este necesar un pom.xml sau un build.gradle</string>
     <string name="console_sync_build">▶ %1$s: se descarcă dependențele…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: compilare și rulare…</string>
     <string name="lib_already_present">%1$s este deja declarată</string>
     <string name="settings_ast_highlighting">Evidențiere pe bază de AST</string>
@@ -1165,9 +1155,6 @@
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Depanarea nu este acceptată pentru Java SE 21</string>
-    <string name="debug_javase_unsupported_msg">Depanarea interactivă (puncte de întrerupere, variabile) funcționează pe Android Dalvik (Java 8–17). Proiectele Java SE 21 rulează pe OpenJDK nativ fără instrumentare Dalvik.\n\nFolosiți Rulare sau comutați la Java 8–17.</string>
-    <string name="debug_javase_unsupported_banner">⚠ Depanarea nu este acceptată pentru Java SE 21. Comutați la Java 8–17 sau folosiți Rulare.</string>
     <string name="btn_run_instead">Rulează în schimb</string>
 
     <string name="settings_section_about">Despre</string>
@@ -1690,7 +1677,6 @@
     <string name="settings_theme_follow_hint_night">Android este în modul întunecat — această alegere devine tema de noapte.</string>
     <string name="settings_theme_follow_hint_day">Android este în modul luminos — această alegere devine tema de zi.</string>
     <string name="settings_theme_follow_hint_off">O singură temă mereu, indiferent ce face Android.</string>
-    <string name="run_config_env_note">Variabilele sunt setate pentru rulare și eliminate după, ca să nu treacă la următoarea.</string>
     <string name="db_menu_schema">Schemă</string>
     <string name="schema_title">Schema bazei de date</string>
     <string name="schema_loading">Se citește schema…</string>
@@ -1705,7 +1691,6 @@
     <string name="semantic_ready">Întreabă despre proiect cu cuvintele tale.</string>
     <string name="semantic_reading">Se citește proiectul…</string>
     <string name="semantic_asking">Se întreabă despre %1$d fișiere…</string>
-    <string name="semantic_no_key">Setează o cheie API Gemini în setări pentru a folosi căutarea semantică.</string>
     <string name="semantic_no_project">Deschide mai întâi un proiect</string>
     <string name="semantic_empty_project">Nu există surse Java sau Kotlin aici</string>
     <string name="semantic_no_match">Nimic din acest proiect nu se potrivește.</string>
@@ -1754,10 +1739,6 @@
     <string name="maven_branch_repositories">Depozite</string>
     <string name="maven_none_declared">nimic declarat</string>
     <string name="maven_central_implicit">Maven Central (implicit)</string>
-    <string name="maven_validate_deps">%1$d dependențe declarate</string>
-    <string name="maven_validate_ok">validate: BUILD SUCCESS</string>
-    <string name="maven_validate_warned">validate: încheiat cu avertismente</string>
-    <string name="maven_phase_no_verify">Sistemul de build integrat nu are o fază integration-test, așa că verify nu poate rula. Folosește test și package.</string>
     <string name="maven_phase_no_site">Generarea site-ului are nevoie de pluginul Maven site, care nu rulează pe dispozitiv.</string>
     <string name="maven_phase_no_deploy">Publicarea într-un depozit la distanță nu este acceptată. Folosește install pentru depozitul local.</string>
     <string name="pathbar_a11y">Calea fișierului activ — atinge pentru a copia</string>

@@ -87,6 +87,13 @@ static void preload_directory(const char *directory, int depth) {
     closedir(dir);
 }
 
+static int is_debugged(char **argv, int argc) {
+    for (int i = 0; i < argc; i++) {
+        if (strncmp(argv[i], "-agentlib:jdwp", 14) == 0) return 1;
+    }
+    return 0;
+}
+
 static void reset_signal_handlers(void) {
     struct sigaction action;
     memset(&action, 0, sizeof(action));
@@ -224,10 +231,12 @@ Java_com_ccs_javadroid_javase_JavaSeNativeLauncher_launch(
         snprintf(path, sizeof(path), "%s/lib/%s", runtime_home, core_libraries[i]);
         open_global(path, 0);
     }
-    preload_directory(lib_dir, 0);
-
     int argc = 0;
     char **argv = to_argv(env, arguments, &argc);
+    // Before the directory is loaded, for the agent is in it.
+    if (argv != NULL && is_debugged(argv, argc)) open_global("libjdwp_locale.so", 0);
+    preload_directory(lib_dir, 0);
+
     jint result = -13;
     if (jli != NULL && jvm != NULL && argv != NULL && argc > 0) {
         JLI_Launch_func *launch = (JLI_Launch_func *) dlsym(jli, "JLI_Launch");

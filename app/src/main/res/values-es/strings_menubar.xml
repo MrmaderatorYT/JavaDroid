@@ -26,7 +26,6 @@
     <string name="zen_mode_menu">Modo Zen (pantalla completa)</string>
     <string name="deps_title">Dependencias</string>
     <string name="menu_uml_diagram">Diagrama de clases UML</string>
-    <string name="run_config_title">Argumentos del programa</string>
     <string name="regex_tester_title">Probador de regex</string>
     <string name="base64_title">Codificador Base64</string>
     <string name="local_history_title">Historial local</string>

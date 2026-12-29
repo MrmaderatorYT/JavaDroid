@@ -37,8 +37,8 @@ android {
         buildConfigField "String", "BUNDLED_GROOVY_VERSION", "\"${bundledGroovyVersion}\""
         buildConfigField "String", "BUNDLED_CLOJURE_VERSION", "\"${bundledClojureVersion}\""
 
-        versionCode 32
-        versionName '1.15.0'
+        versionCode 33
+        versionName '1.16.0'
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
@@ -72,10 +72,10 @@ android {
 
     buildTypes {
         release {
-            // Run R8 for release. Bundled compiler reflection/resource contracts
-            // are protected in proguard-rules.pro; validate the whole DEX output,
-            // not just the percentage of renamed com.ccs.javadroid classes.
-            minifyEnabled true
+            // R8 is off: with -dontshrink and -dontoptimize it only renamed classes,
+            // and took over half an hour to do it. Google Play does not need it.
+            // The rules in proguard-rules.pro are kept for whoever turns it back on.
+            minifyEnabled false
             // Deliberately left off: the app looks resources up by name —
             // getIdentifier("btnExitZenMode", …) and resStr(name, fallback) for
             // menu labels — and the shrinker cannot see those references, so it
@@ -262,6 +262,7 @@ android.applicationVariants.all { variant ->
 //     that crashes on older devices instead of failing the build here;
 //   * the original .class files are excluded from the jar so the patched
 //     sources are what actually loads.
+// One patch is there for the debugger instead: see ClassFile.java.
 // 3.46 raises the ceiling to -source 25 (3.38 stopped at 22) and drops
 // everything below 1.8, which JavaVersions.MIN_COMPILABLE mirrors.
 ext.ecjVersion = '3.46.0'
@@ -272,7 +273,10 @@ def javaSeEcjConfiguration = configurations.detachedConfiguration(
         dependencies.create("org.eclipse.jdt:ecj:${ecjVersion}"))
 
 task compileJavaSeBootstrap(type: JavaCompile) {
+    dependsOn 'patchEcjSource'
     source = fileTree(dir: 'src/javaseBootstrap/java', include: '**/*.java')
+    // The other patches work around Android, which this VM is not.
+    source file("$buildDir/generated/source/patched-ecj/org/eclipse/jdt/internal/compiler/ClassFile.java")
     destinationDirectory = file("$buildDir/intermediates/javase-bootstrap/classes")
     classpath = javaSeEcjConfiguration
     sourceCompatibility = JavaVersion.VERSION_17
@@ -282,8 +286,9 @@ task compileJavaSeBootstrap(type: JavaCompile) {
 
 task prepareJavaSeBootstrap(type: Jar) {
     dependsOn compileJavaSeBootstrap
-    from { javaSeEcjConfiguration.collect { zipTree(it) } }
+    // First, because the first of two equal names is the one kept.
     from compileJavaSeBootstrap.destinationDirectory
+    from { javaSeEcjConfiguration.collect { zipTree(it) } }
     exclude 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     destinationDirectory = file("$buildDir/generated/assets/javase")
@@ -292,6 +297,32 @@ task prepareJavaSeBootstrap(type: Jar) {
 
 // path → [ [why, exact text to find, replacement], … ]
 ext.ecjPatches = [
+    'org/eclipse/jdt/internal/compiler/ClassFile.java': [
+        [
+            // javac names them; without this the debugger shows a lambda's own
+            // parameters but none of the variables it uses from around it.
+            'captured variables of a lambda are missing from its local variable table',
+            "\t\t// used to remember the local variable with a generic type\n\t\tint genericLocalVariablesCounter = 0;\n",
+            """		if (this.codeStream.lambdaExpression != null) {
+			for (SyntheticArgumentBinding captured : this.codeStream.lambdaExpression.outerLocalVariables) {
+				if (captured.actualOuterLocalVariable == null) continue;
+				if (localContentsOffset + maxOfEntries + 10 >= this.contents.length) {
+					resizeContents(maxOfEntries + 10);
+				}
+				numberOfEntries++;
+				int capturedName = this.constantPool.literalIndex(captured.actualOuterLocalVariable.name);
+				int capturedType = this.constantPool.literalIndex(captured.type.signature());
+				for (int part : new int[] {0, code_length, capturedName, capturedType, captured.resolvedPosition}) {
+					this.contents[localContentsOffset++] = (byte) (part >> 8);
+					this.contents[localContentsOffset++] = (byte) part;
+				}
+			}
+		}
+		// used to remember the local variable with a generic type
+		int genericLocalVariablesCounter = 0;
+"""
+        ]
+    ],
     'org/eclipse/jdt/internal/compiler/util/Util.java': [
         [
             'InputStream.readAllBytes() is API 33; minSdk is 26',
@@ -484,6 +515,8 @@ task patchEcjJar(type: Jar) {
     exclude 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA', 'META-INF/*.EC', 'META-INF/SIG-*'
     // Drop exactly the types rebuilt from patched sources — ParserBasicInformation
     // and friends live in the same packages and must survive.
+    exclude 'org/eclipse/jdt/internal/compiler/ClassFile.class'
+    exclude 'org/eclipse/jdt/internal/compiler/ClassFile$*.class'
     exclude 'org/eclipse/jdt/internal/compiler/util/Util.class'
     exclude 'org/eclipse/jdt/internal/compiler/util/Util$*.class'
     exclude 'org/eclipse/jdt/internal/compiler/parser/Parser.class'
@@ -498,6 +531,10 @@ task patchEcjJar(type: Jar) {
     exclude 'org/eclipse/jdt/internal/compiler/lookup/MethodVerifier$*.class'
     exclude 'org/eclipse/jdt/internal/compiler/ast/LambdaExpression.class'
     exclude 'org/eclipse/jdt/internal/compiler/ast/LambdaExpression$*.class'
+    // Gradle does not repack the jar when only this list changes, and a class
+    // left in it is then in the app twice: a release fails to merge, a debug
+    // build takes either copy without a word.
+    inputs.property('leftOut', excludes.sort().join(' '))
 
     destinationDirectory = file("$buildDir/intermediates/patched-ecj")
     archiveFileName = 'ecj-patched.jar'

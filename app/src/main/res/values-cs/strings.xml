@@ -341,8 +341,6 @@ Root: przechowywanie aplikacji Dokumenty/JavaDroid/.</string>
     <string name="dialog_debug_evaluate_title">Oblicz wyrażenie</string>
     <string name="dialog_debug_watch_title">Dodaj wyrażenie obserwacji</string>
     <string name="debug_no_variables">Brak zmiennych w zasięgu</string>
-    <string name="debug_no_stack">Brak stosu wywołań</string>
-    <string name="debug_not_debugging">Nie w trybie debugowania</string>
     <string name="menu_class_browser">Przeglądaj zajęcia</string>
     <string name="class_browser_title">Przeglądarka klas</string>
     <string name="class_browser_hint">np. System, ArrayList, okhttp3…</string>
@@ -403,9 +401,6 @@ Root: przechowywanie aplikacji Dokumenty/JavaDroid/.</string>
     <string name="ai_title">Asystent AI</string>
     <string name="ai_input_hint">Zapytaj o swój kod…</string>
     <string name="ai_model_select">Wybierz model AI</string>
-    <string name="ai_api_key_title">Klucz API Gemini</string>
-    <string name="ai_api_key_message">Zdobądź bezpłatny klucz API na aistudio.google.com</string>
-    <string name="ai_api_key_hint">Wklej klucz API z aistudio.google.com</string>
     <string name="ai_loading">Myśląc…</string>
     <string name="settings_ai_section">Nastavení AI</string>
     <string name="settings_ai_model">Model AI</string>
@@ -477,9 +472,8 @@ Root: przechowywanie aplikacji Dokumenty/JavaDroid/.</string>
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, Startup, ProfileInstaller i widżety Material.</string>
     <string name="credits_use_android_jar">W pakiecie, dzięki czemu Twoje projekty mogą być kompilowane z interfejsem API systemu Android na urządzeniu.</string>
     <string name="credits_java_trademark">Java™ i OpenJDK są znakami towarowymi firmy Oracle i/lub jej podmiotów stowarzyszonych. JavaDroid to niezależny projekt, nie powiązany z firmą Oracle ani przez nią wspierany.</string>
-    <string name="credits_java_no_jdk">W zestawie nie ma JDK ani JVM. Źródła są kompilowane przez kompilator Eclipse dla Java, konwertowane do DEX przez D8 i wykonywane przez własne środowisko wykonawcze Androida (ART) — dlatego niektóre zachowania bibliotek standardowych różnią się od desktopowej maszyny JVM.</string>
     <string name="credits_java_runtime_modes">Tryb ART kompiluje kod za pomocą ECJ, konwertuje klasy do DEX przez D8 i uruchamia je w Androidzie. Opcjonalny tryb Java SE 21 pobiera zweryfikowane środowisko OpenJDK Mobile, uruchamia ECJ w tej JVM i wykonuje zwykłe pliki .class bez D8. Jest to obraz środowiska wykonawczego, a nie pełny JDK, dlatego nie zawiera javac ani interfejsów API Androida.</string>
-    <string name="credits_java_android_libs">Biblioteka klas dostępna dla Twojego kodu to biblioteka Androida, a nie Java SE. Pakiety takie jak java.awt, javax.swing i java.rmi nie istnieją na Androidzie.</string>
+    <string name="credits_java_android_libs">W trybie ART kod korzysta z biblioteki klas Androida, a nie Java SE: pakiety takie jak java.awt, javax.swing i java.rmi do niej nie należą. Tryb Java SE 21 ma własną bibliotekę klas, w tym AWT i Swing.</string>
     <string name="credits_java_target_meaning">Ustawienie celu Java kontroluje poziom pliku źródłowego i klasy przekazywanego do kompilatora. Nie dodaje obsługi środowiska wykonawczego: funkcja językowa wymagająca nowszego środowiska wykonawczego nadal potrzebuje tego środowiska wykonawczego.</string>
     <string name="credits_java_build_files">Soubori kompilacji Gradle i Maven są odczytywane, a nie wykonywane. JavaDroid analizuje je pod kątem zależności i układu źródła, a następnie kompiluje przy użyciu własnego potoku — na urządzeniu nie działa żaden demon Gradle.</string>
     <string name="open_with_label">Otwórz w JavaDroid</string>
@@ -543,11 +537,7 @@ Root: przechowywanie aplikacji Dokumenty/JavaDroid/.</string>
     <string name="find_scope_hint">Szukaj we wszystkich plikach…</string>
     <string name="debug_breakpoint_set">● Punkt przerwania na linii %1$d</string>
     <string name="debug_breakpoint_removed">○ Usunięto punkt przerwania na linii %1$d</string>
-    <string name="debug_no_watch">Brak wyrażeń dotyczących zegarka.
-Dotknij „+ Dodaj zegarek”, aby go dodać.</string>
-    <string name="debug_java_only">Debugowanie obsługuje tylko pliki .java</string>
     <string name="debug_starting">▶ Rozpoczęcie sesji debugowania…</string>
-    <string name="debug_file_label">Soubor: %1$s</string>
     <string name="debug_breakpoints_label">Punkty przerwania: %1$d</string>
     <string name="breakpoint_dialog_title">Punkt przerwania na linii %1$d</string>
     <string name="breakpoint_condition_hint">stan, np. ja == 5</string>
@@ -1059,13 +1049,12 @@ C++ (.cpp) wymagają zewnętrznego NDK.
     <string name="lesson_clear_output">Vymazat dane wyjściowe</string>
     <string name="lesson_hide_output">Ukryj dane wyjściowe</string>
     <string name="lesson_no_output">Program został zakończony bez wyjścia.</string>
-    <string name="lesson_compiling">Kompilowanie przykładu Java 8…</string>
+    <string name="lesson_compiling">Kompilowanie przykładu Java…</string>
     <string name="lesson_dexing">Konwersja przykładu do DEX…</string>
     <string name="lesson_executing">Bieżący przykład…</string>
     <string name="toast_no_build_script">Brak skryptu kompilacji (pom.xml lub build.gradle)</string>
     <string name="toast_build_script_required">wymagany plik pom.xml lub build.gradle</string>
     <string name="console_sync_build">▶ %1$s: pobieranie zależności…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: skompiluj + uruchom…</string>
     <string name="lib_already_present">%1$s jest już zadeklarowany</string>
     <string name="settings_ast_highlighting">Podświetlanie składni oparte na AST</string>
@@ -1275,9 +1264,6 @@ Formaty wolne od tantiem zawsze działają: wideo VP8, VP9 i AV1 z dźwiękiem V
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Ladění není podporováno pro Java SE 21</string>
-    <string name="debug_javase_unsupported_msg">Interaktivní ladění (body přerušení, sledování proměnných) běží na Android Dalvik (Java 8–17). Projekty Java SE 21 běží na nativním OpenJDK bez instrumentace Dalvik.\n\nPoužijte Spustit (Run) nebo přepněte na Java 8–17.</string>
-    <string name="debug_javase_unsupported_banner">⚠ Ladění není podporováno pro Java SE 21. Přepněte na Java 8–17 nebo použijte Spustit.</string>
     <string name="btn_run_instead">Místo toho spustit</string>
 
     <string name="settings_section_about">O</string>

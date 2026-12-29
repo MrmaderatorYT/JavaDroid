@@ -119,7 +119,7 @@ public class AstJavaAnalyzeManager extends SimpleAnalyzeManager<Void> {
     /** A style with the role's colour, weight and slant. */
     private static long styleOf(JavaToken token) {
         SemanticRole role = token.role != null ? token.role : SemanticRole.PLAIN;
-        return TextStyle.makeStyle(role.colorId, 0, role.bold, role.italic, false);
+        return TextStyle.makeStyle(role.slot.colorId, 0, role.bold, role.italic, false);
     }
 
     /** Folding regions from balanced braces, brackets and parentheses. */

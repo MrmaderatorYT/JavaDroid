@@ -341,8 +341,6 @@ Bitte verwenden Sie Syntaxhervorhebung zum Bearbeiten und kompilieren Sie auf ei
     <string name="dialog_debug_evaluate_title">Ausdruck auswerten</string>
     <string name="dialog_debug_watch_title">Watch-Ausdruck hinzufügen</string>
     <string name="debug_no_variables">Keine Variablen im Geltungsbereich</string>
-    <string name="debug_no_stack">Kein Aufrufstapel</string>
-    <string name="debug_not_debugging">Nicht im Debug-Modus</string>
     <string name="menu_class_browser">Klassen durchsuchen</string>
     <string name="class_browser_title">Klassenbrowser</string>
     <string name="class_browser_hint">z.B. System, ArrayList, okhttp3…</string>
@@ -403,9 +401,6 @@ Bitte verwenden Sie Syntaxhervorhebung zum Bearbeiten und kompilieren Sie auf ei
     <string name="ai_title">KI-Assistent</string>
     <string name="ai_input_hint">Fragen zu Ihrem Code…</string>
     <string name="ai_model_select">KI-Modell auswählen</string>
-    <string name="ai_api_key_title">Gemini API-Schlüssel</string>
-    <string name="ai_api_key_message">Holen Sie sich Ihren kostenlosen API-Schlüssel unter aistudio.google.com</string>
-    <string name="ai_api_key_hint">API-Schlüssel von aistudio.google.com einfügen</string>
     <string name="ai_loading">Wird verarbeitet…</string>
     <string name="settings_ai_section">KI-Instellingen</string>
     <string name="settings_ai_model">KI-Modell</string>
@@ -477,9 +472,8 @@ Bitte verwenden Sie Syntaxhervorhebung zum Bearbeiten und kompilieren Sie auf ei
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, Startup, ProfileInstaller und die Material-Widgets.</string>
     <string name="credits_use_android_jar">Mitgeliefert, damit deine Projekte auf dem Gerät gegen die Android-API kompilieren können.</string>
     <string name="credits_java_trademark">Java™ und OpenJDK sind Marken von Oracle und/oder seinen verbundenen Unternehmen. JavaDroid ist ein unabhängiges Projekt, weder mit Oracle verbunden noch von Oracle unterstützt.</string>
-    <string name="credits_java_no_jdk">Es ist kein JDK und keine JVM enthalten. Quelltexte werden vom Eclipse Compiler for Java kompiliert, von D8 nach DEX umgewandelt und von Androids eigener Laufzeit (ART) ausgeführt — deshalb verhält sich manches in der Standardbibliothek anders als auf einer Desktop-JVM.</string>
     <string name="credits_java_runtime_modes">Im ART-Modus kompiliert ECJ den Code, D8 wandelt Klassen in DEX um und Android führt sie aus. Der optionale Java-SE-21-Modus lädt eine überprüfte OpenJDK-Mobile-Laufzeit herunter, startet ECJ in dieser JVM und führt normale .class-Bestanden ohne D8 aus. Es handelt sich um ein Laufzeitabbild und nicht um ein vollständiges JDK; javac und Android-APIs sind daher nicht enthalten.</string>
-    <string name="credits_java_android_libs">Die Klassenbibliothek, die deinem Code zur Verfügung steht, ist die von Android, nicht Java SE. Pakete wie java.awt, javax.swing und java.rmi gibt es unter Android nicht.</string>
+    <string name="credits_java_android_libs">Im ART-Modus steht deinem Code die Klassenbibliothek von Android zur Verfügung, nicht Java SE: Pakete wie java.awt, javax.swing und java.rmi gehören nicht dazu. Der Modus Java SE 21 bringt eine eigene Klassenbibliothek mit, einschließlich AWT und Swing.</string>
     <string name="credits_java_target_meaning">Die Einstellung für die Java-Zielversion bestimmt die Quell- und Class-Bestand-Ebene, die an den Compiler übergeben wird. Sie fügt keine Laufzeitunterstützung hinzu: Ein Sprachmerkmal, das eine neuere Laufzeit braucht, braucht sie weiterhin.</string>
     <string name="credits_java_build_files">Gradle- und Maven-Builddateien werden gelesen, nicht ausgeführt. JavaDroid liest daraus Abhängigkeiten und Verzeichnisstruktur und kompiliert dann mit der eigenen Pipeline — auf dem Gerät läuft kein Gradle-Daemon.</string>
     <string name="open_with_label">In JavaDroid öffnen</string>
@@ -543,10 +537,7 @@ Bitte verwenden Sie Syntaxhervorhebung zum Bearbeiten und kompilieren Sie auf ei
     <string name="find_scope_hint">In allen Bestanden suchen…</string>
     <string name="debug_breakpoint_set">● Haltepunkt bei Zeile %1$d</string>
     <string name="debug_breakpoint_removed">○ Haltepunkt bei Zeile %1$d entfernt</string>
-    <string name="debug_no_watch">Keine Watch-Ausdrücke.\nTippen Sie auf \'+ Watch hinzufügen\' um einen hinzuzufügen.</string>
-    <string name="debug_java_only">Debuggen unterstützt nur .java-Bestanden</string>
     <string name="debug_starting">▶ Debug-Sitzung wird gestartet…</string>
-    <string name="debug_file_label">Bestand: %1$s</string>
     <string name="debug_breakpoints_label">Haltepunkte: %1$d</string>
     <string name="breakpoint_dialog_title">Haltepunkt bei Zeile %1$d</string>
     <string name="breakpoint_condition_hint">Bedingung, z.B. i == 5</string>
@@ -1058,13 +1049,12 @@ clang++ konnte für %1$s nicht ausgeführt werden: %2$s</string>
     <string name="lesson_clear_output">Ausgabe leeren</string>
     <string name="lesson_hide_output">Ausgabe ausblenden</string>
     <string name="lesson_no_output">Das Programm endete ohne Ausgabe.</string>
-    <string name="lesson_compiling">Java-8-Beispiel wird kompiliert…</string>
+    <string name="lesson_compiling">Java-Beispiel wird kompiliert…</string>
     <string name="lesson_dexing">Beispiel wird in DEX umgewandelt…</string>
     <string name="lesson_executing">Beispiel wird ausgeführt…</string>
     <string name="toast_no_build_script">Kein Build-Skript (pom.xml oder build.gradle)</string>
     <string name="toast_build_script_required">pom.xml oder build.gradle erforderlich</string>
     <string name="console_sync_build">▶ %1$s: Abhängigkeiten werden geladen…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: kompilieren und ausführen…</string>
     <string name="lib_already_present">%1$s ist bereits deklariert</string>
     <string name="settings_ast_highlighting">Syntaxhervorhebung per AST</string>
@@ -1256,9 +1246,6 @@ clang++ konnte für %1$s nicht ausgeführt werden: %2$s</string>
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Foutopsporing wordt niet ondersteund voor Java SE 21</string>
-    <string name="debug_javase_unsupported_msg">Interactieve foutopsporing (onderbrekingspunten, variabelen) werkt op Android Dalvik (Java 8–17). Java SE 21-projecten draaien op native OpenJDK zonder Dalvik-instrumentatie.\n\nGebruik Uitvoeren (Run) of schakel over naar Java 8–17.</string>
-    <string name="debug_javase_unsupported_banner">⚠ Foutopsporing niet ondersteund voor Java SE 21. Schakel over naar Java 8–17 of gebruik Uitvoeren.</string>
     <string name="btn_run_instead">In plaats daarvan uitvoeren</string>
 
     <string name="settings_section_about">Über die App</string>

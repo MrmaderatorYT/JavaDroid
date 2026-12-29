@@ -341,8 +341,6 @@ Root: przechowywanie aplikacji Dokumenty/JavaDroid/.</string>
     <string name="dialog_debug_evaluate_title">Oblicz wyrażenie</string>
     <string name="dialog_debug_watch_title">Dodaj wyrażenie obserwacji</string>
     <string name="debug_no_variables">Brak zmiennych w zasięgu</string>
-    <string name="debug_no_stack">Brak stosu wywołań</string>
-    <string name="debug_not_debugging">Nie w trybie debugowania</string>
     <string name="menu_class_browser">Przeglądaj zajęcia</string>
     <string name="class_browser_title">Przeglądarka klas</string>
     <string name="class_browser_hint">np. System, ArrayList, okhttp3…</string>
@@ -403,9 +401,6 @@ Root: przechowywanie aplikacji Dokumenty/JavaDroid/.</string>
     <string name="ai_title">Asystent AI</string>
     <string name="ai_input_hint">Zapytaj o swój kod…</string>
     <string name="ai_model_select">Wybierz model AI</string>
-    <string name="ai_api_key_title">Klucz API Gemini</string>
-    <string name="ai_api_key_message">Zdobądź bezpłatny klucz API na aistudio.google.com</string>
-    <string name="ai_api_key_hint">Wklej klucz API z aistudio.google.com</string>
     <string name="ai_loading">Myśląc…</string>
     <string name="settings_ai_section">Ustawienia AI</string>
     <string name="settings_ai_model">Model AI</string>
@@ -468,8 +463,7 @@ Root: przechowywanie aplikacji Dokumenty/JavaDroid/.</string>
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, Startup, ProfileInstaller i widżety Material.</string>
     <string name="credits_use_android_jar">W pakiecie, dzięki czemu Twoje projekty mogą być kompilowane z interfejsem API systemu Android na urządzeniu.</string>
     <string name="credits_java_trademark">Java™ i OpenJDK są znakami towarowymi firmy Oracle i/lub jej podmiotów stowarzyszonych. JavaDroid to niezależny projekt, nie powiązany z firmą Oracle ani przez nią wspierany.</string>
-    <string name="credits_java_no_jdk">W zestawie nie ma JDK ani JVM. Źródła są kompilowane przez kompilator Eclipse dla Java, konwertowane do DEX przez D8 i wykonywane przez własne środowisko wykonawcze Androida (ART) — dlatego niektóre zachowania bibliotek standardowych różnią się od desktopowej maszyny JVM.</string>
-    <string name="credits_java_android_libs">Biblioteka klas dostępna dla Twojego kodu to biblioteka Androida, a nie Java SE. Pakiety takie jak java.awt, javax.swing i java.rmi nie istnieją na Androidzie.</string>
+    <string name="credits_java_android_libs">W trybie ART kod korzysta z biblioteki klas Androida, a nie Java SE: pakiety takie jak java.awt, javax.swing i java.rmi do niej nie należą. Tryb Java SE 21 ma własną bibliotekę klas, w tym AWT i Swing.</string>
     <string name="credits_java_target_meaning">Ustawienie celu Java kontroluje poziom pliku źródłowego i klasy przekazywanego do kompilatora. Nie dodaje obsługi środowiska wykonawczego: funkcja językowa wymagająca nowszego środowiska wykonawczego nadal potrzebuje tego środowiska wykonawczego.</string>
     <string name="credits_java_build_files">Pliki kompilacji Gradle i Maven są odczytywane, a nie wykonywane. JavaDroid analizuje je pod kątem zależności i układu źródła, a następnie kompiluje przy użyciu własnego potoku — na urządzeniu nie działa żaden demon Gradle.</string>
     <string name="open_with_label">Otwórz w JavaDroid</string>
@@ -533,11 +527,7 @@ Root: przechowywanie aplikacji Dokumenty/JavaDroid/.</string>
     <string name="find_scope_hint">Szukaj we wszystkich plikach…</string>
     <string name="debug_breakpoint_set">● Punkt przerwania na linii %1$d</string>
     <string name="debug_breakpoint_removed">○ Usunięto punkt przerwania na linii %1$d</string>
-    <string name="debug_no_watch">Brak wyrażeń dotyczących zegarka.
-Dotknij „+ Dodaj zegarek”, aby go dodać.</string>
-    <string name="debug_java_only">Debugowanie obsługuje tylko pliki .java</string>
     <string name="debug_starting">▶ Rozpoczęcie sesji debugowania…</string>
-    <string name="debug_file_label">Plik: %1$s</string>
     <string name="debug_breakpoints_label">Punkty przerwania: %1$d</string>
     <string name="breakpoint_dialog_title">Punkt przerwania na linii %1$d</string>
     <string name="breakpoint_condition_hint">stan, np. ja == 5</string>
@@ -1049,13 +1039,12 @@ C++ (.cpp) wymagają zewnętrznego NDK.
     <string name="lesson_clear_output">Wyczyść dane wyjściowe</string>
     <string name="lesson_hide_output">Ukryj dane wyjściowe</string>
     <string name="lesson_no_output">Program został zakończony bez wyjścia.</string>
-    <string name="lesson_compiling">Kompilowanie przykładu Java 8…</string>
+    <string name="lesson_compiling">Kompilowanie przykładu Java…</string>
     <string name="lesson_dexing">Konwersja przykładu do DEX…</string>
     <string name="lesson_executing">Bieżący przykład…</string>
     <string name="toast_no_build_script">Brak skryptu kompilacji (pom.xml lub build.gradle)</string>
     <string name="toast_build_script_required">wymagany plik pom.xml lub build.gradle</string>
     <string name="console_sync_build">▶ %1$s: pobieranie zależności…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: skompiluj + uruchom…</string>
     <string name="lib_already_present">%1$s jest już zadeklarowany</string>
     <string name="settings_ast_highlighting">Podświetlanie składni oparte na AST</string>
@@ -1265,9 +1254,6 @@ Formaty wolne od tantiem zawsze działają: wideo VP8, VP9 i AV1 z dźwiękiem V
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Debugowanie nie jest obsługiwane dla Java SE 21</string>
-    <string name="debug_javase_unsupported_msg">Interaktywne debugowanie (punkty przerwania, zmienne) działa w środowisku Android Dalvik (Java 8–17). Projekty Java SE 21 są uruchamiane w natywnym OpenJDK bez instrumentacji Dalvik.\n\nUżyj opcji Uruchom lub przełącz na Java 8–17.</string>
-    <string name="debug_javase_unsupported_banner">⚠ Debugowanie nieobsługiwane dla Java SE 21. Przełącz na Java 8–17 lub użyj Uruchom.</string>
     <string name="btn_run_instead">Uruchom zamiast tego</string>
 
     <string name="settings_section_about">O</string>
@@ -1318,7 +1304,6 @@ Urządzenie: %5$s</string>
     <string name="settings_theme_follow_hint_night">Android jest w trybie ciemnym — ten wybór stanie się Twoim motywem nocnym.</string>
     <string name="settings_theme_follow_hint_day">Android działa w trybie jasnym — ten wybór stanie się Twoim motywem dnia.</string>
     <string name="settings_theme_follow_hint_off">Zawsze jeden motyw, niezależnie od tego, co robi Android.</string>
-    <string name="run_config_env_note">Zmienne są ustawiane do uruchomienia i później usuwane, aby nie przedostały się do następnego.</string>
     <string name="a11y_console_scroll_to_end">Przewiń konsolę do końca</string>
     <string name="console_autoscroll_following">Automatyczne przewijanie włączone — konsola śledzi nowe dane wyjściowe</string>
     <string name="console_autoscroll_paused">Automatyczne przewijanie wstrzymane — dotknij, aby przejść na koniec</string>
@@ -1575,10 +1560,6 @@ GitLab i adresy URL Bitbucket działają w ten sam sposób.</string>
     <string name="maven_branch_repositories">Repozytoria</string>
     <string name="maven_none_declared">żaden nie zadeklarował</string>
     <string name="maven_central_implicit">Maven Central (domyślnie)</string>
-    <string name="maven_validate_deps">Zadeklarowane zależności %1$d</string>
-    <string name="maven_validate_ok">zatwierdź: ZBUDUJ SUKCES</string>
-    <string name="maven_validate_warned">valid: zakończone ostrzeżeniami</string>
-    <string name="maven_phase_no_verify">Wbudowany kreator nie ma fazy testów integracyjnych, więc weryfikacja nie może zostać uruchomiona. Użyj testu i pakietu.</string>
     <string name="maven_phase_no_site">Generowanie witryny wymaga wtyczki witryny Maven, która nie działa na urządzeniu.</string>
     <string name="maven_phase_no_deploy">Wdrażanie do zdalnego repozytorium nie jest obsługiwane. Użyj install dla lokalnego repozytorium.</string>
     <string name="settings_native_section">Kod natywny (JNI)</string>
@@ -1748,7 +1729,6 @@ GitLab i adresy URL Bitbucket działają w ten sam sposób.</string>
     <string name="semantic_ready">Zapytaj o projekt własnymi słowami.</string>
     <string name="semantic_reading">Czytając projekt…</string>
     <string name="semantic_asking">Pytanie o pliki %1$d…</string>
-    <string name="semantic_no_key">Ustaw klucz Gemini API w ustawieniach, aby korzystać z wyszukiwania semantycznego.</string>
     <string name="semantic_no_project">Najpierw otwórz projekt</string>
     <string name="semantic_empty_project">Nie znaleziono tutaj źródeł Java ani Kotlin</string>
     <string name="semantic_no_match">Nic w tym projekcie temu nie dorównuje.</string>

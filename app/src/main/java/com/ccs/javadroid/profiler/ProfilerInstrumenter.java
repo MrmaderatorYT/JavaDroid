@@ -3,6 +3,7 @@ package com.ccs.javadroid.profiler;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -16,7 +17,9 @@ import java.util.Set;
 /**
  * Instruments .class files with method entry/exit hooks for CPU profiling.
  * Inserts INVOKESTATIC ProfilerBridge.methodEnter() at method start
- * and ProfilerBridge.methodExit() at every RETURN instruction.
+ * and ProfilerBridge.methodExit() at every RETURN instruction. The body is
+ * wrapped in a catch-all handler that calls ProfilerBridge.methodExitException()
+ * and rethrows, so a call that ends by exception is closed at that moment.
  */
 public class ProfilerInstrumenter {
 
@@ -87,11 +90,13 @@ public class ProfilerInstrumenter {
 
             ClassVisitor cv = new ClassVisitor(Opcodes.ASM9, cw) {
                 private String className;
+                private String superName;
 
                 @Override
                 public void visit(int version, int access, String name, String signature,
                                   String superName, String[] interfaces) {
                     this.className = name;
+                    this.superName = superName;
                     super.visit(version, access, name, signature, superName, interfaces);
                 }
 
@@ -107,7 +112,7 @@ public class ProfilerInstrumenter {
                         return mv;
                     }
 
-                    return new ProfilingMethodVisitor(mv, className, name, desc);
+                    return new ProfilingMethodVisitor(mv, className, superName, name, desc);
                 }
             };
 
@@ -124,12 +129,19 @@ public class ProfilerInstrumenter {
         private final String className;
         private final String methodName;
         private final String methodDesc;
+        private final String superName;
         private boolean insertedEntry = false;
+        /** Start of the code the catch-all handler covers; null until known. */
+        private Label bodyStart;
+        /** Objects created but not yet initialised, in a constructor before super(). */
+        private int pendingNew = 0;
 
-        ProfilingMethodVisitor(MethodVisitor target, String className, String methodName, String methodDesc) {
+        ProfilingMethodVisitor(MethodVisitor target, String className, String superName,
+                               String methodName, String methodDesc) {
             super(Opcodes.ASM9, target);
             this.target = target;
             this.className = className;
+            this.superName = superName;
             this.methodName = methodName;
             this.methodDesc = methodDesc;
         }
@@ -139,27 +151,55 @@ public class ProfilerInstrumenter {
             super.visitCode();
 
             if (!insertedEntry) {
-                insertMethodEnter();
+                insertBridgeCall("methodEnter");
                 insertedEntry = true;
+                // A handler may not cover code where `this` is uninitialised, so
+                // in a constructor it starts after super(...) or this(...).
+                if (!"<init>".equals(methodName)) startBody();
             }
         }
 
-        private void insertMethodEnter() {
-            target.visitLdcInsn(className);
-            target.visitLdcInsn(methodName);
-            target.visitLdcInsn(methodDesc);
-            target.visitMethodInsn(INVOKESTATIC, BRIDGE,
-                    "methodEnter",
-                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
-                    false);
+        private void startBody() {
+            bodyStart = new Label();
+            target.visitLabel(bodyStart);
         }
 
-        private void insertMethodExit() {
+        @Override
+        public void visitTypeInsn(int opcode, String type) {
+            super.visitTypeInsn(opcode, type);
+            if (opcode == NEW && bodyStart == null) pendingNew++;
+        }
+
+        @Override
+        public void visitMethodInsn(int opcode, String owner, String name, String desc, boolean itf) {
+            super.visitMethodInsn(opcode, owner, name, desc, itf);
+            if (bodyStart != null || opcode != INVOKESPECIAL || !"<init>".equals(name)) return;
+            if (pendingNew > 0) {
+                pendingNew--;
+            } else if (owner.equals(superName) || owner.equals(className)) {
+                startBody();
+            }
+        }
+
+        @Override
+        public void visitMaxs(int maxStack, int maxLocals) {
+            if (bodyStart != null) {
+                Label handler = new Label();
+                // Added last, so the method's own handlers are tried first.
+                target.visitTryCatchBlock(bodyStart, handler, handler, null);
+                target.visitLabel(handler);
+                insertBridgeCall("methodExitException");
+                target.visitInsn(ATHROW);
+            }
+            super.visitMaxs(maxStack, maxLocals);
+        }
+
+        private void insertBridgeCall(String bridgeMethod) {
             target.visitLdcInsn(className);
             target.visitLdcInsn(methodName);
             target.visitLdcInsn(methodDesc);
             target.visitMethodInsn(INVOKESTATIC, BRIDGE,
-                    "methodExit",
+                    bridgeMethod,
                     "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
                     false);
         }
@@ -167,7 +207,7 @@ public class ProfilerInstrumenter {
         @Override
         public void visitInsn(int opcode) {
             if (opcode >= IRETURN && opcode <= RETURN) {
-                insertMethodExit();
+                insertBridgeCall("methodExit");
             }
             super.visitInsn(opcode);
         }

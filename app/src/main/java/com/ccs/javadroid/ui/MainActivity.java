@@ -118,6 +118,9 @@ import io.github.rosemoe.sora.widget.style.DiagnosticIndicatorStyle;
 
 public class MainActivity extends AppCompatActivity {
 
+    /** The screen that opened the editor is still behind it; back returns there. */
+    public static final String EXTRA_BACK_TO_CALLER = "back_to_caller";
+
     // ── Views ──────────────────────────────────────────────
     private DrawerLayout  drawerLayout;
     private LinearLayout  editorsContainer;
@@ -167,6 +170,12 @@ public class MainActivity extends AppCompatActivity {
     private final java.util.concurrent.atomic.AtomicBoolean problemsRunning =
             new java.util.concurrent.atomic.AtomicBoolean();
     private volatile boolean problemsDirty;
+    /**
+     * Until the first {@code onResume}, which asks for the problems itself: a pass
+     * begun earlier takes the processor from the screen still being built, and is
+     * then repeated.
+     */
+    private boolean starting = true;
     private volatile String pendingProblemsText = "";
     private volatile File pendingProblemsFile;
 
@@ -180,6 +189,7 @@ public class MainActivity extends AppCompatActivity {
     private RecyclerView  fileTreeRecycler;
     private com.ccs.javadroid.util.VoiceToTextManager voiceToText;
     private TextView      statusLineCol;
+    private TextView      statusLanguage;
     private TextView      statusFileName;
     private TextView      statusEncoding;
     private TextView      statusLineSeparator;
@@ -196,7 +206,6 @@ public class MainActivity extends AppCompatActivity {
     private RecyclerView  problemsRecycler;
     private View          problemsPanel;
     private TextView      problemsEmpty;
-    private TextView      problemsJavaSeNote;
     private TextView      tabRun;
     private TextView      tabProblems;
     private TextView      tabBytecode;
@@ -214,6 +223,8 @@ public class MainActivity extends AppCompatActivity {
     private View          statusBar;
     private View          keyAccessoryBar;
     private LinearLayout  accessoryBarLayout;
+    /** What {@link #accessoryBarLayout} was last filled with. */
+    private String        shownKeys;
     private ImageView btnLightbulb;
     private final List<ProblemItem> activeFileProblems = new ArrayList<>();
 
@@ -359,21 +370,9 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         appPrefs = new AppPreferences(this);
         powerSaving = new PowerSavingManager(this);
-        powerSaving.addListener(active -> {
-            if (liveProblemsScheduler != null) {
-                liveProblemsScheduler.setInterval(powerSaving.getProblemsScanIntervalMs());
-                if (active && !powerSaving.shouldRunLiveProblems()) {
-                    liveProblemsScheduler.stop();
-                } else if (!active && powerSaving.shouldRunLiveProblems()) {
-                    liveProblemsScheduler.start();
-                }
-            }
-            boolean minimapEnabled = isMinimapAllowed();
-            if (ws.minimapView1 != null) ws.minimapView1.setVisibility(minimapEnabled ? View.VISIBLE : View.GONE);
-            if (ws.minimapView2 != null) ws.minimapView2.setVisibility(minimapEnabled && ws.isSplitActive ? View.VISIBLE : View.GONE);
-        });
+        powerSaving.addListener(level -> applyPowerLevel());
         sessionState = new SessionState(this);
-        theme    = AppTheme.byId(appPrefs.getThemeId(), appPrefs);
+        theme    = currentTheme();
         setTheme(theme.dark ? R.style.Theme_JavaDroid : R.style.Theme_JavaDroid_Light);
 
         super.onCreate(savedInstanceState);
@@ -437,6 +436,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        starting = false;
         if (liveProblemsScheduler != null) {
             liveProblemsScheduler.setInterval(powerSaving.getProblemsScanIntervalMs());
             if (powerSaving.shouldRunLiveProblems()) {
@@ -448,14 +448,13 @@ public class MainActivity extends AppCompatActivity {
         if (themeJustApplied) {
             themeJustApplied = false;
         } else {
-            theme = AppTheme.byId(appPrefs.getThemeId(), appPrefs);
+            theme = currentTheme();
             applyTheme();
         }
         invalidateOptionsMenu();
-        // Update minimap visibility when returning from settings
-        boolean minimapEnabled = isMinimapAllowed();
-        if (ws.minimapView1 != null) ws.minimapView1.setVisibility(minimapEnabled ? View.VISIBLE : View.GONE);
-        if (ws.minimapView2 != null) ws.minimapView2.setVisibility(minimapEnabled && ws.isSplitActive ? View.VISIBLE : View.GONE);
+        // The settings may have changed what is shown and what is saved on.
+        applyMinimap();
+        applyScreenSaving();
         // Auto-refresh problems on resume (e.g. returning from settings with new power saving mode)
         if (projectManager != null && projectManager.getProjectDir() != null) {
             refreshProblemsMergedAsync();
@@ -475,23 +474,23 @@ public class MainActivity extends AppCompatActivity {
             if (applyAgentChangeSet(changeSet, true)) {
                 PendingEdits.discardChangeSet(this);
                 new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                        .setTitle("Changes applied")
-                        .setMessage(changeSet.changes.size() + " file(s) updated.")
-                        .setPositiveButton("Undo all", (dialog, which) -> {
+                        .setTitle(R.string.agent_applied_title)
+                        .setMessage(getString(R.string.agent_applied_files, changeSet.changes.size()))
+                        .setPositiveButton(R.string.agent_undo_all, (dialog, which) -> {
                             PendingEdits.AgentChangeSet undo = PendingEdits.takeUndoChangeSet(this);
                             if (undo == null || !applyAgentChangeSet(undo, false)) {
                                 if (undo != null) PendingEdits.saveUndoChangeSet(this, undo);
-                                Toast.makeText(this, "Could not safely undo: a file has changed",
+                                Toast.makeText(this, R.string.agent_undo_failed,
                                         Toast.LENGTH_LONG).show();
                             } else {
-                                Toast.makeText(this, "All agent changes undone", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(this, R.string.agent_undone, Toast.LENGTH_SHORT).show();
                             }
                         })
-                        .setNegativeButton("Done", null)
+                        .setNegativeButton(android.R.string.ok, null)
                         .show();
             } else {
                 android.widget.Toast.makeText(this,
-                        "Agent changes were not applied: a target changed or a write failed",
+                        R.string.agent_not_applied,
                         android.widget.Toast.LENGTH_LONG).show();
             }
         }
@@ -827,9 +826,6 @@ public class MainActivity extends AppCompatActivity {
             autoSaveHandler.removeCallbacks(pendingAutoSave);
             pendingAutoSave = null;
         }
-        if (debugCoordinator != null && debugCoordinator.isDebugging()) {
-            debugCoordinator.stopDebug();
-        }
         profilerManager.stopLiveRefresh();
         if (liveMetrics != null) liveMetrics.stop();
         inlayHandler.removeCallbacksAndMessages(null);
@@ -881,9 +877,7 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 // Return to WelcomeActivity when back pressed at root level
-                Intent intent = new Intent(MainActivity.this, WelcomeActivity.class);
-                startActivity(intent);
-                finish();
+                leaveEditor();
             }
         });
     }
@@ -908,7 +902,6 @@ public class MainActivity extends AppCompatActivity {
         ws.bookmarkOverlay1 = findViewById(R.id.bookmarkOverlay1);
         ws.bookmarkOverlay2 = findViewById(R.id.bookmarkOverlay2);
         ws.activeEditor     = ws.editor;
-        ws.activeEditorDecorator = new com.ccs.javadroid.debug.DebugEditorDecorator(ws.editor, ws.breakpointOverlay1);
         if (ws.bookmarkOverlay1 != null) ws.bookmarkOverlay1.setEditor(ws.editor);
         if (ws.bookmarkOverlay2 != null) ws.bookmarkOverlay2.setEditor(ws.editor2);
         tabsRecycler     = findViewById(R.id.tabsRecycler);
@@ -925,6 +918,7 @@ public class MainActivity extends AppCompatActivity {
         tabStructure = findViewById(R.id.tabStructure);
         toolbarTitle     = findViewById(R.id.toolbarTitle);
         statusLineCol    = findViewById(R.id.statusLineCol);
+        statusLanguage   = findViewById(R.id.statusLanguage);
         statusFileName   = findViewById(R.id.statusFileName);
         tabRun           = findViewById(R.id.tabRun);
         tabProblems      = findViewById(R.id.tabProblems);
@@ -1019,7 +1013,7 @@ public class MainActivity extends AppCompatActivity {
             @Override public File getProjectDir() { return projectManager != null ? projectManager.getProjectDir() : null; }
             @Override public AppTheme getTheme() { return theme; }
             @Override public boolean isRunning() { return isRunning; }
-            @Override public void setRunning(boolean running) { isRunning = running; }
+            @Override public void setRunning(boolean running) { MainActivity.this.setRunning(running); }
             @Override public void appendConsole(String text, int color) { MainActivity.this.appendConsole(text, color); }
             @Override public void clearConsole() { if (consoleManager != null) consoleManager.clear(); }
             @Override public void switchBottomPanel(int mode) { MainActivity.this.switchBottomPanel(mode); }
@@ -1044,12 +1038,11 @@ public class MainActivity extends AppCompatActivity {
         bookmarkController.bind();
 
         debugCoordinator = new DebugUiCoordinator(this, ws, new DebugUiCoordinator.Callback() {
-            @Override public com.ccs.javadroid.debug.DebugEditorDecorator getActiveEditorDecorator() { return ws.activeEditorDecorator; }
             @Override public AppTheme getTheme() { return theme; }
-            @Override public File findFileInProject(String fileName) { return MainActivity.this.findFileInProject(fileName); }
-            @Override public void openFile(File file) { MainActivity.this.openFile(file); }
+            @Override public File getProjectDir() { return projectManager.getProjectDir(); }
+            @Override public void showLine(File file, int line) { showExecutionLine(file, line - 1); }
             @Override public void switchBottomPanel(int mode) { MainActivity.this.switchBottomPanel(mode); }
-            @Override public void setRunning(boolean running) { isRunning = running; }
+            @Override public void stopRunning() { MainActivity.this.stopRunning(); }
             @Override public BottomPanelController getPanelController() { return panelController; }
         });
         debugCoordinator.bind();
@@ -1106,6 +1099,8 @@ public class MainActivity extends AppCompatActivity {
         gitGutterOverlay2 = findViewById(R.id.gitGutterOverlay2);
         breadcrumbBar = findViewById(R.id.breadcrumbBar);
         filePathBar = findViewById(R.id.filePathBar);
+        if (breadcrumbBar != null) breadcrumbBar.applyTheme(theme);
+        if (filePathBar != null) filePathBar.applyTheme(theme);
 
         // Dependency Viewer
         depsManager = new DependencyPanelManager(this, new DependencyPanelManager.Callback() {
@@ -1119,7 +1114,7 @@ public class MainActivity extends AppCompatActivity {
         profilerManager = new ProfilerPanelManager(this, ws, new ProfilerPanelManager.Callback() {
             @Override public void saveCurrentToActiveTab() { MainActivity.this.saveCurrentToActiveTab(); }
             @Override public boolean isRunning() { return isRunning; }
-            @Override public void setRunning(boolean r) { isRunning = r; }
+            @Override public void setRunning(boolean r) { MainActivity.this.setRunning(r); }
             @Override public String getEditorText() { return ws.activeEditor != null && ws.activeEditor.getText() != null ? ws.activeEditor.getText().toString() : ""; }
             @Override public void runOnUiThread(Runnable r) { MainActivity.this.runOnUiThread(r); }
             @Override public void appendConsole(String text, int color) { MainActivity.this.appendConsole(text, color); }
@@ -1139,11 +1134,6 @@ public class MainActivity extends AppCompatActivity {
             @Override public void appendConsole(String text, int color) { MainActivity.this.appendConsole(text, color); }
             @Override public void switchBottomPanel(int panel) { MainActivity.this.switchBottomPanel(panel); }
             @Override public void setConsoleText(String text) { if (consoleManager != null) consoleManager.setText(text); }
-            @Override public void setProblemsItems(List<ProblemItem> items) {
-                problemsAdapter.setItems(items);
-                applyInlineDiagnostics();
-            }
-            @Override public void saveCurrentToActiveTab() { MainActivity.this.saveCurrentToActiveTab(); }
             @Override public Activity getActivity() { return MainActivity.this; }
         });
 
@@ -1217,10 +1207,10 @@ public class MainActivity extends AppCompatActivity {
         // Minimap theming
         if (ws.minimapView1 != null) ws.minimapView1.setThemeColors(
                 theme.consoleBg, theme.text, theme.editorKeyword, theme.editorString,
-                theme.editorComment, 0xFFB5CEA8, theme.accent, 0x28FFFFFF, 0x50FFFFFF);
+                theme.editorComment, theme.editorNumber, theme.accent, 0x28FFFFFF, 0x50FFFFFF);
         if (ws.minimapView2 != null) ws.minimapView2.setThemeColors(
                 theme.consoleBg, theme.text, theme.editorKeyword, theme.editorString,
-                theme.editorComment, 0xFFB5CEA8, theme.accent, 0x28FFFFFF, 0x50FFFFFF);
+                theme.editorComment, theme.editorNumber, theme.accent, 0x28FFFFFF, 0x50FFFFFF);
 
         if (gitGutter != null) gitGutter.applyTheme(theme);
         if (breadcrumbBar != null) breadcrumbBar.applyTheme(theme);
@@ -1231,10 +1221,8 @@ public class MainActivity extends AppCompatActivity {
         if (accessoryBarContainer != null) accessoryBarContainer.setBackgroundColor(theme.toolbar);
         View keyAccessoryBar = findViewById(R.id.keyAccessoryBar);
         if (keyAccessoryBar != null) keyAccessoryBar.setBackgroundColor(theme.toolbar);
-        setupKeyAccessoryBar();
 
-        refreshBreakpointMarkers();
-        refreshBookmarkMarkers();
+        refreshLineMarkers();
         if (bottomTabsBar != null) bottomTabsBar.setBackgroundColor(theme.toolbar);
         refreshBottomTabColors();
         if (statusBar != null)    statusBar.setBackgroundColor(theme.statusBar);
@@ -1331,9 +1319,9 @@ public class MainActivity extends AppCompatActivity {
         invalidateOptionsMenu();
     }
 
+    /** Fills the row of keys above the editor, when what belongs in it has changed. */
     private void setupKeyAccessoryBar() {
         if (accessoryBarLayout == null) return;
-        accessoryBarLayout.removeAllViews();
 
         // ▲ ▼ and Tab drive the completion popup when it is open. On a tablet with
         // no hardware keyboard there is otherwise no way to reach the second
@@ -1366,6 +1354,10 @@ public class MainActivity extends AppCompatActivity {
             java.util.Collections.addAll(tokens, rawSymbols.trim().split("\\s+"));
         }
         final String[] symbols = tokens.toArray(new String[0]);
+        String shown = theme.text + (ws.activeEditor instanceof JavaDroidCodeEditor ? " + " : " ") + tokens;
+        if (shown.equals(shownKeys)) return;
+        shownKeys = shown;
+        accessoryBarLayout.removeAllViews();
 
         if (ws.activeEditor instanceof JavaDroidCodeEditor) {
             for (String action : editorActions) {
@@ -1573,9 +1565,7 @@ public class MainActivity extends AppCompatActivity {
         if (backBtn != null) {
             backBtn.setVisibility(View.VISIBLE);
             backBtn.setOnClickListener(v -> {
-                Intent intent = new Intent(MainActivity.this, WelcomeActivity.class);
-                startActivity(intent);
-                finish();
+                leaveEditor();
             });
         }
 
@@ -1608,7 +1598,7 @@ public class MainActivity extends AppCompatActivity {
                     android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(android.content.Context.CLIPBOARD_SERVICE);
                     android.content.ClipData clip = android.content.ClipData.newPlainText("Panel Output", textToCopy);
                     clipboard.setPrimaryClip(clip);
-                    android.widget.Toast.makeText(MainActivity.this, "Copied to clipboard", android.widget.Toast.LENGTH_SHORT).show();
+                    android.widget.Toast.makeText(MainActivity.this, R.string.toast_copied_clipboard, android.widget.Toast.LENGTH_SHORT).show();
                 }
             });
         }
@@ -1946,10 +1936,7 @@ public class MainActivity extends AppCompatActivity {
         // leave markers from the other pane visible.
         applyInlineDiagnostics();
         updateActiveEditorBorders();
-        BreakpointOverlay ov = (ed == ws.editor) ? ws.breakpointOverlay1 : ws.breakpointOverlay2;
-        ws.activeEditorDecorator = new com.ccs.javadroid.debug.DebugEditorDecorator(ed, ov);
-        refreshBreakpointMarkers();
-        refreshBookmarkMarkers();
+        refreshLineMarkers();
         updateEditorChrome();
 
         FileTab currentTab = (ed == ws.editor) ? ws.leftTab : ws.rightTab;
@@ -2008,6 +1995,7 @@ public class MainActivity extends AppCompatActivity {
             });
             FileTab tab = (ed == ws.editor) ? ws.leftTab : ws.rightTab;
             if (tab == null) return;
+            moveBreakpoints(tab.file, event);
             int idx = ws.tabs().getTabs().indexOf(tab);
             if (idx >= 0) {
                 runOnUiThread(() -> {
@@ -2036,7 +2024,6 @@ public class MainActivity extends AppCompatActivity {
         // Touch listener: gutter tap toggles breakpoint, rest captures focus
         // Triple-tap counter for bookmarks
         final long[] tapTimestamps = new long[3];
-        final int[] tapCount = {0};
 
         ed.setOnTouchListener((v, event) -> {
             if (ws.activeEditor != ed) {
@@ -2055,38 +2042,20 @@ public class MainActivity extends AppCompatActivity {
                     if (line >= 0) {
                         int line1 = line + 1;
                         long now = System.currentTimeMillis();
-                        DebuggerController ctrl = DebuggerController.getInstance();
+                        FileTab tab = ed == ws.editor ? ws.leftTab : ws.rightTab;
+                        if (tab == null || tab.file == null || debugCoordinator == null) return true;
                         boolean isLongPress = (event.getEventTime() - event.getDownTime()) > 450;
-
-                        // Triple-tap detection for bookmarks
-                        if (!isLongPress) {
-                            tapCount[0]++;
-                            System.arraycopy(tapTimestamps, 1, tapTimestamps, 0, 2);
-                            tapTimestamps[2] = now;
-
-                            if (tapCount[0] >= 3
-                                    && (tapTimestamps[2] - tapTimestamps[0]) < 500) {
-                                // Triple-tap → toggle bookmark on the clicked line
-                                toggleBookmarkAtLine(line1);
-                                tapCount[0] = 0;
-                                return true;
-                            } else if (now - tapTimestamps[2] > 500) {
-                                tapCount[0] = 1;
-                            }
-                        }
-
+                        System.arraycopy(tapTimestamps, 1, tapTimestamps, 0, 2);
+                        tapTimestamps[2] = now;
                         if (isLongPress) {
-                            if (debugCoordinator != null) debugCoordinator.showBreakpointEditorDialog(line1);
-                        } else if (tapCount[0] < 3) {
-                            ctrl.toggleBreakpoint(line1);
-                            boolean has = ctrl.hasBreakpoint(line1);
-                            Toast.makeText(ed.getContext(),
-                                    has ? getString(R.string.debug_breakpoint_set, line1) : getString(R.string.debug_breakpoint_removed, line1),
-                                    Toast.LENGTH_SHORT).show();
-                        }
-                        if (ws.activeEditor == ed) {
-                            refreshBreakpointMarkers();
-                            refreshBookmarkMarkers();
+                            debugCoordinator.showBreakpointEditorDialog(tab.file, line1);
+                        } else if (now - tapTimestamps[0] < 500) {
+                            // The first two of the three have set a breakpoint and
+                            // taken it away again.
+                            toggleBookmarkAtLine(line1);
+                            java.util.Arrays.fill(tapTimestamps, 0);
+                        } else {
+                            debugCoordinator.toggleBreakpoint(tab.file, line1);
                         }
                         return true;
                     }
@@ -2097,32 +2066,7 @@ public class MainActivity extends AppCompatActivity {
 
         // Long press context menu for debugging
         ed.setOnLongClickListener(v -> {
-            if (debugCoordinator == null || !debugCoordinator.isDebugging()) return false;
-            DebuggerController ctrl = DebuggerController.getInstance();
-            if (!ctrl.isPaused()) return false;
-
-            // Get selected text
-            CharSequence selected = ed.getText().subSequence(
-                    ed.getCursor().getLeftColumn(),
-                    ed.getCursor().getRightColumn());
-            if (selected == null || selected.length() == 0) return false;
-
-            String selText = selected.toString().trim();
-            if (selText.isEmpty()) return false;
-
-            // Show context menu
-            String[] items = {"Evaluate '" + selText + "'", "Add Watch '" + selText + "'"};
-            new com.google.android.material.dialog.MaterialAlertDialogBuilder(ed.getContext())
-                    .setItems(items, (dialog, which) -> {
-                        if (which == 0) {
-                            if (debugCoordinator != null) debugCoordinator.evaluateExpression(selText);
-                        } else if (which == 1) {
-                            if (debugCoordinator != null) debugCoordinator.addWatch(selText);
-                            Toast.makeText(ed.getContext(), "Added watch: " + selText, Toast.LENGTH_SHORT).show();
-                        }
-                    })
-                    .show();
-            return true;
+            return debugCoordinator != null && debugCoordinator.showSelectionMenu();
         });
 
         ed.subscribeEvent(io.github.rosemoe.sora.event.ScrollEvent.class, (event, sub) -> {
@@ -2134,6 +2078,15 @@ public class MainActivity extends AppCompatActivity {
             InlayHintsOverlay inlay = (ed == ws.editor) ? ws.inlayOverlay1 : ws.inlayOverlay2;
             if (inlay != null) inlay.postInvalidate();
         });
+    }
+
+    /** A breakpoint stays with its line of code, not with the number of it. */
+    private void moveBreakpoints(File file, ContentChangeEvent event) {
+        int lines = event.getChangeEnd().line - event.getChangeStart().line;
+        if (file == null || lines == 0 || event.getAction() == ContentChangeEvent.ACTION_SET_NEW_TEXT) return;
+        DebuggerController.getInstance().breakpoints.shift(file, event.getChangeStart().line + 1,
+                event.getChangeStart().column, event.getAction() == ContentChangeEvent.ACTION_INSERT ? lines : -lines);
+        runOnUiThread(debugCoordinator::refreshBreakpointMarkers);
     }
 
     /** Debounces disk writes so auto-save does not write once per keystroke. */
@@ -2233,7 +2186,16 @@ public class MainActivity extends AppCompatActivity {
         // The TODO panel follows the same file when it is scoped to one.
         if (todoManager != null) todoManager.onCurrentFileChanged();
         updateLineSeparatorStatus();
+        updateCaretStatus();
         scheduleOutlineScan(0);
+        setupKeyAccessoryBar();
+    }
+
+    /** Where the caret is. The editor reports its moves, but not where it stands in a file just opened. */
+    private void updateCaretStatus() {
+        int line = ws.activeEditor != null ? ws.activeEditor.getCursor().getLeftLine() + 1 : 1;
+        int column = ws.activeEditor != null ? ws.activeEditor.getCursor().getLeftColumn() + 1 : 1;
+        statusLineCol.setText(getString(R.string.status_line, line, column));
     }
 
     /** A .class tab shows bytecode, not the buffer — there is nothing to diff. */
@@ -2303,14 +2265,9 @@ public class MainActivity extends AppCompatActivity {
         updateActiveEditorBorders();
 
         // Setup minimaps — вимикається в режимі енергозбереження та портретному режимі
-        boolean minimapEnabled = isMinimapAllowed();
-        if (ws.minimapView1 != null) {
-            ws.minimapView1.setVisibility(minimapEnabled ? View.VISIBLE : View.GONE);
-            ws.minimapView1.setEditor(ws.editor);
-        }
-        if (ws.minimapView2 != null) {
-            ws.minimapView2.setEditor(ws.editor2);
-        }
+        if (ws.minimapView1 != null) ws.minimapView1.setEditor(ws.editor);
+        if (ws.minimapView2 != null) ws.minimapView2.setEditor(ws.editor2);
+        applyMinimap();
 
         // Initialize Voice-to-Text
         voiceToText = new com.ccs.javadroid.util.VoiceToTextManager(this);
@@ -2351,7 +2308,6 @@ public class MainActivity extends AppCompatActivity {
         panelController.register(BottomPanel.PROBLEMS, tabProblems, visible -> {
             if (visible) {
                 ensureProblemsPanel();
-                refreshProblemsRuntimeNote();
             }
             if (problemsPanel != null) {
                 problemsPanel.setVisibility(visible ? View.VISIBLE : View.GONE);
@@ -2545,12 +2501,23 @@ public class MainActivity extends AppCompatActivity {
         return null;
     }
 
-    private void refreshBreakpointMarkers() {
+    /** What is drawn over the lines belongs to a file, so it changes with the tab. */
+    private void refreshLineMarkers() {
         if (debugCoordinator != null) debugCoordinator.refreshBreakpointMarkers();
+        refreshBookmarkMarkers();
     }
 
-    private void toggleBreakpointAtCursor() {
-        if (debugCoordinator != null) debugCoordinator.toggleBreakpointAtCursor();
+    /** Brings the line the program stopped on into view, leaving the keyboard alone. */
+    private void showExecutionLine(File file, int line0) {
+        CodeEditor shown = paneShowing(file);
+        if (shown == null) openFile(file);
+        // A file just opened has no layout to scroll yet.
+        ws.editor.postDelayed(() -> {
+            CodeEditor pane = paneShowing(file);
+            if (pane == null || line0 < 0 || line0 >= pane.getText().getLineCount()) return;
+            pane.setSelection(line0, 0);
+            pane.ensurePositionVisible(line0, 0, true);
+        }, shown == null ? 120 : 0);
     }
 
     // ══════════════════════════════════════════════════════════
@@ -2559,7 +2526,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void toggleVoiceInput() {
         if (voiceToText == null) {
-            Toast.makeText(this, "Voice input not initialized", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_voice_not_ready, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -2573,9 +2540,7 @@ public class MainActivity extends AppCompatActivity {
             voiceToText.stopListening();
             Toast.makeText(this, "🎤 Stopped", Toast.LENGTH_SHORT).show();
             if (statusLineCol != null) {
-                int ln = ws.activeEditor != null ? ws.activeEditor.getCursor().getLeftLine() + 1 : 1;
-                int col = ws.activeEditor != null ? ws.activeEditor.getCursor().getLeftColumn() + 1 : 1;
-                statusLineCol.setText(getString(R.string.status_line, ln, col));
+                updateCaretStatus();
             }
         } else {
             voiceToText.startListening();
@@ -2623,125 +2588,7 @@ public class MainActivity extends AppCompatActivity {
     //  Debug & Bytecode runners
     // ══════════════════════════════════════════════════════════
 
-    private void startDebug() {
-        if (isRunning || (debugCoordinator != null && debugCoordinator.isDebugging())) return;
-        FileTab activeTab = ws.tabs().getActiveTab();
-        if (activeTab == null) {
-            Toast.makeText(this, R.string.toast_no_file_open, Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        saveCurrentToActiveTab();
-        if (!activeTab.file.getName().endsWith(".java")) {
-            Toast.makeText(this, R.string.debug_java_only, Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        setRunning(true);
-        if (debugCoordinator != null) {
-            debugCoordinator.clearDebugConsole();
-            debugCoordinator.showDebugTabs(true);
-            debugCoordinator.appendDebugConsole(getString(R.string.debug_starting), 0xFF499C54);
-            debugCoordinator.appendDebugConsole(getString(R.string.debug_file_label, activeTab.file.getName()), 0xFF888888);
-            debugCoordinator.appendDebugConsole(getString(R.string.debug_breakpoints_label, DebuggerController.getInstance().getBreakpoints().size()), 0xFF888888);
-        }
-        switchBottomPanel(PANEL_DEBUG_CONSOLE);
-
-        String source = ws.activeEditor.getText().toString();
-
-        ProjectCompiler.debugSingleSource(this, source, activeTab.file, projectManager.getProjectDir(),
-                new ProjectCompiler.Callback() {
-                    @Override
-                    public void onProgress(String msg) {
-                        if (debugCoordinator != null) debugCoordinator.appendDebugConsole("   " + msg, 0xFF888888);
-                    }
-
-                    @Override
-                    public void onResult(String output) {
-                        if (output != null && output.startsWith("DEBUG_SESSION:")) {
-                            String[] parts = output.split(":");
-                            if (parts.length >= 4) {
-                                String className = parts[1];
-                                File classDir = new File(parts[2]);
-                                File dexDir = new File(parts[3]);
-                                File jniLibsDir = parts.length >= 5 && !parts[4].isEmpty()
-                                        ? new File(parts[4]) : null;
-
-                                if (debugCoordinator != null) {
-                                    debugCoordinator.appendDebugConsole("Class: " + className, 0xFF888888);
-                                    debugCoordinator.appendDebugConsole("ClassDir: " + classDir.getAbsolutePath(), 0xFF888888);
-                                    debugCoordinator.appendDebugConsole("DexDir: " + dexDir.getAbsolutePath(), 0xFF888888);
-                                    if (jniLibsDir != null) {
-                                        debugCoordinator.appendDebugConsole("JniLibs: " + jniLibsDir.getAbsolutePath(), 0xFF888888);
-                                    }
-                                }
-
-                                DebuggerController ctrl = DebuggerController.getInstance();
-                                ctrl.startDebug(source, className, classDir, dexDir,
-                                        null, null, MainActivity.this,
-                                        MainActivity.this.getClassLoader(), jniLibsDir);
-
-                                new Thread(() -> {
-                                    ProjectCompiler.debugRunDex(
-                                            MainActivity.this, className, dexDir, classDir, jniLibsDir,
-                                            new ProjectCompiler.Callback() {
-                                                @Override
-                                                public void onProgress(String msg) {
-                                                    runOnUiThread(() -> {
-                                                        if (debugCoordinator != null) debugCoordinator.appendDebugConsole("   " + msg, 0xFF888888);
-                                                    });
-                                                }
-
-                                                @Override
-                                                public void onResult(String output) {
-                                                    runOnUiThread(() -> {
-                                                        ctrl.stopDebug();
-                                                        setRunning(false);
-                                                        if (debugCoordinator != null) {
-                                                            debugCoordinator.appendDebugConsole("", 0xFF888888);
-                                                            debugCoordinator.appendDebugConsole("──────────── Output ────────────", 0xFF499C54);
-                                                            boolean err = output != null
-                                                                    && (output.startsWith("Compilation Error")
-                                                                    || output.startsWith("Execution Exception")
-                                                                    || output.startsWith("System Error")
-                                                                    || output.startsWith("Error:"));
-                                                            debugCoordinator.appendDebugConsole(
-                                                                    output != null ? output.trim() : "",
-                                                                    err ? 0xFFCF4444 : 0xFFAAAAAA);
-                                                        }
-                                                    });
-                                                }
-
-                                                @Override
-                                                public void onProblems(List<ProblemItem> problems) {}
-                                            });
-                                }, "DebugRunner").start();
-                            }
-                        } else {
-                            setRunning(false);
-                            if (debugCoordinator != null) {
-                                debugCoordinator.appendDebugConsole("", 0xFF888888);
-                                debugCoordinator.appendDebugConsole("──────────── Output ────────────", 0xFF499C54);
-                                boolean err = output != null && (output.startsWith("Compilation Error")
-                                        || output.startsWith("Execution Exception")
-                                        || output.startsWith("System Error")
-                                        || output.startsWith("Error:"));
-                                debugCoordinator.appendDebugConsole(output != null ? output.trim() : "",
-                                        err ? 0xFFCF4444 : 0xFFAAAAAA);
-                            }
-                        }
-                    }
-
-                    @Override
-                    public void onProblems(List<ProblemItem> problems) {
-                        problemsAdapter.setItems(problems);
-                    }
-                });
-    }
-
-    private void stopDebug() {
-        if (debugCoordinator != null) debugCoordinator.stopDebug();
-    }
+    private void startDebug() { launch(true); }
 
     private void refreshBytecodePanel() {
         if (bytecodeManager != null) bytecodeManager.refresh();
@@ -2790,7 +2637,6 @@ public class MainActivity extends AppCompatActivity {
         problemsPanel = findViewById(R.id.problemsPanel);
         problemsRecycler = findViewById(R.id.problemsRecycler);
         problemsEmpty = findViewById(R.id.problemsEmpty);
-        problemsJavaSeNote = findViewById(R.id.problemsJavaSeNote);
 
         if (problemsRecycler != null) {
             problemsRecycler.setLayoutManager(new LinearLayoutManager(this));
@@ -2810,23 +2656,8 @@ public class MainActivity extends AppCompatActivity {
         }
         // The scope has to know which file that is before the first list is drawn.
         problemsAdapter.setScopeFile(ws.activeFile());
-        refreshProblemsRuntimeNote();
         applyProblemsPanelTheme();
         updateProblemsChrome();
-    }
-
-    private void refreshProblemsRuntimeNote() {
-        File root = projectManager != null ? projectManager.getProjectDir() : null;
-        String currentJdk = com.ccs.javadroid.project.ProjectJdk.forOpenProject(this);
-        boolean isJavaSe = com.ccs.javadroid.project.ProjectRuntime.isJavaSe(root)
-                && ("21".equals(currentJdk) || com.ccs.javadroid.tools.compilers.JavaVersions.feature(currentJdk) >= 21);
-
-        if (problemsJavaSeNote != null) {
-            problemsJavaSeNote.setVisibility(View.GONE);
-        }
-        if (debugCoordinator != null) {
-            debugCoordinator.refreshJavaSeNotes(isJavaSe);
-        }
     }
 
     private void bindSeverityFilter(int viewId, final ProblemItem.Severity severity) {
@@ -2881,11 +2712,6 @@ public class MainActivity extends AppCompatActivity {
         if (filterSep != null) filterSep.setBackgroundColor(theme.separator);
         View divider = findViewById(R.id.problemsDivider);
         if (divider != null) divider.setBackgroundColor(theme.separator);
-        if (problemsJavaSeNote != null) {
-            problemsJavaSeNote.setTextColor(theme.text);
-            problemsJavaSeNote.setBackgroundColor(
-                    Colors.blend(theme.consoleBg, theme.accent, 0.12f));
-        }
         for (SeverityFilter filter : PROBLEM_FILTERS) {
             android.widget.CheckBox box = findViewById(filter.viewId);
             if (box != null) box.setTextColor(theme.text);
@@ -2946,7 +2772,7 @@ public class MainActivity extends AppCompatActivity {
                 return;
             } else if (name.endsWith(".xml") || name.endsWith(".html") || name.endsWith(".htm")
                     || name.endsWith(".svg")) {
-                ed.setEditorLanguage(new XmlLanguage());
+                ed.setEditorLanguage(new XmlLanguage(this, file, currentProjectRoot()));
                 return;
             } else if (name.endsWith(".css")) {
                 ed.setEditorLanguage(new CssLanguage());
@@ -2980,10 +2806,12 @@ public class MainActivity extends AppCompatActivity {
             }
             // Checked after .gradle above, so a build script keeps the DSL
             // highlighter rather than being treated as plain Groovy.
-            io.github.rosemoe.sora.lang.Language extra =
+            com.ccs.javadroid.util.languages.RuleBasedLanguage extra =
                     com.ccs.javadroid.util.languages.LanguageFiles.languageFor(name);
             if (extra != null) {
-                ed.setEditorLanguage(extra);
+                ed.setEditorLanguage(extra.inProject(this, file, currentProjectRoot()));
+                // Reads the libraries while the file is being looked at.
+                com.ccs.javadroid.completion.JavaCompletion.warmUp(this, currentProjectRoot());
                 return;
             }
         }
@@ -3044,7 +2872,7 @@ public class MainActivity extends AppCompatActivity {
                 prefs.edit().putString("project_root", root.getAbsolutePath()).apply();
                 sessionState.copy(oldRootPath, root.getAbsolutePath());
                 sessionState.clear(oldRootPath);
-                Toast.makeText(this, "Project copied to internal storage", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.toast_project_copied_internal, Toast.LENGTH_SHORT).show();
             }
         }
 
@@ -3164,6 +2992,14 @@ public class MainActivity extends AppCompatActivity {
         openRequestedFile(intent);
     }
 
+    /** To the welcome screen, or to the lesson the project was made from. */
+    private void leaveEditor() {
+        if (!getIntent().getBooleanExtra(EXTRA_BACK_TO_CALLER, false)) {
+            startActivity(new Intent(this, WelcomeActivity.class));
+        }
+        finish();
+    }
+
     /** Honours {@link FileOpenActivity#EXTRA_OPEN_FILE}, if present. */
     private void openRequestedFile(Intent intent) {
         if (intent == null) return;
@@ -3248,7 +3084,7 @@ public class MainActivity extends AppCompatActivity {
      * since been superseded are dropped instead of being shown.</p>
      */
     private void refreshProblemsMergedAsync() {
-        if (problemsWorker.isShutdown()) return;
+        if (starting || problemsWorker.isShutdown()) return;
         final String text = ws.activeEditor != null && ws.activeEditor.getText() != null
                 ? ws.activeEditor.getText().toString() : "";
         FileTab tab = ws.tabs() != null ? ws.tabs().getActiveTab() : null;
@@ -3279,6 +3115,8 @@ public class MainActivity extends AppCompatActivity {
         if (stripe == null) return;
         stripe.setColors(theme.errorText, 0xFFD8A02E, theme.accent);
         stripe.setProblems(activeFileProblems, Math.max(1, editor.getLineCount()));
+        MinimapView map = editor == ws.editor ? ws.minimapView1 : ws.minimapView2;
+        if (map != null) map.setProblems(activeFileProblems, theme.errorText, 0xFFD8A02E);
     }
 
     private void applyInlineDiagnostics() {
@@ -3757,7 +3595,15 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateToolbarTitle() {
         if (toolbarTitle != null) {
-            toolbarTitle.setText(projectManager.getProjectDir().getName());
+            File project = projectManager.getProjectDir();
+            android.text.SpannableStringBuilder title = new android.text.SpannableStringBuilder(project.getName());
+            int name = title.length();
+            title.append('\n').append(RunConfigurationsDialog.title(this,
+                    com.ccs.javadroid.run.RunConfigurations.of(this, project).selected())).append(" ▾");
+            title.setSpan(new android.text.style.RelativeSizeSpan(0.8f), name, title.length(), 0);
+            title.setSpan(new android.text.style.ForegroundColorSpan(theme != null ? theme.textDim : 0xFF999999),
+                    name, title.length(), 0);
+            toolbarTitle.setText(title);
         }
     }
 
@@ -3765,6 +3611,7 @@ public class MainActivity extends AppCompatActivity {
     private void setupToolbarProjectPathLongClick() {
         if (toolbarTitle == null) return;
         toolbarTitle.setContentDescription(getString(R.string.toolbar_project_a11y));
+        toolbarTitle.setOnClickListener(v -> showRunConfigurationDialog());
         toolbarTitle.setOnLongClickListener(v -> {
             if (projectManager == null) return false;
             File dir = projectManager.getProjectDir();
@@ -3792,7 +3639,7 @@ public class MainActivity extends AppCompatActivity {
         saveCurrentToActiveTab();
         try {
             Uri fileUri = androidx.core.content.FileProvider.getUriForFile(
-                    this, "com.ccs.javadroid.fileprovider", tab.file);
+                    this, getPackageName() + ".fileprovider", tab.file);
             Intent send = new Intent(Intent.ACTION_SEND);
             String mime = tab.file.getName().endsWith(".java") ? "text/x-java" : "text/plain";
             send.setType(mime);
@@ -4034,11 +3881,11 @@ public class MainActivity extends AppCompatActivity {
             case "class_browser": openClassBrowser(); break;
             case "load_mapping":  loadProGuardMapping(); break;
             case "maven_panel":   openMavenPanel(); break;
-            case "maven_package": mavenPackage(); break;
-            case "maven_test":    mavenTestCompile(); break;
-            case "maven_test_run": mavenTestRun(); break;
-            case "maven_clean":   mavenClean(); break;
-            case "maven_install": mavenInstall(); break;
+            case "maven_package": runBuildCommand(gradle() ? "jar" : "package"); break;
+            case "maven_test":    runBuildCommand(gradle() ? "testClasses" : "test-compile"); break;
+            case "maven_test_run": runBuildCommand("test"); break;
+            case "maven_clean":   runBuildCommand("clean"); break;
+            case "maven_install": runBuildCommand("install"); break;
             case "cpp_module":    showCreateCppModuleDialog(); break;
             case "clear_console": if (consoleManager != null) consoleManager.clear(); break;
             case "share_file":    shareCurrentFile(); break;
@@ -4476,7 +4323,7 @@ public class MainActivity extends AppCompatActivity {
                 ws.rightTab = tab;
             }
             refreshProblemsMergedAsync();
-            refreshBookmarkMarkers();
+            refreshLineMarkers();
             updateEditorChrome();
             // Opening a file goes through neither a tab switch nor a content
             // change, so the hints have to be asked for here as well.
@@ -4545,7 +4392,7 @@ public class MainActivity extends AppCompatActivity {
                 ws.rightTab = tab;
             }
             refreshProblemsMergedAsync();
-            refreshBookmarkMarkers();
+            refreshLineMarkers();
             updateEditorChrome();
             // The pane now holds a different file, so what it shows is decided
             // again from that file's own flag — the previous tab's preview does
@@ -4653,7 +4500,7 @@ public class MainActivity extends AppCompatActivity {
             if (ws.leftTab == null)  fillPaneFromItsStrip(ws.editor);
             if (ws.rightTab == null) fillPaneFromItsStrip(ws.editor2);
         }
-        refreshBookmarkMarkers();
+        refreshLineMarkers();
         updateEditorChrome();
         syncPanePreviews();
     }
@@ -4696,9 +4543,7 @@ public class MainActivity extends AppCompatActivity {
         ws.editor2.setVisibility(View.VISIBLE);
         if (tabsGroup2 != null) tabsGroup2.setVisibility(View.VISIBLE);
         if (tabsGroupDivider != null) tabsGroupDivider.setVisibility(View.VISIBLE);
-        if (ws.minimapView2 != null) {
-            ws.minimapView2.setVisibility(isMinimapAllowed() ? View.VISIBLE : View.GONE);
-        }
+        applyMinimap();
         if (splitDivider != null) splitDivider.applyStoredRatio();
 
         boolean lone = ws.tabsLeft.getTabs().size() <= 1;
@@ -4842,7 +4687,7 @@ public class MainActivity extends AppCompatActivity {
             updateStatusFileName(active.file);
             fileTreeAdapter.setActiveFile(active.file);
         }
-        refreshBookmarkMarkers();
+        refreshLineMarkers();
         updateEditorChrome();
         syncPanePreviews();
     }
@@ -5030,8 +4875,8 @@ public class MainActivity extends AppCompatActivity {
             // This is the explicit Save, so it is the one place a reformat is
             // something the user asked for — and the only remaining reader of
             // the "format on save" switch, which would otherwise be decoration.
-            if (tab.file.getName().endsWith(".java")
-                    && powerSaving != null && powerSaving.shouldFormatOnSave()) {
+            boolean format = powerSaving != null && powerSaving.shouldFormatOnSave();
+            if (format && tab.file.getName().endsWith(".java")) {
                 String currentText = targetEd.getText().toString();
                 String optimized = com.ccs.javadroid.util.AutoImportHelper.optimizeImports(currentText);
                 String formatted = JavaFormatter.format(optimized, appPrefs.getTabSize());
@@ -5043,9 +4888,9 @@ public class MainActivity extends AppCompatActivity {
                         ws.isProgrammaticChange = false;
                     }
                 }
-            } else if (tab.file.getName().endsWith(".xml")) {
+            } else if (format && tab.file.getName().endsWith(".xml")) {
                 String currentText = targetEd.getText().toString();
-                String formatted = com.ccs.javadroid.util.XmlFormatter.formatXml(currentText);
+                String formatted = com.ccs.javadroid.util.XmlFormatter.formatXml(currentText, appPrefs.getTabSize());
                 if (!formatted.equals(currentText)) {
                     ws.isProgrammaticChange = true;
                     try {
@@ -5150,7 +4995,7 @@ public class MainActivity extends AppCompatActivity {
             // for a recompute — and every inserted import shifts the lines the
             // hints were measured against.
             scheduleInlayHints(ws.activeEditor, 300L);
-            StringBuilder msg = new StringBuilder("Auto-imported:\n");
+            StringBuilder msg = new StringBuilder(getString(R.string.console_auto_imported)).append('\n');
             for (AutoImportHelper.ImportSuggestion s : suggestions) {
                 msg.append("  import ").append(s.fullImport).append(";\n");
             }
@@ -5339,7 +5184,7 @@ public class MainActivity extends AppCompatActivity {
 
             // Add preview button for HTML/MD/SVG files
             updatePreviewButton(file);
-            refreshBookmarkMarkers();
+            refreshLineMarkers();
             updateEditorChrome();
         } catch (IOException e) {
             Toast.makeText(this, getString(R.string.error_cannot_open, e.getMessage()), Toast.LENGTH_SHORT).show();
@@ -5471,7 +5316,7 @@ public class MainActivity extends AppCompatActivity {
 
         String content = ws.activeEditor.getText().toString();
         if (content.trim().isEmpty()) {
-            Toast.makeText(this, "File is empty", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_file_empty, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -5587,252 +5432,229 @@ public class MainActivity extends AppCompatActivity {
     //  Run
     // ══════════════════════════════════════════════════════════
 
-    private void runCurrentFile() {
+    private void runCurrentFile() { launch(false); }
+
+    /**
+     * Compiles and starts what is open: the project when it can be built, or
+     * else the file.
+     *
+     * @param debug whether the program can be stopped and looked at on the way
+     */
+    private void launch(boolean debug) {
         if (isRunning) return;
+        com.ccs.javadroid.run.RunConfiguration chosen = runConfiguration();
+        if (chosen.kind != com.ccs.javadroid.run.RunConfiguration.Kind.CURRENT
+                && com.ccs.javadroid.project.BuildSystem.isBuildable(projectManager.getProjectDir())) {
+            runPlan((script, javaSe) -> chosen.kind == com.ccs.javadroid.run.RunConfiguration.Kind.COMMAND
+                            ? com.ccs.javadroid.run.BuildPlan.of(script, chosen.command, javaSe)
+                            : com.ccs.javadroid.run.BuildPlan.of(script, chosen.before, chosen.program(), javaSe),
+                    RunConfigurationsDialog.title(this, chosen), debug);
+            return;
+        }
         FileTab activeTab = ws.tabs().getActiveTab();
-        if (activeTab == null) {
+        if (activeTab == null || activeTab.file == null) {
             Toast.makeText(this, R.string.toast_no_file_open, Toast.LENGTH_SHORT).show();
             return;
         }
 
         saveCurrentToActiveTab();
-        if (activeTab != null && activeTab.file != null) {
-            com.ccs.javadroid.util.LocalHistoryManager.saveSnapshot(this, activeTab.file, ws.activeEditor.getText().toString(), "Compile");
-        }
+        com.ccs.javadroid.util.LocalHistoryManager.saveSnapshot(this, activeTab.file,
+                ws.activeEditor.getText().toString(), "Compile");
 
         String fileName = activeTab.file.getName().toLowerCase(Locale.ROOT);
-
-        // SQL files — run against project database
-        if (fileName.endsWith(".sql")) {
+        boolean sql = fileName.endsWith(".sql");
+        // Groovy, Clojure and Scala bring their own compilers and run on the
+        // embedded Java SE runtime rather than on ART.
+        boolean guest = com.ccs.javadroid.langrt.JvmLanguage.of(fileName) != null;
+        if (debug && (sql || guest)) {
+            Toast.makeText(this, R.string.debug_unsupported_file, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (sql) {
             runSqlFile(activeTab.file);
             return;
         }
-
-        // Kotlin files — run via Kotlin compiler
-        if (fileName.endsWith(".kt")
-                && (com.ccs.javadroid.scratch.ScratchManager.isScratchFile(this, activeTab.file)
-                    || !com.ccs.javadroid.project.BuildSystem.isBuildable(projectManager.getProjectDir()))) {
-            runKotlinFile(activeTab.file);
-            return;
-        }
-
-        // Groovy, Clojure and Scala bring their own compilers and run on the
-        // embedded Java SE runtime rather than on ART.
-        if (com.ccs.javadroid.langrt.JvmLanguage.of(fileName) != null) {
+        if (guest) {
             runJvmLanguageFile(activeTab.file);
             return;
         }
+        if (fileName.endsWith(".java")) autoImportBeforeRun();
 
-        if (activeTab.file.getName().endsWith(".java")) {
-            autoImportBeforeRun();
-        }
-
-        File currentProject = projectManager.getProjectDir();
         boolean isScratch = com.ccs.javadroid.scratch.ScratchManager.isScratchFile(this, activeTab.file);
-        if (isScratch) {
-            currentProject = null;
-        }
-        boolean javaSeMode = com.ccs.javadroid.project.ProjectRuntime.isJavaSe(currentProject);
-        String currentSourceText = ws.activeEditor.getText().toString();
-        boolean isCurrentTestFile = com.ccs.javadroid.project.ProjectScanner.isTestFile(activeTab.file, currentSourceText);
+        File project = isScratch ? null : projectManager.getProjectDir();
+        boolean wholeProject = com.ccs.javadroid.project.BuildSystem.isBuildable(project);
+        // A Kotlin file on its own is compiled for ART whatever the project says.
+        boolean javaSe = com.ccs.javadroid.project.ProjectRuntime.isJavaSe(project)
+                && (wholeProject || !fileName.endsWith(".kt"));
+        String source = ws.activeEditor.getText().toString();
+        boolean isTest = com.ccs.javadroid.project.ProjectScanner.isTestFile(activeTab.file, source);
 
-        if (debugCoordinator != null && !debugCoordinator.isDebugging()) {
-            debugCoordinator.showDebugTabs(false);
-        }
-
-        if (testPanelManager != null && !isCurrentTestFile) {
-            testPanelManager.showConsole();
-        }
-
-        if (com.ccs.javadroid.project.BuildSystem.isBuildable(currentProject)) {
-            setRunning(true);
-            if (consoleManager != null) consoleManager.clear();
-            switchBottomPanel(PANEL_RUN);
-            com.ccs.javadroid.project.BuildSystem.Kind buildKind =
-                    com.ccs.javadroid.project.BuildSystem.detect(projectManager.getProjectDir());
-            appendConsole(getString(R.string.console_build_run,
-                    com.ccs.javadroid.project.BuildSystem.displayName(buildKind)), theme.textDim);
-            String buildRunConfig = com.ccs.javadroid.tools.compilers.RunConfig.from(this).describe();
-            if (!buildRunConfig.isEmpty()) appendConsole("   " + buildRunConfig, theme.textDim);
-            try {
-                com.ccs.javadroid.project.BuildSystem.Model buildModel =
-                        com.ccs.javadroid.project.BuildSystem.model(projectManager.getProjectDir());
-                for (String warning : buildModel.warnings) {
-                    appendConsole("   ⚠ " + warning, theme.errorText);
-                }
-                PomModel pom = buildModel.pom;
-                ProjectCompiler.Callback projectRunCallback = new ProjectCompiler.Callback() {
-                    @Override
-                    public void onOutput(String chunk) {
-                        // Straight to the console as the program writes it, so a
-                        // prompt is on screen before the program blocks reading
-                        // the answer to it.
-                        streamedOutput = true;
-                        appendProgramOutput(chunk);
-                    }
-
-                            @Override
-                            public void onProgress(String msg) {
-                                appendConsole("   " + msg, theme.textDim);
-                            }
-
-                            @Override
-                            public void onResult(String output) {
-                                setRunning(false);
-                                appendConsole("", theme.accent);
-                                appendConsole(getString(R.string.console_output_separator), theme.accent);
-                                if (output == null || output.trim().isEmpty()) {
-                                    appendConsole(getString(R.string.console_build_success), theme.successText);
-                                    refreshProblemsMergedAsync();
-                                    return;
-                                }
-                                boolean isTestOutput = output.contains("Testing started at")
-                                        || output.contains("Process finished with exit code")
-                                        || output.contains("tests passed")
-                                        || output.contains("Tests failed");
-                                if (isTestOutput && testPanelManager != null
-                                        && !structuredTestResultsShown) {
-                                    testPanelManager.displayRawOutput(output);
-                                }
-                                boolean err = output.startsWith("Compilation Error")
-                                        || output.startsWith("Kotlin Compilation Error:")
-                                        || output.startsWith("Kotlin Error:")
-                                        || output.startsWith("Kotlin System Error:")
-                                        || output.startsWith("Execution Exception")
-                                        || output.startsWith("System Error")
-                                        || output.startsWith("Error:")
-                                        || output.contains("Process finished with exit code 1");
-                                // Already on screen if it was streamed as it ran.
-                                if (!streamedOutput) {
-                                    appendConsole(output.trim(),
-                                            err ? theme.errorText : theme.consoleText);
-                                }
-                                if (!err && !isTestOutput) {
-                                    appendConsole("\n" + getString(R.string.console_build_success), theme.successText);
-                                }
-                                boolean compilationFailed = output.startsWith("Compilation Error");
-                                if (!compilationFailed) {
-                                    refreshProblemsMergedAsync();
-                                }
-                            }
-
-                            @Override
-                            public void onProblems(List<ProblemItem> problems) {
-                                problemsAdapter.setItems(problems);
-                            }
-
-                            @Override
-                            public void onTestResults(
-                                    List<com.ccs.javadroid.maven.MavenTestRunner.TestClassResult> results,
-                                    int totalTests, int passedTests, int failedTests,
-                                    int skippedTests, long durationMs) {
-                                if (testPanelManager == null) return;
-                                // The runner's own objects, so a failure resolves
-                                // to a file and a line from the real stack trace
-                                // instead of whatever survived being printed.
-                                testPanelManager.displayReport(
-                                        com.ccs.javadroid.testrunner.TestReportParser
-                                                .fromMavenResults(results));
-                                structuredTestResultsShown = true;
-                            }
-                        };
-                if (isCurrentTestFile) {
-                    if (javaSeMode) {
-                        ProjectCompiler.javaSeTestRun(this, currentProject, pom, activeTab.file, projectRunCallback);
-                    } else {
-                        ProjectCompiler.mavenTestRun(this, currentProject, pom, projectRunCallback);
-                    }
-                } else if (javaSeMode) {
-                    ProjectCompiler.javaSeCompileAndRun(this, currentProject, pom,
-                            projectRunCallback);
-                } else {
-                    ProjectCompiler.mavenCompileAndRun(this, currentProject, pom,
-                            projectRunCallback);
-                }
-            } catch (Exception e) {
-                setRunning(false);
-                Toast.makeText(this, e.getMessage(), Toast.LENGTH_SHORT).show();
-            }
+        if (testPanelManager != null && !isTest) testPanelManager.showConsole();
+        if (wholeProject) {
+            String testClass = com.ccs.javadroid.tools.compilers.EcjCompiler.extractPackageName(source);
+            testClass = (testClass.isEmpty() ? "" : testClass + ".") + activeTab.file.getName().replaceFirst("\\.\\w+$", "");
+            String tests = isTest ? testClass : null;
+            runPlan((script, onJavaSe) -> tests != null
+                            ? com.ccs.javadroid.run.BuildPlan.tests(script, tests, onJavaSe)
+                            : com.ccs.javadroid.run.BuildPlan.of(script, "", projectProgram(script, chosen), onJavaSe),
+                    getString(R.string.console_build_run, buildPanelLabel()), debug);
             return;
         }
-
+        if (debugCoordinator != null && !debug) debugCoordinator.showDebugTabs(false);
         setRunning(true);
+        com.ccs.javadroid.tools.compilers.RunConfig config = runConfig(chosen, !debug ? null : DebuggerController
+                .getInstance().begin(javaSe, chosen.pauseAtStart, chosen.pauseOnExceptions));
+        com.ccs.javadroid.tools.compilers.RunConfig.use(config);
         if (consoleManager != null) consoleManager.clear();
         switchBottomPanel(PANEL_RUN);
         appendConsole(getString(R.string.console_running_file, activeTab.file.getName()), theme.textDim);
-        String runConfigSummary = com.ccs.javadroid.tools.compilers.RunConfig.from(this).describe();
-        if (!runConfigSummary.isEmpty()) appendConsole("   " + runConfigSummary, theme.textDim);
+        String summary = config.describe();
+        if (!summary.isEmpty()) appendConsole("   " + summary, theme.textDim);
 
-        ProjectCompiler.Callback sourceRunCallback = new ProjectCompiler.Callback() {
-                    @Override
-                    public void onOutput(String chunk) {
-                        // Straight to the console as the program writes it, so a
-                        // prompt is on screen before the program blocks reading
-                        // the answer to it.
-                        streamedOutput = true;
-                        appendProgramOutput(chunk);
-                    }
+        ProjectCompiler.Callback callback = new RunOutput(false);
+        if (!javaSe) ProjectCompiler.runSingleSource(this, source, activeTab.file, project, callback);
+        else if (isTest) ProjectCompiler.runJavaSeSingleTestSource(this, source, activeTab.file, project, callback);
+        else ProjectCompiler.runJavaSeSingleSource(this, source, activeTab.file, project, callback);
+    }
 
-                    @Override
-                    public void onProgress(String msg) {
-                        appendConsole("   " + msg, theme.textDim);
-                    }
+    private interface Planner {
+        com.ccs.javadroid.run.BuildPlan plan(com.ccs.javadroid.run.BuildScript script, boolean javaSe);
+    }
 
-                    @Override
-                    public void onResult(String output) {
-                        setRunning(false);
-                        appendConsole("", theme.accent);
-                        appendConsole(getString(R.string.console_output_separator), theme.accent);
-                        if (output == null || output.trim().isEmpty()) {
-                            appendConsole(getString(R.string.console_process_exit_ok), theme.successText);
-                            return;
-                        }
-                        boolean isTestOutput = output.contains("Testing started at")
-                                || output.contains("Process finished with exit code")
-                                || output.contains("tests passed")
-                                || output.contains("Tests failed");
-                        if (isTestOutput && testPanelManager != null && !structuredTestResultsShown) {
-                            // Fallback for the single-source test path, which has
-                            // no result objects to hand over.
-                            testPanelManager.displayRawOutput(output);
-                        }
-                        boolean isError = output.startsWith("Compilation Error")
-                                || output.startsWith("Kotlin Compilation Error:")
-                                || output.startsWith("Kotlin Error:")
-                                || output.startsWith("Kotlin System Error:")
-                                || output.startsWith("Execution Exception")
-                                || output.startsWith("System Error")
-                                || output.startsWith("Error:")
-                                || output.contains("Process finished with exit code 1");
-                        // Already on screen if it was streamed as it ran.
-                        if (!streamedOutput) {
-                            appendConsole(output.trim(),
-                                    isError ? theme.errorText : theme.consoleText);
-                        }
-                        if (!isError && !isTestOutput) {
-                            appendConsole("\n" + getString(R.string.console_process_exit_ok), theme.successText);
-                        }
-                    }
+    /** The project as its build script starts it, with what the user has added. */
+    private static com.ccs.javadroid.run.Program projectProgram(com.ccs.javadroid.run.BuildScript script,
+                                                                com.ccs.javadroid.run.RunConfiguration chosen) {
+        com.ccs.javadroid.run.Program added = chosen.program();
+        com.ccs.javadroid.run.Program program = script.run.copy();
+        if (!added.arguments.isEmpty()) {
+            program.arguments.clear();
+            program.arguments.addAll(added.arguments);
+        }
+        return program;
+    }
 
-                    @Override
-                    public void onProblems(List<ProblemItem> problems) {
-                        problemsAdapter.setItems(problems);
-                    }
-                };
-        if (isCurrentTestFile) {
-            if (javaSeMode) {
-                ProjectCompiler.runJavaSeSingleTestSource(this, currentSourceText,
-                        activeTab.file, currentProject, sourceRunCallback);
-            } else {
-                ProjectCompiler.runSingleSource(this, currentSourceText,
-                        activeTab.file, currentProject, sourceRunCallback);
+    private boolean gradle() {
+        return com.ccs.javadroid.project.BuildSystem.detect(projectManager.getProjectDir())
+                == com.ccs.javadroid.project.BuildSystem.Kind.GRADLE;
+    }
+
+    /** Runs a command for the project's build tool, whatever Run is set to. */
+    private void runBuildCommand(String command) {
+        runPlan((script, javaSe) -> com.ccs.javadroid.run.BuildPlan.of(script, command, javaSe),
+                buildPanelLabel() + ": " + command, false);
+    }
+
+    private void runPlan(Planner planner, String title, boolean debug) {
+        if (isRunning) return;
+        File project = projectManager.getProjectDir();
+        if (!com.ccs.javadroid.project.BuildSystem.isBuildable(project)) {
+            Toast.makeText(this, R.string.toast_build_script_required, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        saveCurrentToActiveTab();
+        com.ccs.javadroid.project.BuildSystem.Model model;
+        try {
+            model = com.ccs.javadroid.project.BuildSystem.model(project);
+        } catch (IOException e) {
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        boolean javaSe = com.ccs.javadroid.project.ProjectRuntime.isJavaSe(project);
+        com.ccs.javadroid.run.BuildPlan plan = planner.plan(
+                com.ccs.javadroid.run.BuildScript.of(project, model.pom), javaSe);
+        if (debug && plan.error == null && plan.debugged() < 0) {
+            Toast.makeText(this, R.string.run_nothing_to_debug, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (debugCoordinator != null && !debug) debugCoordinator.showDebugTabs(false);
+        if (consoleManager != null) consoleManager.clear();
+        switchBottomPanel(PANEL_RUN);
+        appendConsole("▶ " + title.replaceFirst("^▶\\s*", ""), theme.textDim);
+        if (plan.error != null) {
+            appendConsole(getString(plan.error.text, plan.error.about), theme.errorText);
+            return;
+        }
+        setRunning(true);
+        for (String warning : model.warnings) appendConsole("   ⚠ " + warning, theme.errorText);
+        com.ccs.javadroid.run.RunConfiguration chosen = runConfiguration();
+        com.ccs.javadroid.run.Program common = chosen.program();
+        String summary = runConfig(chosen, null).describe();
+        if (!summary.isEmpty()) appendConsole("   " + summary, theme.textDim);
+        new com.ccs.javadroid.run.BuildRunner(this, project, model.pom, plan, common,
+                debug ? DebuggerController.getInstance().begin(javaSe, chosen.pauseAtStart, chosen.pauseOnExceptions)
+                        : null, javaSe, new RunOutput(true)).start();
+    }
+
+    private com.ccs.javadroid.run.RunConfiguration runConfiguration() {
+        return com.ccs.javadroid.run.RunConfigurations.of(this, projectManager.getProjectDir()).selected();
+    }
+
+    /** What a file is run with. */
+    private static com.ccs.javadroid.tools.compilers.RunConfig runConfig(
+            com.ccs.javadroid.run.RunConfiguration chosen, com.ccs.javadroid.debug.DebugSession debugger) {
+        com.ccs.javadroid.run.Program program = chosen.program();
+        return new com.ccs.javadroid.tools.compilers.RunConfig(program.arguments.toArray(new String[0]),
+                program.environment, program.vmOptions, null, null, debugger);
+    }
+
+    /** Puts what a run has to say on the console. */
+    private final class RunOutput implements com.ccs.javadroid.run.BuildRunner.Listener {
+        private final boolean wholeProject;
+
+        RunOutput(boolean wholeProject) { this.wholeProject = wholeProject; }
+
+        @Override public void onStep(String title) {
+            streamedOutput = false;
+            if (!title.isEmpty()) appendConsole("▸ " + title, theme.accent);
+        }
+
+        @Override public void onOutput(String chunk) {
+            // Straight to the console as the program writes it, so a prompt is on
+            // screen before the program blocks reading the answer to it.
+            streamedOutput = true;
+            appendProgramOutput(chunk);
+        }
+
+        @Override public void onProgress(String msg) { appendConsole("   " + msg, theme.textDim); }
+
+        @Override public void onProblems(List<ProblemItem> problems) { problemsAdapter.setItems(problems); }
+
+        @Override public void onTestResults(List<com.ccs.javadroid.maven.MavenTestRunner.TestClassResult> results,
+                                            int totalTests, int passedTests, int failedTests, int skippedTests,
+                                            long durationMs) {
+            if (testPanelManager == null) return;
+            // The runner's own objects, so a failure resolves to a file and a line
+            // from the real stack trace instead of whatever survived being printed.
+            testPanelManager.displayReport(
+                    com.ccs.javadroid.testrunner.TestReportParser.fromMavenResults(results));
+            structuredTestResultsShown = true;
+        }
+
+        @Override public void onResult(String output) {
+            setRunning(false);
+            appendConsole("", theme.accent);
+            appendConsole(getString(R.string.console_output_separator), theme.accent);
+            String done = getString(wholeProject ? R.string.console_build_success : R.string.console_process_exit_ok);
+            if (output == null || output.trim().isEmpty()) {
+                appendConsole(done, theme.successText);
+                if (wholeProject) refreshProblemsMergedAsync();
+                return;
             }
-        } else if (javaSeMode) {
-            ProjectCompiler.runJavaSeSingleSource(this, currentSourceText,
-                    activeTab.file, currentProject, sourceRunCallback);
-        } else {
-            ProjectCompiler.runSingleSource(this, currentSourceText,
-                    activeTab.file, currentProject, sourceRunCallback);
+            boolean tests = output.contains("Testing started at")
+                    || output.contains("Process finished with exit code")
+                    || output.contains("tests passed") || output.contains("Tests failed");
+            if (tests && testPanelManager != null && !structuredTestResultsShown) {
+                testPanelManager.displayRawOutput(output);
+            }
+            boolean failed = output.contains("Process finished with exit code 1");
+            for (String start : new String[]{"Compilation Error", "Kotlin Compilation Error:", "Kotlin Error:",
+                    "Kotlin System Error:", "Execution Exception", "System Error", "Error:"}) {
+                failed |= output.startsWith(start);
+            }
+            // Already on screen if it was streamed as it ran.
+            if (!streamedOutput) appendConsole(output.trim(), failed ? theme.errorText : theme.consoleText);
+            if (!failed && !tests) appendConsole("\n" + done, theme.successText);
+            if (wholeProject && !output.startsWith("Compilation Error")) refreshProblemsMergedAsync();
         }
     }
 
@@ -5880,9 +5702,7 @@ public class MainActivity extends AppCompatActivity {
                 return projectManager == null ? null : projectManager.getProjectDir();
             }
             @Override public AppTheme getTheme() { return theme; }
-            @Override public void runPhase(String phase) {
-                if (mavenDelegate != null) mavenDelegate.runPhase(phase);
-            }
+            @Override public void runCommand(String name) { runBuildCommand(name); }
             @Override public void syncDependencies() { MainActivity.this.syncDependencies(); }
             @Override public void closeDrawer() {
                 if (drawerLayout != null) drawerLayout.closeDrawer(GravityCompat.END);
@@ -5898,33 +5718,12 @@ public class MainActivity extends AppCompatActivity {
         drawerLayout.openDrawer(GravityCompat.END);
     }
 
-    private void mavenPackage() {
-        if (mavenDelegate != null) mavenDelegate.mavenPackage();
-    }
-
-    private void mavenTestCompile() {
-        if (mavenDelegate != null) mavenDelegate.mavenTestCompile();
-    }
-
-    private void mavenTestRun() {
-        if (mavenDelegate != null) mavenDelegate.mavenTestRun();
-    }
-
-    private void mavenClean() {
-        if (mavenDelegate != null) mavenDelegate.mavenClean();
-    }
-
-    private void mavenInstall() {
-        if (mavenDelegate != null) mavenDelegate.mavenInstall();
-    }
-
-
     private void showCreateCppModuleDialog() {
         android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
         layout.setOrientation(android.widget.LinearLayout.VERTICAL);
         layout.setPadding(32, 24, 32, 24);
 
-        EditText input = newEditForDialog("Module/Library name (e.g. native-lib)");
+        EditText input = newEditForDialog(getString(R.string.cpp_module_name_hint));
         layout.addView(input);
 
         android.widget.RadioGroup rg = new android.widget.RadioGroup(this);
@@ -6427,6 +6226,9 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateStatusFileName(File file) {
         statusFileName.setText(file.getName());
+        if (statusLanguage != null) {
+            statusLanguage.setText(com.ccs.javadroid.util.languages.LanguageFiles.displayName(file.getName()));
+        }
         // The padlock belongs to the file now shown, so refresh it together.
         updateReadOnlyIndicator();
     }
@@ -6659,7 +6461,7 @@ public class MainActivity extends AppCompatActivity {
 
 
     private void showEncodingSelectionDialog() {
-        final String[] encodings = { "UTF-8 BOM", "UTF-16 BE BOM", "UTF-16 LE BOM", "Ansi" };
+        final String[] encodings = com.ccs.javadroid.util.FileEncoding.choices();
         String current = appPrefs.getFileEncoding();
         int checkedItem = 0;
         for (int i = 0; i < encodings.length; i++) {
@@ -6840,7 +6642,7 @@ public class MainActivity extends AppCompatActivity {
                     } else {
                         db.execSQL(trimmed);
                         final int ex = ++executed;
-                        runOnUiThread(() -> appendConsole("OK (" + ex + " statements executed)", theme.successText));
+                        runOnUiThread(() -> appendConsole(getString(R.string.console_sql_done, ex), theme.successText));
                     }
                 }
                 db.close();
@@ -6916,74 +6718,6 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void runKotlinFile(File ktFile) {
-        setRunning(true);
-        if (consoleManager != null) consoleManager.clear();
-        if (testPanelManager != null) testPanelManager.showConsole();
-        switchBottomPanel(PANEL_RUN);
-        appendConsole("Kotlin: " + ktFile.getName(), theme.textDim);
-
-        boolean isScratch = com.ccs.javadroid.scratch.ScratchManager.isScratchFile(this, ktFile);
-        File currentProj = isScratch ? null : (projectManager != null ? projectManager.getProjectDir() : null);
-
-        String source;
-        try {
-            if (ws.activeEditor != null && ws.activeTab() != null && ktFile.equals(ws.activeTab().file)) {
-                source = ws.activeEditor.getText().toString();
-            } else {
-                source = projectManager.readFile(ktFile);
-            }
-        } catch (Exception e) {
-            appendConsole("Error reading file: " + e.getMessage(), theme.errorText);
-            setRunning(false);
-            return;
-        }
-
-        ProjectCompiler.runSingleSource(this, source, ktFile, currentProj,
-                new ProjectCompiler.Callback() {
-                    @Override
-                    public void onProgress(String msg) {
-                        appendConsole("   " + msg, theme.textDim);
-                    }
-
-                    @Override
-                    public void onResult(String output) {
-                        setRunning(false);
-                        appendConsole("", theme.accent);
-                        appendConsole(getString(R.string.console_output_separator), theme.accent);
-                        if (output == null || output.trim().isEmpty()) {
-                            appendConsole(getString(R.string.console_process_exit_ok), theme.successText);
-                            return;
-                        }
-                        boolean isTestOutput = output.contains("Testing started at")
-                                || output.contains("Process finished with exit code")
-                                || output.contains("tests passed")
-                                || output.contains("Tests failed");
-                        if (isTestOutput && testPanelManager != null && !structuredTestResultsShown) {
-                            // Fallback for the single-source test path, which has
-                            // no result objects to hand over.
-                            testPanelManager.displayRawOutput(output);
-                        }
-                        boolean isError = output.startsWith("Compilation Error")
-                                || output.startsWith("Kotlin Compilation Error:")
-                                || output.startsWith("Kotlin Error:")
-                                || output.startsWith("Kotlin System Error:")
-                                || output.startsWith("Execution Exception")
-                                || output.startsWith("System Error")
-                                || output.startsWith("Error:");
-                        appendConsole(output.trim(), isError ? theme.errorText : theme.consoleText);
-                        if (!isError && !isTestOutput) {
-                            appendConsole("\n" + getString(R.string.console_process_exit_ok), theme.successText);
-                        }
-                    }
-
-                    @Override
-                    public void onProblems(List<ProblemItem> problems) {
-                        problemsAdapter.setItems(problems);
-                    }
-                });
-    }
-
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         // Suggestions first, before anything else looks at the key.
@@ -7020,6 +6754,10 @@ public class MainActivity extends AppCompatActivity {
                 && event.getKeyCode() == KeyEvent.KEYCODE_TAB
                 && consumedSuggestionTab) {
             consumedSuggestionTab = false;
+            return true;
+        }
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.hasNoModifiers()
+                && debugCoordinator != null && debugCoordinator.handleKey(event.getKeyCode())) {
             return true;
         }
         // Alt+Enter: what can be done about the code at the caret.
@@ -7175,14 +6913,75 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (appPrefs != null && appPrefs.isAutoSystemTheme()) {
-            int nightMode = newConfig.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-            boolean isDark = (nightMode == android.content.res.Configuration.UI_MODE_NIGHT_YES);
-            if (theme == null || theme.dark != isDark) {
-                // Just re-read: the preferences already return the theme chosen
-                // for whichever mode is now active. Writing a fixed Darcula or
-                // VS Light here would throw away the user's own pick.
-                applyTheme();
+        if (appPrefs == null) return;
+        // The preferences answer with the theme chosen for whichever mode is now
+        // active. Compared by id and not by brightness: both picks may be dark.
+        AppTheme wanted = currentTheme();
+        if (theme == null || !theme.id.equals(wanted.id)) {
+            theme = wanted;
+            applyTheme();
+            applyInlineDiagnostics();
+        }
+        // A window resized by hand changes its shape without a new activity.
+        applyMinimap();
+    }
+
+    /** The user's theme for this time of day, or black while the last of the battery is saved. */
+    private AppTheme currentTheme() {
+        String id = powerSaving != null && powerSaving.shouldUseBlackTheme()
+                ? AppTheme.ID_OLED : appPrefs.getThemeId();
+        return AppTheme.byId(id, appPrefs);
+    }
+
+    /** Brings everything that depends on the power level in line with it. */
+    private void applyPowerLevel() {
+        if (liveProblemsScheduler != null) {
+            liveProblemsScheduler.setInterval(powerSaving.getProblemsScanIntervalMs());
+            if (powerSaving.shouldRunLiveProblems()) liveProblemsScheduler.start();
+            else liveProblemsScheduler.stop();
+        }
+        AppTheme wanted = currentTheme();
+        if (theme != null && !theme.id.equals(wanted.id)) {
+            theme = wanted;
+            applyTheme();
+        }
+        applyMinimap();
+        applyScreenSaving();
+    }
+
+    /** The parts of saving that are about the screen: how often it is redrawn and for what. */
+    private void applyScreenSaving() {
+        float rate = powerSaving.shouldCapRefreshRate() ? 60f : 0f;
+        android.view.WindowManager.LayoutParams window = getWindow().getAttributes();
+        if (window.preferredRefreshRate != rate) {
+            window.preferredRefreshRate = rate;
+            getWindow().setAttributes(window);
+        }
+        boolean still = powerSaving.shouldReduceAnimations();
+        for (CodeEditor editor : new CodeEditor[]{ ws.editor, ws.editor2 }) {
+            if (editor == null) continue;
+            editor.setCursorAnimationEnabled(!still);
+            editor.setCursorBlinkPeriod(still ? 0 : CURSOR_BLINK_MS);
+        }
+    }
+
+    private static final int CURSOR_BLINK_MS = 500;
+
+    /** Shows or hides the map, and moves the problem marks to the edge it leaves free. */
+    private void applyMinimap() {
+        boolean shown = isMinimapAllowed();
+        if (ws.minimapView1 != null) ws.minimapView1.setVisibility(shown ? View.VISIBLE : View.GONE);
+        if (ws.minimapView2 != null) {
+            ws.minimapView2.setVisibility(shown && ws.isSplitActive ? View.VISIBLE : View.GONE);
+        }
+        for (ErrorStripeOverlay stripe : new ErrorStripeOverlay[]{ errorStripe1, errorStripe2 }) {
+            if (stripe == null) continue;
+            android.view.ViewGroup.MarginLayoutParams margins =
+                    (android.view.ViewGroup.MarginLayoutParams) stripe.getLayoutParams();
+            int end = shown ? dp(48) : 0;
+            if (margins.getMarginEnd() != end) {
+                margins.setMarginEnd(end);
+                stripe.setLayoutParams(margins);
             }
         }
     }
@@ -7251,6 +7050,7 @@ public class MainActivity extends AppCompatActivity {
      */
     private void stopRunning() {
         if (!isRunning) return;
+        DebuggerController.getInstance().stop();
         com.ccs.javadroid.tools.compilers.ProjectCompiler.stopCurrent();
         setRunning(false);
         appendConsole("\n" + getString(R.string.console_process_stopped),
@@ -7269,7 +7069,11 @@ public class MainActivity extends AppCompatActivity {
             // this generation, and everything a previous, abandoned run still
             // wants to say is filtered out by comparing against it.
             com.ccs.javadroid.tools.compilers.RunCancellation.beginRun();
+            // For whatever is run without saying what with, such as the profiler.
+            com.ccs.javadroid.tools.compilers.RunConfig.use(runConfig(runConfiguration(), null));
             structuredTestResultsShown = false;
+        } else {
+            DebuggerController.getInstance().finish();
         }
         runOnUiThread(() -> {
             if (consoleManager != null) consoleManager.setInputVisible(running);
@@ -7284,6 +7088,10 @@ public class MainActivity extends AppCompatActivity {
                 // A run that ended while the program was blocked on read() must
                 // not leave that thread parked on a queue nobody will feed.
                 com.ccs.javadroid.tools.compilers.ConsoleInputHolder.end();
+                // Posted: onResult prints the error right after this call.
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    if (!isRunning && consoleManager != null) consoleManager.offerExplanation();
+                });
             }
             invalidateOptionsMenu();
         });
@@ -7372,7 +7180,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        Toast.makeText(this, isZenMode ? "Zen Mode Active (Tap '✕ Zen' or press Esc to exit)" : "Exited Zen Mode", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, isZenMode ? R.string.toast_zen_on : R.string.toast_zen_off, Toast.LENGTH_SHORT).show();
     }
 
     private void styleZenExitButton() {
@@ -7401,63 +7209,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showRunConfigurationDialog() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        if (theme != null) root.setBackgroundColor(theme.bg);
-        int pad = dp(16);
-        root.setPadding(pad, pad, pad, pad);
-
-        TextView tvArgs = new TextView(this);
-        tvArgs.setText("Program Arguments (String[] args):");
-        if (theme != null) tvArgs.setTextColor(theme.text);
-        root.addView(tvArgs);
-
-        EditText etArgs = new EditText(this);
-        etArgs.setText(appPrefs.getProgramArgs());
-        etArgs.setHint("e.g. arg1 arg2 \"hello world\"");
-        if (theme != null) {
-            etArgs.setTextColor(theme.text);
-            etArgs.setHintTextColor(theme.textDim);
-            android.graphics.drawable.GradientDrawable sBg1 = new android.graphics.drawable.GradientDrawable();
-            sBg1.setColor(com.ccs.javadroid.util.Colors.blend(theme.consoleBg, theme.bg, 0.4f));
-            sBg1.setCornerRadius(dp(8));
-            sBg1.setStroke(dp(1), theme.separator);
-            etArgs.setBackground(sBg1);
-            etArgs.setPadding(dp(12), dp(10), dp(12), dp(10));
-        }
-        root.addView(etArgs);
-
-        TextView tvEnv = new TextView(this);
-        tvEnv.setText("\nEnvironment Variables (KEY=VAL):");
-        if (theme != null) tvEnv.setTextColor(theme.text);
-        root.addView(tvEnv);
-
-        EditText etEnv = new EditText(this);
-        etEnv.setText(appPrefs.getEnvVars());
-        etEnv.setHint("e.g. KEY1=VAL1, KEY2=VAL2");
-        if (theme != null) {
-            etEnv.setTextColor(theme.text);
-            etEnv.setHintTextColor(theme.textDim);
-            android.graphics.drawable.GradientDrawable sBg2 = new android.graphics.drawable.GradientDrawable();
-            sBg2.setColor(com.ccs.javadroid.util.Colors.blend(theme.consoleBg, theme.bg, 0.4f));
-            sBg2.setCornerRadius(dp(8));
-            sBg2.setStroke(dp(1), theme.separator);
-            etEnv.setBackground(sBg2);
-            etEnv.setPadding(dp(12), dp(10), dp(12), dp(10));
-        }
-        root.addView(etEnv);
-
-        androidx.appcompat.app.AlertDialog dialog = newRoundedDialog()
-                .setTitle("Program Arguments & Environment")
-                .setView(root)
-                .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    appPrefs.setProgramArgs(etArgs.getText().toString().trim());
-                    appPrefs.setEnvVars(etEnv.getText().toString().trim());
-                    Toast.makeText(this, "Configuration saved", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-        Dialogs.style(dialog, theme);
+        if (projectManager == null) return;
+        new RunConfigurationsDialog(this, theme, projectManager.getProjectDir(), this::updateToolbarTitle).show();
     }
 
     private static final int REQ_STORAGE_PERMISSION = 9998;
@@ -7580,7 +7333,7 @@ public class MainActivity extends AppCompatActivity {
                     intent.setData(android.net.Uri.parse("package:" + getPackageName()));
                     startActivityForResult(intent, REQ_STORAGE_PERMISSION);
                 } catch (Exception e3) {
-                    Toast.makeText(this, "Cannot open settings. Please grant storage permission manually.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, R.string.toast_storage_settings_failed, Toast.LENGTH_LONG).show();
                 }
             }
         }
@@ -7617,15 +7370,148 @@ public class MainActivity extends AppCompatActivity {
                 @Override public AppTheme getTheme() { return theme; }
                 @Override public void runOnUiThread(Runnable r) { MainActivity.this.runOnUiThread(r); }
                 @Override public void refreshProblemsAsync() { refreshProblemsMergedAsync(); }
-                @Override public void reloadTab(FileTab tab) { /* handled by controller */ }
                 @Override public int dp(int v) { return MainActivity.this.dp(v); }
+                @Override public boolean apply(Map<File, String> before,
+                        com.ccs.javadroid.tools.refactor.Refactoring plan, String label) {
+                    return applyRefactoring(before, plan, label);
+                }
+                @Override public void openAt(File file, int start, int end) {
+                    openFileAt(file, start, end);
+                }
             });
         }
         refactorController.showDialog();
     }
 
+    /** The visible pane editing this file, or null; hidden tabs are always on disk. */
+    private CodeEditor paneShowing(File file) {
+        if (ws.leftTab != null && sameFile(ws.leftTab.file, file)) return ws.editor;
+        if (ws.isSplitActive && ws.rightTab != null && sameFile(ws.rightTab.file, file)) return ws.editor2;
+        return null;
+    }
+
+    /**
+     * Writes a refactoring out, all of it or none.
+     *
+     * <p>Everything is checked before the first byte is written: a file edited
+     * since the plan was made would have its text cut at offsets that no longer
+     * mean anything.</p>
+     */
+    private boolean applyRefactoring(Map<File, String> before,
+                                     com.ccs.javadroid.tools.refactor.Refactoring plan, String label) {
+        Map<File, String> after = plan.apply(before);
+        for (Map.Entry<File, String> e : before.entrySet()) {
+            try {
+                CodeEditor pane = paneShowing(e.getKey());
+                String now = pane != null ? pane.getText().toString() : projectManager.readFile(e.getKey());
+                if (!now.equals(e.getValue()) || isFileReadOnly(e.getKey())) return false;
+            } catch (IOException unreadable) {
+                return false;
+            }
+        }
+        List<File> written = new ArrayList<>();
+        try {
+            for (Map.Entry<File, String> e : after.entrySet()) {
+                com.ccs.javadroid.util.LocalHistoryManager.saveSnapshot(
+                        this, e.getKey(), before.get(e.getKey()), label);
+                written.add(e.getKey());
+                projectManager.writeFile(e.getKey(), e.getValue());
+            }
+            if (plan.renameTo != null) {
+                java.nio.file.Files.move(plan.renameFrom.toPath(), plan.renameTo.toPath());
+                DebuggerController.getInstance().breakpoints.renamed(plan.renameFrom, plan.renameTo);
+            }
+        } catch (IOException failure) {
+            for (File file : written) {
+                try {
+                    projectManager.writeFile(file, before.get(file));
+                } catch (IOException e) {
+                    android.util.Log.e("MainActivity", "Cannot restore " + file, e);
+                }
+            }
+            Toast.makeText(this, getString(R.string.toast_save_failed, failure.getMessage()),
+                    Toast.LENGTH_LONG).show();
+            return false;
+        }
+
+        ws.isProgrammaticChange = true;
+        try {
+            for (File file : after.keySet()) {
+                CodeEditor pane = paneShowing(file);
+                if (pane != null) editInPlace(pane, plan, file);
+            }
+        } finally {
+            ws.isProgrammaticChange = false;
+        }
+        for (TabsAdapter tabs : new TabsAdapter[]{ws.tabsLeft, ws.tabsRight}) {
+            if (tabs == null) continue;
+            for (File file : after.keySet()) tabs.markModified(tabs.indexOfFile(file), false);
+            if (plan.renameTo == null) continue;
+            int index = tabs.indexOfFile(plan.renameFrom);
+            if (index < 0) continue;
+            FileTab old = tabs.getTabs().get(index);
+            FileTab moved = tabs.moveTo(index, plan.renameTo);
+            if (ws.leftTab == old) ws.leftTab = moved;
+            if (ws.rightTab == old) ws.rightTab = moved;
+        }
+        if (plan.renameTo != null) {
+            refreshFileTree();
+            File active = ws.activeFile();
+            if (active != null) {
+                updateStatusFileName(active);
+                fileTreeAdapter.setActiveFile(active);
+            }
+            updateEditorChrome();
+        }
+        if (gitGutter != null) gitGutter.refreshAll();
+        return true;
+    }
+
+    /** Edits the buffer rather than replacing it, so Undo still has its history. */
+    private static void editInPlace(CodeEditor pane, com.ccs.javadroid.tools.refactor.Refactoring plan,
+                                    File file) {
+        List<com.ccs.javadroid.tools.refactor.Refactoring.Edit> edits = new ArrayList<>();
+        for (com.ccs.javadroid.tools.refactor.Refactoring.Edit e : plan.edits) {
+            if (e.file.equals(file)) edits.add(e);
+        }
+        edits.sort((a, b) -> Integer.compare(b.start, a.start));
+        io.github.rosemoe.sora.text.Content text = pane.getText();
+        text.beginBatchEdit();
+        try {
+            for (com.ccs.javadroid.tools.refactor.Refactoring.Edit e : edits) {
+                if (e.end > e.start) text.delete(e.start, e.end);
+                if (!e.text.isEmpty()) {
+                    io.github.rosemoe.sora.text.CharPosition at = text.getIndexer().getCharPosition(e.start);
+                    text.insert(at.line, at.column, e.text);
+                }
+            }
+        } finally {
+            text.endBatchEdit();
+        }
+    }
+
+    /** Opens a file with a range of its text selected. */
+    private void openFileAt(File file, int start, int end) {
+        openFile(file);
+        // Opening can change which pane is active; see the problems list.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            CodeEditor pane = paneShowing(file);
+            if (pane == null) return;
+            try {
+                io.github.rosemoe.sora.text.Indexer indexer = pane.getText().getIndexer();
+                io.github.rosemoe.sora.text.CharPosition a = indexer.getCharPosition(start);
+                io.github.rosemoe.sora.text.CharPosition b = indexer.getCharPosition(end);
+                pane.setSelectionRegion(a.line, a.column, b.line, b.column);
+                pane.ensurePositionVisible(a.line, a.column, true);
+                pane.requestFocus();
+            } catch (Exception outOfRange) {
+                jumpToEditorLine(0);
+            }
+        }, 120);
+    }
+
     private boolean isMinimapAllowed() {
         boolean isPortrait = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT;
-        return powerSaving.shouldUseMinimap() && !isPortrait;
+        return powerSaving.shouldUseMinimap(!isPortrait);
     }
 }

@@ -1,5 +1,6 @@
 package com.ccs.javadroid.util.languages;
 
+import com.ccs.javadroid.util.SyntaxSlot;
 import android.os.Bundle;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -214,7 +215,7 @@ public class KotlinLanguage implements Language, com.ccs.javadroid.completion.Pa
 
                 // Handle Kotlin annotations (@Annotation)
                 if (c == '@') {
-                    builder.addIfNeeded(line, col, styleKeyword);
+                    builder.addIfNeeded(line, col, TextStyle.makeStyle(SyntaxSlot.ANNOTATION.colorId));
                     i++;
                     while (i < len && Character.isJavaIdentifierPart(text.charAt(i))) {
                         i++;
@@ -291,13 +292,15 @@ public class KotlinLanguage implements Language, com.ccs.javadroid.completion.Pa
                     if (KEYWORDS_SET.contains(word)) {
                         builder.addIfNeeded(line, col, styleKeyword);
                     } else {
-                        builder.addIfNeeded(line, col, styleNormal);
+                        SyntaxSlot role = WordRoles.of(text, start, i, false);
+                        builder.addIfNeeded(line, col, role == null ? styleNormal
+                                : TextStyle.makeStyle(role.colorId));
                     }
                     continue;
                 }
 
                 if (Character.isDigit(c)) {
-                    builder.addIfNeeded(line, col, styleLiteral);
+                    builder.addIfNeeded(line, col, TextStyle.makeStyle(SyntaxSlot.NUMBER.colorId));
                     i++;
                     while (i < len && (Character.isDigit(text.charAt(i)) || text.charAt(i) == 'L' || text.charAt(i) == 'f' || text.charAt(i) == 'u' || text.charAt(i) == 'x' || (text.charAt(i) >= 'a' && text.charAt(i) <= 'f') || (text.charAt(i) >= 'A' && text.charAt(i) <= 'F') || text.charAt(i) == '.')) {
                         i++;

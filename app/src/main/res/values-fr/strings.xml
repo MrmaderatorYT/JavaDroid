@@ -236,8 +236,6 @@
     <string name="dialog_create_folder_hint">Nom du dossier (ex. model)</string>
     <string name="dialog_select_encoding">Choisir l\'encodage du fichier</string>
     <string name="debug_no_variables">Pas de variables dans la portée</string>
-    <string name="debug_no_stack">Pas de pile d\'appels</string>
-    <string name="debug_not_debugging">Pas en mode débogage</string>
     <string name="settings_format_on_save">Formater le code à la sauvegarde</string>
     <string name="settings_verbose_logging">Journalisation détaillée (Logcat)</string>
     <string name="lib_title">Gestionnaire de bibliothèques</string>
@@ -494,9 +492,6 @@
     <string name="ai_title">Assistant IA</string>
     <string name="ai_input_hint">Posez une question sur votre code…</string>
     <string name="ai_model_select">Choisir le modèle d\'IA</string>
-    <string name="ai_api_key_title">Clé d\'API Gemini</string>
-    <string name="ai_api_key_message">Obtenez votre clé gratuite sur aistudio.google.com</string>
-    <string name="ai_api_key_hint">Collez votre clé d\'API depuis aistudio.google.com</string>
     <string name="ai_loading">Réflexion…</string>
     <string name="settings_ai_section">Paramètres de l\'IA</string>
     <string name="settings_ai_model">Modèle d\'IA</string>
@@ -559,8 +554,7 @@
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, Startup, ProfileInstaller et les widgets Material.</string>
     <string name="credits_use_android_jar">Fourni pour que vos projets puissent compiler avec l\'API Android sur l\'appareil.</string>
     <string name="credits_java_trademark">Java™ et OpenJDK sont des marques d\'Oracle et/ou de ses filiales. JavaDroid est un projet indépendant, ni affilié à Oracle ni approuvé par elle.</string>
-    <string name="credits_java_no_jdk">Aucun JDK ni JVM n\'est embarqué. Les sources sont compilées par l\'Eclipse Compiler for Java, converties en DEX par D8 et exécutées par le moteur d\'Android (ART) — d\'où certains comportements de la bibliothèque standard différents d\'une JVM de bureau.</string>
-    <string name="credits_java_android_libs">La bibliothèque de classes offerte à votre code est celle d\'Android, pas Java SE. Des paquets comme java.awt, javax.swing et java.rmi n\'existent pas sur Android.</string>
+    <string name="credits_java_android_libs">En mode ART, votre code dispose de la bibliothèque de classes d\'Android, pas de Java SE : des paquets comme java.awt, javax.swing et java.rmi n\'en font pas partie. Le mode Java SE 21 apporte sa propre bibliothèque de classes, avec AWT et Swing.</string>
     <string name="credits_java_target_meaning">Le réglage de la version Java cible détermine le niveau des sources et des fichiers class transmis au compilateur. Il n\'ajoute aucun support à l\'exécution : une fonctionnalité du langage qui exige un moteur plus récent l\'exige toujours.</string>
     <string name="credits_java_build_files">Les fichiers de build Gradle et Maven sont lus, pas exécutés. JavaDroid y cherche les dépendances et la structure des sources, puis compile avec sa propre chaîne — aucun démon Gradle ne tourne sur l\'appareil.</string>
     <string name="open_with_label">Ouvrir dans JavaDroid</string>
@@ -623,10 +617,7 @@
     <string name="find_scope_hint">Rechercher dans tous les fichiers…</string>
     <string name="debug_breakpoint_set">● Point d\'arrêt à la ligne %1$d</string>
     <string name="debug_breakpoint_removed">○ Point d\'arrêt retiré à la ligne %1$d</string>
-    <string name="debug_no_watch">Aucune expression suivie.\nAppuyez sur « + Ajouter » pour en créer une.</string>
-    <string name="debug_java_only">Le débogage ne prend en charge que les fichiers .java</string>
     <string name="debug_starting">▶ Démarrage de la session de débogage…</string>
-    <string name="debug_file_label">Fichier : %1$s</string>
     <string name="debug_breakpoints_label">Points d\'arrêt : %1$d</string>
     <string name="breakpoint_dialog_title">Point d\'arrêt à la ligne %1$d</string>
     <string name="breakpoint_condition_hint">condition, ex. i == 5</string>
@@ -1006,13 +997,12 @@
     <string name="lesson_clear_output">Effacer la sortie</string>
     <string name="lesson_hide_output">Masquer la sortie</string>
     <string name="lesson_no_output">Le programme s\'est terminé sans rien afficher.</string>
-    <string name="lesson_compiling">Compilation de l\'exemple Java 8…</string>
+    <string name="lesson_compiling">Compilation de l\'exemple Java…</string>
     <string name="lesson_dexing">Conversion de l\'exemple en DEX…</string>
     <string name="lesson_executing">Exécution de l\'exemple…</string>
     <string name="toast_no_build_script">Aucun script de build (pom.xml ou build.gradle)</string>
     <string name="toast_build_script_required">Un pom.xml ou un build.gradle est nécessaire</string>
     <string name="console_sync_build">▶ %1$s : téléchargement des dépendances…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s : compilation et exécution…</string>
     <string name="lib_already_present">%1$s est déjà déclarée</string>
     <string name="settings_ast_highlighting">Coloration syntaxique fondée sur l\'AST</string>
@@ -1196,9 +1186,6 @@
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Le débogage n\'est pas pris en charge pour Java SE 21</string>
-    <string name="debug_javase_unsupported_msg">Le débogage interactif (points d\'arrêt, inspection des variables) repose sur le moteur Android Dalvik (Java 8–17). Les projets Java SE 21 s\'exécutent sur un OpenJDK natif sans instrumentation Dalvik.\n\nVeuillez utiliser Exécuter ou passer à Java 8–17.</string>
-    <string name="debug_javase_unsupported_banner">⚠ Débogage non pris en charge pour Java SE 21. Passez à Java 8–17 pour déboguer ou utilisez Exécuter.</string>
     <string name="btn_run_instead">Exécuter à la place</string>
 
     <string name="settings_section_about">À propos</string>
@@ -1720,7 +1707,6 @@
     <string name="settings_theme_follow_hint_night">Android est en mode sombre — ce choix devient votre thème de nuit.</string>
     <string name="settings_theme_follow_hint_day">Android est en mode clair — ce choix devient votre thème de jour.</string>
     <string name="settings_theme_follow_hint_off">Un seul thème en permanence, quoi que fasse Android.</string>
-    <string name="run_config_env_note">Les variables sont définies pour l\'exécution puis retirées, afin de ne pas déborder sur la suivante.</string>
     <string name="db_menu_schema">Schéma</string>
     <string name="schema_title">Schéma de la base de données</string>
     <string name="schema_loading">Lecture du schéma…</string>
@@ -1735,7 +1721,6 @@
     <string name="semantic_ready">Posez votre question sur le projet avec vos mots.</string>
     <string name="semantic_reading">Lecture du projet…</string>
     <string name="semantic_asking">Interrogation sur %1$d fichiers…</string>
-    <string name="semantic_no_key">Renseignez une clé d\'API Gemini dans les paramètres pour utiliser la recherche sémantique.</string>
     <string name="semantic_no_project">Ouvrez d\'abord un projet</string>
     <string name="semantic_empty_project">Aucune source Java ou Kotlin ici</string>
     <string name="semantic_no_match">Rien dans ce projet ne correspond.</string>
@@ -1780,10 +1765,6 @@
     <string name="maven_branch_repositories">Dépôts</string>
     <string name="maven_none_declared">rien de déclaré</string>
     <string name="maven_central_implicit">Maven Central (implicite)</string>
-    <string name="maven_validate_deps">%1$d dépendances déclarées</string>
-    <string name="maven_validate_ok">validate : BUILD SUCCESS</string>
-    <string name="maven_validate_warned">validate : terminé avec des avertissements</string>
-    <string name="maven_phase_no_verify">Le moteur de build intégré n\'a pas de phase integration-test : verify ne peut donc pas s\'exécuter. Utilisez test et package.</string>
     <string name="maven_phase_no_site">La génération du site nécessite le plugin Maven site, qui ne fonctionne pas sur l\'appareil.</string>
     <string name="maven_phase_no_deploy">Le déploiement vers un dépôt distant n\'est pas pris en charge. Utilisez install pour le dépôt local.</string>
     <string name="pathbar_a11y">Chemin du fichier actif — appuyez pour copier</string>

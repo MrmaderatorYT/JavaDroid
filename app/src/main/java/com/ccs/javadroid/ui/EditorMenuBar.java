@@ -187,7 +187,7 @@ public final class EditorMenuBar {
         menus.add(new Menu(R.string.menubar_run)
                 .add(callback.isRunning() ? R.string.menu_stop : R.string.menu_run, "run")
                 .add(R.string.menu_debug, "debug")
-                .group(R.string.run_config_title, "run_config"));
+                .group(R.string.run_configurations, "run_config"));
 
         menus.add(new Menu(R.string.menubar_tools)
                 .add(R.string.regex_tester_title, "regex_tester")

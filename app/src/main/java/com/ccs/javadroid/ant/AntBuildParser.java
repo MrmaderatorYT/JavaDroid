@@ -1,6 +1,7 @@
 package com.ccs.javadroid.ant;
 
 import com.ccs.javadroid.maven.PomModel;
+import com.ccs.javadroid.util.XmlFiles;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -19,9 +20,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
-
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 
 /**
  * Reads an Ant {@code build.xml} into the same {@link PomModel} the Maven and
@@ -80,23 +78,7 @@ public final class AntBuildParser {
                     + (projectRoot != null ? projectRoot.getName() : "null"));
         }
 
-        Document document;
-        try (InputStream in = new FileInputStream(build)) {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            // Ant scripts are plain XML; resolving anything external would reach
-            // off the device for a document that is not supposed to need it.
-            factory.setNamespaceAware(false);
-            trySetFeature(factory, "http://apache.org/xml/features/disallow-doctype-decl", true);
-            trySetFeature(factory, "http://xml.org/sax/features/external-general-entities", false);
-            factory.setExpandEntityReferences(false);
-            DocumentBuilder builder = factory.newDocumentBuilder();
-            document = builder.parse(in);
-        } catch (IOException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IOException("Cannot parse build.xml: " + e.getMessage(), e);
-        }
-
+        Document document = XmlFiles.read(build);
         Element project = document.getDocumentElement();
         if (project == null || !"project".equalsIgnoreCase(project.getTagName())) {
             throw new IOException("build.xml has no <project> root");
@@ -345,15 +327,6 @@ public final class AntBuildParser {
         if (!element.hasAttribute(name)) return null;
         String value = element.getAttribute(name);
         return value == null ? null : value.trim();
-    }
-
-    private static void trySetFeature(DocumentBuilderFactory factory, String feature, boolean on) {
-        try {
-            factory.setFeature(feature, on);
-        } catch (Exception ignored) {
-            // Not every parser implementation knows every feature; the ones that
-            // do not are no less able to read a build file.
-        }
     }
 
     /** A map that keeps the first value put under a name, as Ant properties do. */

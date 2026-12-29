@@ -91,21 +91,6 @@
         android:layout_height="1dp"
         android:background="@color/idea_separator" />
 
-    <TextView
-        android:id="@+id/problemsJavaSeNote"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingStart="10dp"
-        android:paddingTop="7dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="7dp"
-        android:background="@color/idea_toolbar"
-        android:text="@string/problems_javase_classpath_note"
-        android:textColor="@color/idea_text"
-        android:textSize="11sp"
-        android:lineSpacingExtra="1dp"
-        android:visibility="gone" />
-
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/problemsRecycler"
         android:layout_width="match_parent"

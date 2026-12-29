@@ -1,0 +1,838 @@
+# What the compiler (ECJ) says, explained. The first entry that matches wins,
+# so the particular cases stand above the general ones.
+#
+#   [id]
+#   match   a regular expression for the whole message; may repeat.
+#           Named groups can be used in the texts as {name}
+#   lesson  the lesson of the "java" course that covers it
+#   uk, en            what it means
+#   uk.fix, en.fix    what to do; may repeat, one line for each step
+
+[import-desktop]
+match ^The import (?<name>(?:java\.awt|javax\.swing|java\.rmi|java\.net\.http|java\.beans|javax\.imageio|java\.lang\.management|javax\.management)\S*) cannot be resolved
+lesson intro-how-java-runs
+uk Пакета `{name}` немає в Android. Проєкт запускається в режимі ART, а там доступна бібліотека класів Android, а не повна Java SE.
+uk.fix Виберіть для проєкту цільову версію **Java SE 21**: у цьому режимі є і AWT, і Swing, і HTTP-клієнт.
+en Android has no package `{name}`. The project runs in ART mode, where the class library is Android's and not the whole of Java SE.
+en.fix Choose **Java SE 21** as the project's Java target: that mode has AWT, Swing and the HTTP client.
+
+[import-unresolved]
+match ^The import (?<name>\S+) cannot be resolved
+lesson eco-packages-jar
+uk Компілятор не знайшов пакета або класу `{name}`, який ви імпортуєте.
+uk.fix Перевірте, чи правильно написано назву: велика й мала літера різняться.
+uk.fix Якщо це бібліотека, додайте її до залежностей проєкту.
+uk.fix Якщо це ваш клас, рядок `package` у його файлі має збігатися з імпортом.
+en The compiler did not find the package or class `{name}` that you import.
+en.fix Check the spelling: upper and lower case letters differ.
+en.fix If it comes from a library, add the library to the project's dependencies.
+en.fix If it is your own class, the `package` line in its file must match the import.
+
+[import-unused]
+match ^The import (?<name>\S+) is never used
+lesson eco-packages-jar
+uk Файл імпортує `{name}`, але ніде цим не користується. Це не помилка: програма працюватиме.
+uk.fix Видаліть зайвий рядок `import`.
+en The file imports `{name}` and never uses it. This is not an error: the program will run.
+en.fix Delete the extra `import` line.
+
+[type-unresolved]
+match ^(?<name>[\w.$]+)(?:<.*>)? cannot be resolved to a type
+lesson eco-packages-jar
+uk Компілятор не знає типу `{name}`. Найчастіше бракує імпорту або в назві є одрук.
+uk.fix Перевірте назву: класи пишуться з великої літери, наприклад `String`, а не `string`.
+uk.fix Додайте імпорт, наприклад `import java.util.List;`.
+uk.fix Якщо це ваш клас, переконайтеся, що його файл є в цьому проєкті.
+en The compiler does not know the type `{name}`. Usually an import is missing or the name is misspelled.
+en.fix Check the name: classes begin with a capital letter, `String` and not `string`.
+en.fix Add the import, for example `import java.util.List;`.
+en.fix If it is your own class, make sure its file is in this project.
+
+[field-unresolved]
+match ^(?<name>\S+) cannot be resolved or is not a field
+lesson classes-first
+uk В об'єкта, до якого ви звертаєтеся через крапку, немає поля `{name}`.
+uk.fix Перевірте назву поля в оголошенні класу.
+uk.fix Якщо потрібен метод, додайте дужки: у рядка `text.length()`, а в масиву `array.length` без дужок.
+en The object before the dot has no field `{name}`.
+en.fix Check the field's name in the class declaration.
+en.fix If you want a method, add the parentheses: `text.length()` for a string, but `array.length` for an array.
+
+[variable-unresolved]
+match ^(?<name>\S+) cannot be resolved(?: to a variable)?$
+lesson types-variables
+uk Тут немає змінної з назвою `{name}`. Її не оголосили, назвали інакше або вона вже недоступна: змінна існує лише між тими `{ }`, де її створено.
+uk.fix Порівняйте назву з оголошенням: `count` і `Count` — різні змінні.
+uk.fix Якщо змінну створено всередині циклу чи `if`, оголосіть її перед ним.
+uk.fix Якщо це мав бути текст, візьміть його в подвійні лапки.
+en There is no variable called `{name}` here. It was not declared, has another name, or is already out of scope: a variable lives only between the `{ }` where it was created.
+en.fix Compare the name with the declaration: `count` and `Count` are different variables.
+en.fix If it was created inside a loop or an `if`, declare it before that block.
+en.fix If it was meant to be text, put it in double quotes.
+
+[method-undefined]
+match ^The method (?<name>\w+)\((?<args>.*)\) is undefined for the type (?<type>.+)$
+lesson methods-basics
+uk У типі `{type}` немає методу `{name}`, який приймав би такі аргументи: `({args})`.
+uk.fix Перевірте назву методу, зокрема великі й малі літери.
+uk.fix Перевірте тип змінної перед крапкою: можливо, метод належить іншому класу.
+uk.fix Якщо метод ваш, оголосіть його в класі `{type}`.
+en The type `{type}` has no method `{name}` that accepts these arguments: `({args})`.
+en.fix Check the method's name, including upper and lower case.
+en.fix Check the type of the variable before the dot: the method may belong to another class.
+en.fix If the method is yours, declare it in `{type}`.
+
+[method-arguments]
+match ^The method (?<name>\w+)\((?<params>.*)\) in the type (?<type>.+) is not applicable for the arguments \((?<args>.*)\)
+lesson methods-overloading
+uk Метод `{name}` є, але він приймає `({params})`, а ви передали `({args})`.
+uk.fix Порівняйте кількість аргументів, їхній порядок і типи.
+uk.fix Якщо тип інший, перетворіть значення: `Integer.parseInt(text)`, `String.valueOf(number)`.
+en The method `{name}` exists, but it takes `({params})` and you passed `({args})`.
+en.fix Compare the number of arguments, their order and their types.
+en.fix If a type differs, convert the value: `Integer.parseInt(text)`, `String.valueOf(number)`.
+
+[method-ambiguous]
+match ^The (?:method|constructor) (?<name>\w+)\(.*\) is ambiguous
+lesson methods-overloading
+uk Підходять одразу кілька варіантів `{name}`, і компілятор не може вибрати між ними. Часто так буває, коли передають `null`.
+uk.fix Вкажіть тип явно, наприклад `(String) null`.
+en Several versions of `{name}` fit, and the compiler cannot choose. This often happens when you pass `null`.
+en.fix State the type, for example `(String) null`.
+
+[constructor-undefined]
+match ^The constructor (?<name>[\w.$<>?, ]+)\((?<args>.*)\) is undefined
+lesson classes-constructors
+uk У класі `{name}` немає конструктора з такими параметрами: `({args})`. Щойно в класі з'являється власний конструктор, порожній `{name}()` більше не створюється сам.
+uk.fix Передайте аргументи, яких вимагає наявний конструктор.
+uk.fix Або додайте в клас конструктор із потрібними параметрами.
+en The class `{name}` has no constructor with these parameters: `({args})`. Once a class has a constructor of its own, the empty `{name}()` is no longer created for you.
+en.fix Pass the arguments that the existing constructor asks for.
+en.fix Or add a constructor with the parameters you need.
+
+[implicit-super]
+match ^Implicit super constructor (?<name>[\w.$<>]+)\(.*\) is undefined
+lesson inheritance-extends
+uk Конструктор нащадка спершу викликає `super()`, а в батьківському класі `{name}` немає конструктора без параметрів.
+uk.fix Першим рядком конструктора напишіть `super(...)` з потрібними аргументами.
+uk.fix Або додайте в `{name}` конструктор без параметрів.
+en A subclass constructor first calls `super()`, and the parent class `{name}` has no constructor without parameters.
+en.fix Make `super(...)` with the needed arguments the first line of the constructor.
+en.fix Or give `{name}` a constructor without parameters.
+
+[constructor-first]
+match ^Constructor call must be the first statement
+match ^The Java feature 'Flexible Constructor Bodies'
+lesson classes-constructors
+uk Виклик `this(...)` або `super(...)` має стояти на самому початку конструктора: спершу створюється батьківська частина об'єкта, а вже потім виконується решта коду.
+uk.fix Перенесіть `this(...)` або `super(...)` у перший рядок конструктора.
+en A call to `this(...)` or `super(...)` must be at the very start of a constructor: the parent part of the object is built first, the rest of the code runs after it.
+en.fix Move `this(...)` or `super(...)` to the first line of the constructor.
+
+[narrowing]
+match ^Type mismatch: cannot convert from (?<from>double|float|long|int|short|char|byte) to (?<to>byte|short|char|int|long|float|double)$
+lesson types-conversions
+uk Значення типу `{from}` може не вміститися в `{to}` або втратити дробову частину, тому Java не робить такого перетворення сама.
+uk.fix Якщо втрата вас влаштовує, вкажіть перетворення явно: `({to}) value`.
+uk.fix Якщо ні, оголосіть змінну типу `{from}`.
+en A `{from}` value may not fit into `{to}` or may lose its fraction, so Java does not convert it by itself.
+en.fix If the loss is fine, say so: `({to}) value`.
+en.fix If it is not, declare the variable as `{from}`.
+
+[condition-not-boolean]
+match ^Type mismatch: cannot convert from (?<from>\S+) to boolean$
+lesson flow-if
+uk Тут має бути умова — `true` або `false`, а стоїть значення типу `{from}`. Часта причина — `=` замість `==`: один знак присвоює, два порівнюють.
+uk.fix Для порівняння пишіть `==`, наприклад `if (count == 5)`.
+uk.fix Рядки порівнюйте методом `equals`: `name.equals("Ada")`.
+en A condition is needed here, `true` or `false`, and there is a `{from}` value. A common cause is `=` instead of `==`: one sign assigns, two compare.
+en.fix Write `==` to compare, for example `if (count == 5)`.
+en.fix Compare strings with `equals`: `name.equals("Ada")`.
+
+[string-to-number]
+match ^Type mismatch: cannot convert from String to (?<to>byte|short|int|long|float|double|Integer|Long|Double)$
+lesson object-wrappers
+uk Рядок не стає числом сам, навіть якщо в ньому самі цифри: `"5"` — це текст.
+uk.fix Перетворіть текст: `Integer.parseInt(text)` або `Double.parseDouble(text)`.
+uk.fix Якщо це мало бути число, приберіть лапки.
+en A string does not become a number by itself, even when it holds only digits: `"5"` is text.
+en.fix Convert it: `Integer.parseInt(text)` or `Double.parseDouble(text)`.
+en.fix If it was meant to be a number, remove the quotes.
+
+[number-to-string]
+match ^Type mismatch: cannot convert from (?<from>byte|short|int|long|float|double|char|boolean) to String$
+lesson strings-formatting
+uk Значення типу `{from}` не стає рядком саме.
+uk.fix Напишіть `String.valueOf(value)` або `"" + value`.
+en A `{from}` value does not become a string by itself.
+en.fix Write `String.valueOf(value)` or `"" + value`.
+
+[type-mismatch]
+match ^Type mismatch: cannot convert from (?:element type )?(?<from>.+) to (?<to>.+)$
+lesson types-conversions
+uk Тут потрібне значення типу `{to}`, а вираз дає `{from}`.
+uk.fix Перевірте, що саме повертає метод або вираз праворуч.
+uk.fix Змініть тип змінної або перетворіть значення.
+en A `{to}` value is needed here, and the expression gives `{from}`.
+en.fix Check what the method or expression on the right returns.
+en.fix Change the type of the variable or convert the value.
+
+[not-initialized]
+match ^The local variable (?<name>\w+) may not have been initialized
+lesson types-variables
+uk Змінну `{name}` оголошено, але принаймні на одному шляху до цього рядка їй нічого не присвоїли. Локальні змінні не мають початкового значення.
+uk.fix Дайте значення одразу, наприклад `int {name} = 0;`.
+uk.fix Або присвойте його в кожній гілці `if` / `else` чи `switch`.
+en The variable `{name}` is declared, but on at least one path to this line nothing was assigned to it. Local variables have no starting value.
+en.fix Give it a value at once, for example `int {name} = 0;`.
+en.fix Or assign it in every branch of the `if` / `else` or `switch`.
+
+[duplicate-variable]
+match ^Duplicate (?:local variable|parameter) (?<name>\w+)
+lesson types-variables
+uk Змінна `{name}` тут уже є. Двох змінних з однією назвою в одному блоці бути не може.
+uk.fix Щоб змінити наявну, приберіть тип: `{name} = ...` замість `int {name} = ...`.
+uk.fix Якщо це інша змінна, назвіть її інакше.
+en The variable `{name}` already exists here. One block cannot hold two variables with the same name.
+en.fix To change the existing one, drop the type: `{name} = ...` and not `int {name} = ...`.
+en.fix If it is another variable, give it another name.
+
+[final-assigned]
+match ^The final (?:local variable|field) (?<name>[\w.]+) (?:cannot be assigned|may already have been assigned)
+lesson classes-immutability
+uk `{name}` позначено словом `final`, тож значення присвоюють лише один раз.
+uk.fix Якщо значення має змінюватися, приберіть `final`.
+uk.fix Якщо ні, збережіть нове значення в іншій змінній.
+en `{name}` is `final`, so it can be assigned only once.
+en.fix If the value has to change, remove `final`.
+en.fix If it does not, keep the new value in another variable.
+
+[final-blank]
+match ^The blank final field (?<name>\w+) may not have been initialized
+lesson classes-constructors
+uk Поле `{name}` — `final`, але після конструктора воно лишається без значення.
+uk.fix Присвойте його в кожному конструкторі: `this.{name} = {name};`.
+uk.fix Або дайте значення просто в оголошенні.
+en The field `{name}` is `final`, yet it has no value when the constructor ends.
+en.fix Assign it in every constructor: `this.{name} = {name};`.
+en.fix Or give it a value right in the declaration.
+
+[static-reference]
+match ^Cannot make a static reference to the non-static (?:method|field) (?<name>[\w.]+)
+lesson classes-static
+uk `{name}` належить об'єкту, а статичний метод, як-от `main`, працює без об'єкта, тож не знає, чий саме `{name}` узяти.
+uk.fix Створіть об'єкт і зверніться через нього: `new Main().{name}`.
+uk.fix Або зробіть `{name}` статичним, якщо він не залежить від конкретного об'єкта.
+en `{name}` belongs to an object, while a static method such as `main` runs without one and cannot tell whose `{name}` to take.
+en.fix Create an object and go through it: `new Main().{name}`.
+en.fix Or make `{name}` static, if it does not depend on a particular object.
+
+[this-in-static]
+match ^Cannot use (?<name>this|super) in a static context
+lesson classes-static
+uk Статичний метод викликають без об'єкта, тому `{name}` у ньому ні на що не вказує.
+uk.fix Приберіть `static` з методу або передайте об'єкт параметром.
+en A static method is called without an object, so `{name}` refers to nothing in it.
+en.fix Remove `static` from the method, or pass the object as a parameter.
+
+[static-through-object]
+match ^The static (?:method|field) (?<name>[\w.]+).* should be accessed in a static way
+lesson classes-static
+uk `{name}` належить класу, а не об'єкту. Код працюватиме, але виглядає так, ніби в кожного об'єкта своє значення.
+uk.fix Зверніться через назву класу.
+en `{name}` belongs to the class, not to an object. The code runs, but it reads as if every object had its own.
+en.fix Go through the name of the class.
+
+[not-visible]
+match ^The (?:field|method|constructor|type) (?<name>[\w.$]+).* is not visible
+lesson classes-encapsulation
+uk `{name}` існує, але звідси недоступний: він `private` або відкритий лише у своєму пакеті.
+uk.fix Користуйтеся відкритим методом цього класу, наприклад `getName()`.
+uk.fix Якщо клас ваш і доступ справді потрібен, змініть модифікатор.
+en `{name}` exists but cannot be reached from here: it is `private`, or open only within its package.
+en.fix Use a public method of that class, such as `getName()`.
+en.fix If the class is yours and the access is really needed, change the modifier.
+
+[missing-return]
+match ^This method must return a result of type (?<type>.+)$
+lesson methods-basics
+uk Метод обіцяє повернути `{type}`, але є шлях, на якому він закінчується без `return`. Наприклад, `return` стоїть лише всередині `if`.
+uk.fix Додайте `return` на решту випадків, часто — останнім рядком методу.
+uk.fix Якщо повертати нічого, оголосіть метод як `void`.
+en The method promises to return `{type}`, but there is a path where it ends without `return`. For example, `return` stands only inside an `if`.
+en.fix Add a `return` for the other cases, often as the last line of the method.
+en.fix If there is nothing to return, declare the method `void`.
+
+[void-return]
+match ^Void methods cannot return a value
+match ^Cannot return a void result
+lesson methods-basics
+uk Метод оголошено як `void`: він нічого не повертає, а `return` віддає значення.
+uk.fix Замініть `void` на тип результату, наприклад `int`.
+uk.fix Або приберіть значення: просто `return;`.
+en The method is `void`: it returns nothing, yet `return` gives a value.
+en.fix Replace `void` with the type of the result, for example `int`.
+en.fix Or remove the value: just `return;`.
+
+[return-type-missing]
+match ^Return type for the method is missing
+lesson methods-basics
+uk Перед назвою методу немає типу результату. Без типу пишуть лише конструктор, а його назва має збігатися з назвою класу.
+uk.fix Додайте тип: `void`, `int`, `String` тощо.
+uk.fix Якщо це конструктор, назвіть його точно так, як клас.
+en There is no result type before the method's name. Only a constructor goes without one, and its name must be the name of the class.
+en.fix Add a type: `void`, `int`, `String` and so on.
+en.fix If it is a constructor, name it exactly like the class.
+
+[method-body]
+match ^This method requires a body instead of a semicolon
+lesson inheritance-abstract
+uk Після дужок методу стоїть крапка з комою замість тіла в `{ }`.
+uk.fix Приберіть `;` і напишіть тіло методу.
+uk.fix Якщо тіло напишуть нащадки, додайте методу слово `abstract`.
+en A semicolon stands after the method's parentheses instead of a body in `{ }`.
+en.fix Remove the `;` and write the body.
+en.fix If subclasses are to write it, mark the method `abstract`.
+
+[abstract-in-class]
+match ^The type (?<type>.+) must be an abstract class to define abstract methods
+match ^The abstract method \w+ in type (?<type>.+) can only be defined by an abstract class
+lesson inheritance-abstract
+uk Абстрактний метод не має тіла, тож клас `{type}` незавершений і сам має бути абстрактним.
+uk.fix Напишіть `abstract class {type}` або дайте методу тіло.
+en An abstract method has no body, so the class `{type}` is unfinished and has to be abstract too.
+en.fix Write `abstract class {type}`, or give the method a body.
+
+[primitive-method]
+match ^Cannot invoke (?<name>\w+)\(.*\) on the primitive type (?<type>\w+)
+lesson object-wrappers
+uk `{type}` — примітивний тип, просто значення без методів, тож викликати `{name}` на ньому не можна.
+uk.fix Для порівняння пишіть `==` замість `equals`.
+uk.fix Щоб отримати рядок, пишіть `String.valueOf(value)`.
+en `{type}` is a primitive type, a plain value with no methods, so `{name}` cannot be called on it.
+en.fix Compare with `==` and not `equals`.
+en.fix To get a string, write `String.valueOf(value)`.
+
+[operator-undefined]
+match ^The operator (?<op>\S+) is undefined for the argument type\(s\) (?<types>.+)$
+lesson ops-arithmetic
+uk Операція `{op}` не працює з такими типами: `{types}`.
+uk.fix Рядки порівнюйте методами `equals` і `compareTo`, а не `<` чи `-`.
+uk.fix Для умов потрібні `&&` і `||` між значеннями `boolean`: `a > 0 && b > 0`, а не `a && b > 0`.
+en The operator `{op}` does not work with these types: `{types}`.
+en.fix Compare strings with `equals` and `compareTo`, not with `<` or `-`.
+en.fix Conditions need `&&` and `||` between `boolean` values: `a > 0 && b > 0` and not `a && b > 0`.
+
+[incompatible-operands]
+match ^Incompatible operand types (?<left>.+) and (?<right>.+)$
+lesson ops-logic
+uk Значення типів `{left}` і `{right}` не можна порівняти через `==`: вони ніколи не будуть одним і тим самим.
+uk.fix Спершу зведіть обидва до одного типу.
+uk.fix Один символ беруть в одинарні лапки: `'a'` — це `char`, а `"a"` — `String`.
+en Values of `{left}` and `{right}` cannot be compared with `==`: they can never be the same thing.
+en.fix Bring both to one type first.
+en.fix A single character takes single quotes: `'a'` is a `char`, `"a"` is a `String`.
+
+[unreachable]
+match ^Unreachable code
+lesson flow-jumps
+uk Програма ніколи не дійде до цього рядка: перед ним завжди спрацьовує `return`, `break`, `continue`, `throw` або нескінченний цикл.
+uk.fix Перенесіть рядок вище або видаліть його.
+uk.fix Перевірте, чи не забули умову `if` перед `return` або вихід із циклу.
+en The program never gets to this line: a `return`, `break`, `continue`, `throw` or an endless loop always comes first.
+en.fix Move the line up or delete it.
+en.fix Check that you have not left out an `if` before the `return`, or a way out of the loop.
+
+[dead-code]
+match ^Dead code
+lesson flow-if
+uk Умова тут завжди має те саме значення, тому ця гілка ніколи не виконається.
+uk.fix Перевірте умову: можливо, вона порівнює не те, що ви мали на увазі.
+en The condition here always has the same value, so this branch never runs.
+en.fix Check the condition: it may compare something other than you meant.
+
+[unhandled-exception]
+match ^Unhandled exception type (?<type>\S+)
+lesson exceptions-hierarchy
+uk Цей виклик може кинути `{type}`. Це перевірюваний виняток, тож Java вимагає вирішити наперед, хто його обробить.
+uk.fix Оберніть виклик у `try { ... } catch ({type} e) { ... }`.
+uk.fix Або передайте далі: додайте `throws {type}` до заголовка методу.
+en This call can throw `{type}`. It is a checked exception, so Java wants you to decide in advance who deals with it.
+en.fix Wrap the call in `try { ... } catch ({type} e) { ... }`.
+en.fix Or pass it on: add `throws {type}` to the method's header.
+
+[catch-never-thrown]
+match ^Unreachable catch block for (?<type>\S+)\. This exception is never thrown
+lesson exceptions-try-catch
+uk Жоден рядок у `try` не може кинути `{type}`, тож цей `catch` зайвий.
+uk.fix Видаліть `catch` або перенесіть у `try` код, для якого він призначений.
+en Nothing in the `try` can throw `{type}`, so this `catch` is pointless.
+en.fix Delete the `catch`, or move the code it is meant for into the `try`.
+
+[catch-order]
+match ^Unreachable catch block for (?<type>\S+)\. It is already handled by the catch block for (?<wide>\S+?)\.?$
+lesson exceptions-try-catch
+uk Блоки `catch` перевіряються згори донизу. `{wide}` ширший за `{type}` і стоїть вище, тож забирає все собі.
+uk.fix Поставте `catch ({type} e)` перед `catch ({wide} e)`.
+en The `catch` blocks are tried from top to bottom. `{wide}` is wider than `{type}` and stands above it, so it takes everything.
+en.fix Put `catch ({type} e)` before `catch ({wide} e)`.
+
+[not-throwable]
+match ^No exception of type (?<type>\S+) can be thrown
+lesson exceptions-throw-custom
+uk Кидати й ловити можна лише нащадків `Throwable`, а `{type}` ним не є.
+uk.fix Оголосіть клас як `class {type} extends Exception` або `RuntimeException`.
+en Only subclasses of `Throwable` can be thrown and caught, and `{type}` is not one.
+en.fix Declare it as `class {type} extends Exception` or `RuntimeException`.
+
+[cast-impossible]
+match ^Cannot cast from (?<from>.+) to (?<to>.+)$
+lesson patterns-instanceof
+uk Перетворити `{from}` на `{to}` неможливо: ці типи не пов'язані між собою.
+uk.fix Число з рядка дістають методом `Integer.parseInt(text)`, а рядок із числа — `String.valueOf(number)`.
+en `{from}` cannot be cast to `{to}`: the two types are not related.
+en.fix Get a number from a string with `Integer.parseInt(text)`, and a string from a number with `String.valueOf(number)`.
+
+[instantiate-abstract]
+match ^Cannot instantiate the type (?<type>.+)$
+lesson inheritance-abstract
+uk `{type}` — інтерфейс або абстрактний клас. Він лише описує, що має вміти об'єкт, тож створити його через `new` не можна.
+uk.fix Створіть клас, який його реалізує: для `List` це `new ArrayList<>()`, для `Map` — `new HashMap<>()`.
+en `{type}` is an interface or an abstract class. It only describes what an object can do, so `new` cannot create it.
+en.fix Create a class that implements it: `new ArrayList<>()` for `List`, `new HashMap<>()` for `Map`.
+
+[must-implement]
+match ^The type (?<type>.+) must implement the inherited abstract method (?<method>.+)$
+lesson inheritance-interfaces
+uk `{type}` успадкував обіцянку мати метод `{method}`, але цього методу в ньому немає.
+uk.fix Додайте в клас `public` метод із точно такою назвою і параметрами.
+uk.fix Або зробіть клас абстрактним.
+en `{type}` has inherited a promise to have the method `{method}`, and the method is not there.
+en.fix Add a `public` method with exactly this name and these parameters.
+en.fix Or make the class abstract.
+
+[override-nothing]
+match ^The method (?<name>.+) of type (?<type>.+) must override
+lesson inheritance-polymorphism
+uk Метод `{name}` позначено `@Override`, але в батьківських типах класу `{type}` немає методу з такою назвою і параметрами. Мабуть, в одному з них одрук.
+uk.fix Порівняйте назву й параметри з батьківським методом: `equals(Object)`, а не `equals(Point)`.
+uk.fix Якщо це новий метод, приберіть `@Override`.
+en The method `{name}` is marked `@Override`, but no parent of `{type}` has a method with this name and parameters. One of them is probably misspelled.
+en.fix Compare the name and parameters with the parent's method: `equals(Object)` and not `equals(Point)`.
+en.fix If the method is new, remove `@Override`.
+
+[reduce-visibility]
+match ^Cannot reduce the visibility of the inherited method from (?<type>.+)$
+match ^The inherited method .+ cannot (?:reduce the visibility of|hide) the public abstract method in (?<type>.+)$
+lesson inheritance-interfaces
+uk У `{type}` цей метод доступніший, ніж у вашому класі. Нащадок не може сховати те, що відкрив батько; методи інтерфейсу завжди `public`.
+uk.fix Напишіть `public` перед методом.
+en In `{type}` this method is more accessible than in your class. A subclass cannot hide what its parent opened, and interface methods are always `public`.
+en.fix Write `public` before the method.
+
+[override-return]
+match ^The return type is incompatible with (?<method>.+)$
+lesson inheritance-polymorphism
+uk Метод має таку саму назву й параметри, як `{method}`, але повертає інший тип.
+uk.fix Поверніть той самий тип або його нащадка.
+uk.fix Якщо це інший метод, назвіть його інакше.
+en The method has the same name and parameters as `{method}`, but returns another type.
+en.fix Return the same type or a subtype of it.
+en.fix If it is a different method, give it another name.
+
+[override-throws]
+match ^Exception (?<type>\S+) is not compatible with throws clause in (?<method>.+)$
+lesson exceptions-hierarchy
+uk Метод перевизначає `{method}`, а той не обіцяв кидати `{type}`. Хто викликає батьківський метод, до такого винятку не готовий.
+uk.fix Обробіть виняток усередині або загорніть його: `throw new RuntimeException(e);`.
+en The method overrides `{method}`, which never promised to throw `{type}`. Whoever calls the parent's method is not ready for it.
+en.fix Handle the exception inside, or wrap it: `throw new RuntimeException(e);`.
+
+[final-class]
+match ^The type (?<type>.+) cannot subclass the final class (?<parent>.+)$
+lesson inheritance-extends
+uk Клас `{parent}` оголошено як `final`: його автор заборонив наслідування.
+uk.fix Зберігайте `{parent}` у полі свого класу замість успадкування.
+en The class `{parent}` is `final`: its author has forbidden subclassing.
+en.fix Keep a `{parent}` in a field of your class instead of extending it.
+
+[final-method]
+match ^Cannot override the final method from (?<type>.+)$
+lesson inheritance-extends
+uk У `{type}` цей метод позначено `final`, тож нащадок не може його змінити.
+uk.fix Назвіть свій метод інакше.
+en In `{type}` this method is `final`, so a subclass cannot change it.
+en.fix Give your method another name.
+
+[sealed]
+match (?:sealed|permitted) (?:class|interface|type|subtype)
+match should be a permitted subtype
+lesson inheritance-sealed
+uk `sealed` дозволяє лише нащадків, перелічених після `permits`, і кожен із них має бути `final`, `sealed` або `non-sealed`.
+uk.fix Додайте клас до списку `permits`.
+uk.fix Додайте нащадкові один із трьох модифікаторів.
+en `sealed` allows only the subclasses listed after `permits`, and each of them has to be `final`, `sealed` or `non-sealed`.
+en.fix Add the class to the `permits` list.
+en.fix Give the subclass one of the three modifiers.
+
+[lambda-capture]
+match ^Local variable (?<name>\w+) defined in an enclosing scope must be final or effectively final
+lesson lambda-closures
+uk Лямбда запам'ятовує значення `{name}`, тож після створення ця змінна не може змінюватися, а у вас вона змінюється.
+uk.fix Скопіюйте значення перед лямбдою: `int copy = {name};` і беріть `copy`.
+uk.fix Якщо лямбда має рахувати, візьміть `AtomicInteger` або `stream().sum()`.
+en The lambda remembers the value of `{name}`, so the variable must not change after it is created, and yours does.
+en.fix Copy the value before the lambda: `int copy = {name};` and use `copy`.
+en.fix If the lambda has to count, use an `AtomicInteger` or `stream().sum()`.
+
+[not-functional]
+match ^The target type of this expression must be a functional interface
+lesson lambda-functional-interfaces
+uk Лямбда може стати лише об'єктом інтерфейсу з одним абстрактним методом, а тут потрібен інший тип.
+uk.fix Зазначте такий інтерфейс: `Runnable`, `Function<A, B>`, `Predicate<T>`.
+uk.fix Замість `var` напишіть справжній тип.
+en A lambda can only become an object of an interface with one abstract method, and another type is needed here.
+en.fix Name such an interface: `Runnable`, `Function<A, B>`, `Predicate<T>`.
+en.fix Write the real type instead of `var`.
+
+[public-type-file]
+match ^The public type (?<type>\w+) must be defined in its own file
+lesson classes-first
+uk Клас `public` має лежати у файлі зі своєю назвою: `{type}.java`.
+uk.fix Перейменуйте файл або клас.
+uk.fix Якщо у файлі кілька класів, лишіть `public` тільки в одного.
+en A `public` class must live in a file with its name: `{type}.java`.
+en.fix Rename the file or the class.
+en.fix If the file holds several classes, keep `public` on one of them only.
+
+[duplicate-type]
+match ^The type (?<type>\w+) is already defined
+match ^Duplicate nested type (?<type>\w+)
+lesson classes-first
+uk У проєкті вже є тип із назвою `{type}` у цьому ж пакеті.
+uk.fix Перейменуйте один із них або видаліть зайву копію файлу.
+en The project already has a type named `{type}` in this package.
+en.fix Rename one of them or delete the extra copy of the file.
+
+[duplicate-method]
+match ^Duplicate method (?<name>.+) in type (?<type>.+)$
+lesson methods-overloading
+uk У `{type}` вже є метод `{name}` з такими самими параметрами. Інший тип результату чи інші назви параметрів його не відрізняють.
+uk.fix Змініть назву або типи параметрів.
+en `{type}` already has a method `{name}` with the same parameters. Another result type or other parameter names do not make it different.
+en.fix Change the name or the types of the parameters.
+
+[duplicate-field]
+match ^Duplicate field (?<name>.+)$
+lesson classes-first
+uk Поле `{name}` оголошено двічі.
+uk.fix Видаліть одне з оголошень або перейменуйте його.
+en The field `{name}` is declared twice.
+en.fix Delete one of the declarations or rename it.
+
+[package-mismatch]
+match ^The declared package "(?<declared>.*)" does not match the expected package "(?<expected>.*)"
+lesson eco-packages-jar
+uk Рядок `package` має повторювати шлях до файлу. У файлі написано «{declared}», а за текою мало б бути «{expected}».
+uk.fix Виправте рядок `package` або перенесіть файл у відповідну теку.
+en The `package` line must repeat the path to the file. The file says “{declared}”, while its folder calls for “{expected}”.
+en.fix Correct the `package` line, or move the file into the matching folder.
+
+[missing-semicolon]
+match ^Syntax error, insert "(?:;|AssignmentOperator Expression)" to complete
+lesson intro-syntax-and-errors
+uk Інструкція обривається. Найчастіше бракує крапки з комою `;` наприкінці цього або попереднього рядка.
+uk.fix Поставте `;` після інструкції.
+uk.fix Якщо `;` на місці, перевірте, чи є в рядку дія: `x;` саме по собі нічого не робить.
+en The statement breaks off. Usually a semicolon `;` is missing at the end of this line or the one before.
+en.fix Put a `;` after the statement.
+en.fix If the `;` is there, check that the line does something: `x;` alone does nothing.
+
+[missing-brace]
+match ^Syntax error, insert "(?<token>[{}()\[\]])" to complete
+match ^Syntax error, insert "(?:[^"]*(?<token>[{}()\[\]]))" to complete
+lesson intro-syntax-and-errors
+uk Бракує дужки `{token}`. Кожна відкрита дужка має бути закрита, а помилка часто видна нижче, ніж місце, де її забули.
+uk.fix Перевірте дужки вгору від цього рядка.
+uk.fix Дотримуйтеся відступів: так незакритий блок видно одразу.
+en A `{token}` is missing. Every opened bracket has to be closed, and the error often shows below the place where it was forgotten.
+en.fix Check the brackets above this line.
+en.fix Keep the indentation: an unclosed block then stands out.
+
+[primitive-generic]
+match ^Syntax error, insert "Dimensions" to complete ReferenceType
+match ^Syntax error on token "\w+", Dimensions expected after this token
+lesson object-wrappers
+uk У кутових дужках може бути лише клас, а тут стоїть примітивний тип, як-от `int` чи `double`.
+uk.fix Візьміть клас-обгортку: `List<Integer>` замість `List<int>`, `Map<String, Double>` замість `Map<String, double>`.
+en Only a class can stand in angle brackets, and there is a primitive type here, such as `int` or `double`.
+en.fix Use the wrapper class: `List<Integer>` and not `List<int>`, `Map<String, Double>` and not `Map<String, double>`.
+
+[try-alone]
+match ^Syntax error, insert "Finally" to complete
+lesson exceptions-try-catch
+uk Сам по собі `try` нічого не ловить: після нього має бути `catch` або `finally`.
+uk.fix Додайте `catch (Exception e) { ... }` одразу після `}`.
+en A `try` alone catches nothing: a `catch` or a `finally` has to follow it.
+en.fix Add `catch (Exception e) { ... }` right after the `}`.
+
+[missing-token]
+match ^Syntax error, insert "(?<token>.+?)" to complete
+lesson intro-syntax-and-errors
+uk Компілятор очікував тут ще щось, наприклад `{token}`. Його підказка показує, чого бракує в граматиці, але не завжди точно називає причину.
+uk.fix Перевірте цей рядок і попередній: дужки, лапки, крапку з комою.
+en The compiler expected something more here, such as `{token}`. Its hint says what the grammar lacks, which is not always the real cause.
+en.fix Check this line and the one before: brackets, quotes, the semicolon.
+
+[else-without-if]
+match ^Syntax error on token "else", delete this token
+lesson flow-if
+uk Цей `else` не має свого `if`. Часто після умови стоїть зайва `;` або `if` має кілька рядків без `{ }`.
+uk.fix Приберіть `;` одразу після `if (...)`.
+uk.fix Візьміть тіло `if` у фігурні дужки.
+en This `else` has no `if`. Often there is an extra `;` after the condition, or the `if` has several lines without `{ }`.
+en.fix Remove the `;` right after `if (...)`.
+en.fix Put the body of the `if` in braces.
+
+[syntax-token]
+match ^Syntax error on (?:token|keyword) "(?<token>.+?)"
+lesson intro-syntax-and-errors
+uk Компілятор спіткнувся об `{token}`: тут воно не може стояти. Сама помилка часто трохи раніше — у цьому чи попередньому рядку.
+uk.fix Перевірте дужки, коми та крапку з комою перед `{token}`.
+uk.fix Код має бути всередині методу: у класі без методу дозволені лише оголошення.
+uk.fix Слова на кшталт `class`, `new`, `int` не можуть бути назвами змінних.
+en The compiler stumbled on `{token}`: it cannot stand here. The real mistake is often slightly earlier, on this line or the one before.
+en.fix Check the brackets, commas and semicolon before `{token}`.
+en.fix Code has to be inside a method: a class body without one allows only declarations.
+en.fix Words such as `class`, `new`, `int` cannot be names of variables.
+
+[syntax]
+match ^Syntax error
+match ^Unmatched bracket
+match ^Unexpected end of
+lesson intro-syntax-and-errors
+uk Рядок порушує граматику Java. Сама помилка часто трохи раніше, ніж місце, на яке вказує компілятор.
+uk.fix Перевірте дужки, лапки, коми та крапки з комою в цьому й попередньому рядках.
+uk.fix Виправляйте з першої помилки: решта часто зникає сама.
+en The line breaks the grammar of Java. The real mistake is often slightly before the place the compiler points to.
+en.fix Check the brackets, quotes, commas and semicolons on this line and the one before.
+en.fix Start with the first error: the others often disappear by themselves.
+
+[unclosed-string]
+match ^String literal is not properly closed
+match ^Text block is not properly closed
+lesson strings-immutability
+uk Рядок у лапках не закрито до кінця рядка коду.
+uk.fix Поставте закривну лапку `"`.
+uk.fix Лапки всередині тексту пишіть як `\"`.
+uk.fix Для тексту на кілька рядків є текстовий блок `"""`.
+en The quoted string is not closed before the line of code ends.
+en.fix Add the closing `"`.
+en.fix Write quotes inside the text as `\"`.
+en.fix For text over several lines there is the text block `"""`.
+
+[bad-char]
+match ^Invalid character constant
+lesson types-char-unicode
+uk В одинарних лапках може бути рівно один символ.
+uk.fix Для тексту беріть подвійні лапки: `"text"`.
+en Single quotes hold exactly one character.
+en.fix Use double quotes for text: `"text"`.
+
+[bad-escape]
+match ^Invalid escape sequence
+lesson strings-immutability
+uk Після `\` у рядку може стояти лише відомий символ: `\n`, `\t`, `\"`, `\\`.
+uk.fix Щоб написати саму похилу риску, подвойте її: `"C:\\temp"`, `"\\d+"`.
+en After `\` a string allows only certain characters: `\n`, `\t`, `\"`, `\\`.
+en.fix To write the backslash itself, double it: `"C:\\temp"`, `"\\d+"`.
+
+[octal]
+match ^Invalid octal literal number
+match ^The literal 0\d*[89]\d* of type
+lesson types-integers
+uk Число, що починається з `0`, Java читає як вісімкове, а в ньому немає цифр 8 і 9.
+uk.fix Приберіть нуль на початку: `9`, а не `09`.
+en Java reads a number that begins with `0` as octal, and octal has no digits 8 and 9.
+en.fix Remove the leading zero: `9` and not `09`.
+
+[literal-range]
+match ^The literal (?<value>.+?) of type (?<type>\w+) is out of range
+lesson types-integers
+uk Число `{value}` не вміщується в `{type}`. У `int` найбільше значення — 2 147 483 647.
+uk.fix Додайте `L` наприкінці, щоб це був `long`: `3000000000L`.
+uk.fix Для ще більших чисел є `BigInteger`.
+en The number `{value}` does not fit into `{type}`. The largest `int` is 2,147,483,647.
+en.fix Add `L` at the end to make it a `long`: `3000000000L`.
+en.fix For still larger numbers there is `BigInteger`.
+
+[jump-outside]
+match ^(?<word>break|continue) cannot be used outside of a loop
+lesson flow-jumps
+uk `{word}` має сенс лише всередині циклу, а тут циклу немає. Можливо, його вже закрила зайва `}`.
+uk.fix Перевірте дужки циклу.
+uk.fix Щоб вийти з методу, напишіть `return`.
+en `{word}` makes sense only inside a loop, and there is none here. An extra `}` may have closed it already.
+en.fix Check the braces of the loop.
+en.fix To leave the method, write `return`.
+
+[switch-duplicate]
+match ^Duplicate case
+match ^The default case is already defined
+lesson flow-switch
+uk У `switch` двічі записано те саме значення, тож незрозуміло, яку гілку виконувати.
+uk.fix Видаліть або змініть один із них.
+en The `switch` has the same value twice, so it is not clear which branch to run.
+en.fix Delete or change one of them.
+
+[switch-constant]
+match ^case expressions must be constant expressions
+lesson flow-switch
+uk Після `case` має бути значення, відоме ще до запуску: число, рядок, константа `enum` або `static final`.
+uk.fix Для змінних значень візьміть ланцюжок `if` / `else if`.
+en After `case` there must be a value known before the program runs: a number, a string, an `enum` constant or a `static final`.
+en.fix For values that vary, use an `if` / `else if` chain.
+
+[switch-exhaustive]
+match ^A [Ss]witch expression should (?:have a default case|cover all possible values)
+match ^(?:An enhanced switch statement|The switch statement|The Switch statement) should (?:be exhaustive|cover all possible values)
+lesson patterns-switch
+uk Такий `switch` мусить мати відповідь на кожне можливе значення, а тут є пропущені.
+uk.fix Додайте гілки, яких бракує.
+uk.fix Або додайте `default -> ...`.
+en Such a `switch` must have an answer for every possible value, and some are missing.
+en.fix Add the branches that are missing.
+en.fix Or add `default -> ...`.
+
+[not-array]
+match ^The type of the expression must be an array type but it resolved to (?<type>.+)$
+lesson collections-arraylist
+uk Квадратні дужки працюють лише з масивом, а це `{type}`.
+uk.fix У списку елемент беруть так: `list.get(0)`.
+uk.fix У рядку символ беруть так: `text.charAt(0)`.
+en Square brackets work only with an array, and this is `{type}`.
+en.fix Take an element of a list with `list.get(0)`.
+en.fix Take a character of a string with `text.charAt(0)`.
+
+[array-method]
+match ^Cannot invoke (?<name>\w+)\(.*\) on the array type (?<type>.+)$
+lesson arrays-basics
+uk Масив `{type}` не має методу `{name}`.
+uk.fix Довжина масиву — це поле: `array.length`, без дужок.
+uk.fix Друк, сортування й порівняння є в класі `Arrays`: `Arrays.toString(array)`.
+en The array `{type}` has no method `{name}`.
+en.fix The length of an array is a field: `array.length`, with no parentheses.
+en.fix Printing, sorting and comparing are in `Arrays`: `Arrays.toString(array)`.
+
+[not-iterable]
+match ^Can only iterate over an array or an instance of
+lesson flow-loops
+uk Цикл `for (x : щось)` проходить лише масив або колекцію, а тут інше значення.
+uk.fix Для числа пишіть звичайний цикл: `for (int i = 0; i < n; i++)`.
+uk.fix `Map` проходять через `map.entrySet()`, рядок — через `text.toCharArray()`.
+en The loop `for (x : something)` walks only over an array or a collection, and this is another value.
+en.fix For a number, write the ordinary loop: `for (int i = 0; i < n; i++)`.
+en.fix Walk over a `Map` through `map.entrySet()`, over a string through `text.toCharArray()`.
+
+[array-constant]
+match ^Array constants can only be used in initializers
+lesson arrays-basics
+uk Скорочений запис `{ 1, 2, 3 }` дозволено лише там, де масив оголошують.
+uk.fix В інших місцях пишіть повністю: `new int[] { 1, 2, 3 }`.
+en The short form `{ 1, 2, 3 }` is allowed only where the array is declared.
+en.fix Elsewhere write it in full: `new int[] { 1, 2, 3 }`.
+
+[assign-to-value]
+match ^The left-hand side of an assignment must be a variable
+match ^Invalid argument to operation \+\+/--
+lesson types-variables
+uk Змінювати можна лише змінну, поле або елемент масиву, а тут ліворуч готове значення чи результат виклику.
+uk.fix У списку елемент змінюють методом: `list.set(0, value)`.
+uk.fix Для порівняння потрібні два знаки: `==`.
+en Only a variable, a field or an array element can be changed, and here a finished value or the result of a call stands on the left.
+en.fix Change an element of a list with a method: `list.set(0, value)`.
+en.fix Comparison takes two signs: `==`.
+
+[generic-array]
+match ^Cannot create a generic array of (?<type>.+)$
+lesson generics-erasure
+uk Масив пам'ятає тип своїх елементів під час роботи програми, а `{type}` на той час уже стертий, тож створити такий масив не можна.
+uk.fix Візьміть список: `new ArrayList<>()`.
+en An array remembers the type of its elements at run time, and `{type}` is erased by then, so such an array cannot be created.
+en.fix Use a list: `new ArrayList<>()`.
+
+[generic-clash]
+match ^(?:Name clash|Erasure of method)
+lesson generics-erasure
+uk Після стирання дженериків ці методи стають однаковими: `List<String>` і `List<Integer>` під час роботи — просто `List`.
+uk.fix Дайте методам різні назви.
+en Once generics are erased, these methods become the same: `List<String>` and `List<Integer>` are both just `List` at run time.
+en.fix Give the methods different names.
+
+[generic-bound]
+match ^Bound mismatch
+lesson generics-methods-bounds
+uk Тип, який ви підставили, не відповідає обмеженню дженерика після `extends`.
+uk.fix Візьміть тип, що підходить, або реалізуйте потрібний інтерфейс, наприклад `Comparable`.
+en The type you put in does not meet the bound that follows `extends`.
+en.fix Use a type that does, or implement the needed interface, such as `Comparable`.
+
+[java-level]
+match ^The Java feature '(?<feature>.+)' is only available with source level (?<level>\d+)
+lesson intro-what-is-java
+uk Можливість «{feature}» з'явилася в Java {level}, а проєкт компілюється як старіша версія.
+uk.fix Виберіть у налаштуваннях проєкту новішу цільову версію Java.
+uk.fix Або запишіть те саме старішим способом.
+en The feature “{feature}” appeared in Java {level}, and the project is compiled as an older version.
+en.fix Choose a newer Java target in the project's settings.
+en.fix Or write the same thing the older way.
+
+[raw-type]
+match ^(?<type>\w+) is a raw type
+lesson generics-why
+uk Тип `{type}` написано без кутових дужок, тож компілятор не стежить за тим, що в ньому лежить. Програма працюватиме, але помилка типу спливе лише під час роботи.
+uk.fix Зазначте тип елементів, наприклад `{type}<String>`.
+en `{type}` is written without angle brackets, so the compiler does not watch what is put into it. The program runs, but a wrong type will only show up at run time.
+en.fix State the type of the elements, for example `{type}<String>`.
+
+[unchecked]
+match ^Type safety
+lesson generics-erasure
+uk Компілятор не може перевірити це перетворення: під час роботи інформація про дженерики вже стерта. Це попередження, а не помилка.
+uk.fix Зазначте тип у дженерику замість перетворення.
+en The compiler cannot check this conversion: at run time the information about generics is gone. This is a warning, not an error.
+en.fix State the type in the generic instead of casting.
+
+[null-access]
+match ^(?:Potential null|Null) pointer access: The variable (?<name>\w+)
+lesson exceptions-idea
+uk У змінній `{name}` тут може бути `null`. Тоді звернення через крапку закінчиться `NullPointerException`.
+uk.fix Перевірте значення: `if ({name} != null)`.
+uk.fix Або присвойте об'єкт раніше.
+en The variable `{name}` may be `null` here. Then going through the dot ends in a `NullPointerException`.
+en.fix Check it: `if ({name} != null)`.
+en.fix Or assign an object earlier.
+
+[unused]
+match ^The value of the (?:local variable|field|parameter) (?<name>[\w.]+) is not used
+lesson types-variables
+uk `{name}` отримує значення, але ніхто його не читає. Це не помилка, але часто означає забутий крок.
+uk.fix Скористайтеся значенням або видаліть змінну.
+en `{name}` gets a value that nobody reads. This is not an error, but often a sign of a forgotten step.
+en.fix Use the value or delete the variable.
+
+[resource-leak]
+match ^(?:Potential r|R)esource leak: '(?<name>.+)' (?:is never closed|may not be closed|is not closed)
+lesson exceptions-resources
+uk `{name}` відкриває ресурс, наприклад файл, і не закриває його. Дані можуть не записатися, а відкритих файлів — забракнути.
+uk.fix Створіть його в дужках `try`: `try (var {name} = ...) { ... }`, тоді він закриється сам.
+en `{name}` opens a resource, such as a file, and does not close it. Data may stay unwritten, and the system may run out of open files.
+en.fix Create it in the parentheses of a `try`: `try (var {name} = ...) { ... }`, and it closes by itself.
+
+[serial-version]
+match ^The serializable class (?<type>\S+) does not declare a static final serialVersionUID
+lesson io-serialization
+uk Об'єкти `{type}` можна записати у файл. Без власного номера версії після зміни класу старі файли не прочитаються. Якщо ви нічого не серіалізуєте, на попередження можна не зважати.
+uk.fix Додайте `private static final long serialVersionUID = 1L;`.
+en Objects of `{type}` can be written to a file. Without a version number of its own, old files cannot be read after the class changes. If you serialize nothing, you can ignore this warning.
+en.fix Add `private static final long serialVersionUID = 1L;`.

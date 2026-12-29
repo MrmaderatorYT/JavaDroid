@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="uml_btn_view">Вигляд</string>
+    <string name="uml_btn_picture">Зберегти малюнок</string>
+    <string name="uml_section_members">Усередині класу</string>
+    <string name="uml_section_classes">Класи та зв’язки</string>
+    <string name="uml_section_look">Оформлення</string>
+    <string name="uml_opt_fields">Поля</string>
+    <string name="uml_opt_methods">Методи</string>
+    <string name="uml_opt_non_public">Приватні й захищені члени</string>
+    <string name="uml_opt_accessors">Гетери й сетери полів</string>
+    <string name="uml_opt_parameters">Параметри методів</string>
+    <string name="uml_opt_types">Типи полів і методів</string>
+    <string name="uml_opt_associations">Зв’язки через поля</string>
+    <string name="uml_opt_nested">Вкладені класи</string>
+    <string name="uml_opt_unrelated">Класи без зв’язків</string>
+    <string name="uml_opt_limit">Не більше ніж %1$d класів</string>
+    <string name="uml_limit_title">Класів на діаграмі</string>
+    <string name="uml_opt_packages">Пакети</string>
+    <string name="uml_default_package">(без пакета)</string>
+    <string name="uml_opt_themed">Кольори теми редактора</string>
+    <string name="uml_opt_compact">Щільне розташування</string>
+    <string name="uml_show_all">Показати все</string>
+    <string name="uml_focus">Лише цей клас і його зв’язки</string>
+    <string name="uml_hide">Сховати цей клас</string>
+    <string name="uml_open">Відкрити файл</string>
+    <string name="uml_summary_hidden">%1$s · приховано: %2$d</string>
+    <string name="uml_copied">Код PlantUML скопійовано</string>
+    <string name="uml_picture_saved">Збережено: %1$s</string>
+    <string name="uml_picture_failed">Не вдалося зберегти малюнок: %1$s</string>
+</resources>

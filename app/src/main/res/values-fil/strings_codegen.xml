@@ -31,7 +31,6 @@
     <string name="settings_theme_follow_hint_off">One theme at all times, whatever Android does.</string>
 
     <!-- Run configuration -->
-    <string name="run_config_env_note">Variables are set for the run and removed afterwards, so they do not leak into the next one.</string>
 
     <string name="generate_constructor_no_arg">Constructor na walang argumento</string>
     <string name="generate_select_none">Huwag pumili ng kahit ano</string>

@@ -1,13 +1,16 @@
-<?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/blockTable"
+<com.ccs.javadroid.learn.LessonScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/blockTableScroll"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginStart="14dp"
     android:layout_marginEnd="14dp"
-    android:layout_marginBottom="10dp"
-    android:padding="8dp"
-    android:fontFamily="monospace"
-    android:textSize="12sp"
-    android:lineSpacingMultiplier="1.3"
-    android:visibility="gone" />
+    android:layout_marginTop="2dp"
+    android:layout_marginBottom="12dp"
+    android:scrollbars="horizontal">
+
+    <LinearLayout
+        android:id="@+id/blockTable"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+</com.ccs.javadroid.learn.LessonScrollView>

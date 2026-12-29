@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.util.AttributeSet;
-import android.util.Log;
 import android.view.View;
 
 import java.util.HashSet;
@@ -12,101 +11,53 @@ import java.util.Set;
 
 import io.github.rosemoe.sora.widget.CodeEditor;
 
+/** Tints the lines with breakpoints and the one the program stands on. */
 public class BreakpointOverlay extends View {
+
+    private static final int BREAKPOINT = 0x30E04B4B, CONDITIONAL = 0x40FFC107, CURRENT = 0x504A88C7;
 
     private final Paint paint = new Paint();
     private CodeEditor editor;
-    private final Set<Integer> breakpointLines = new HashSet<>();
-    private final Set<Integer> conditionalLines = new HashSet<>();
-    private int highlightedLine = -1;
+    private Set<Integer> breakpoints = new HashSet<>();
+    private Set<Integer> conditional = new HashSet<>();
+    private int current = -1;
 
-    public BreakpointOverlay(Context context) {
-        super(context);
-        init();
-    }
+    public BreakpointOverlay(Context context) { this(context, null); }
 
-    public BreakpointOverlay(Context context, AttributeSet attrs) {
-        super(context, attrs);
-        init();
-    }
+    public BreakpointOverlay(Context context, AttributeSet attrs) { this(context, attrs, 0); }
 
     public BreakpointOverlay(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
-        init();
-    }
-
-    private void init() {
         setWillNotDraw(false);
         setClickable(false);
         setFocusable(false);
         setTranslationZ(10f);
     }
 
-    private static final String TAG = "BpOverlay";
-
-    public void setEditor(CodeEditor editor) {
+    /** @param current the line the program stands on, or -1; lines count from one */
+    public void show(CodeEditor editor, Set<Integer> breakpoints, Set<Integer> conditional, int current) {
         this.editor = editor;
-        Log.d(TAG, "setEditor: editor=" + (editor != null) + " tag=" + getTag());
-    }
-
-    public void setBreakpoints(Set<Integer> lines, Set<Integer> condLines) {
-        breakpointLines.clear();
-        conditionalLines.clear();
-        if (lines != null) breakpointLines.addAll(lines);
-        if (condLines != null) conditionalLines.addAll(condLines);
-        Log.d(TAG, "setBreakpoints: count=" + breakpointLines.size() + " lines=" + breakpointLines
-                + " visible=" + getVisibility() + " w=" + getWidth() + " h=" + getHeight()
-                + " attached=" + isAttachedToWindow());
-        postInvalidate();
-    }
-
-    public void setHighlightedLine(int line) {
-        highlightedLine = line;
-        postInvalidate();
-    }
-
-    public void clearHighlight() {
-        highlightedLine = -1;
+        this.breakpoints = breakpoints;
+        this.conditional = conditional;
+        this.current = current;
         postInvalidate();
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (editor == null) return;
-
-        int rowHeight = editor.getRowHeight();
-        if (rowHeight <= 0) return;
-
-        int firstVisible = editor.getFirstVisibleRow();
-        int lastVisible = editor.getLastVisibleRow();
-        float offsetY = editor.getOffsetY();
-        float w = getWidth();
-
-        // Draw debug line highlight first (below breakpoints)
-        if (highlightedLine >= 0) {
-            int row = highlightedLine - 1;
-            if (row >= firstVisible && row <= lastVisible) {
-                float top = editor.getRowTop(row) - offsetY;
-                paint.setColor(0x40E04B4B);
-                canvas.drawRect(0, top, w, top + rowHeight, paint);
-            }
+        if (editor == null || editor.getRowHeight() <= 0) return;
+        for (int line : breakpoints) {
+            if (line != current) fill(canvas, line, conditional.contains(line) ? CONDITIONAL : BREAKPOINT);
         }
+        if (current > 0) fill(canvas, current, CURRENT);
+    }
 
-        // Draw breakpoint row backgrounds
-        int drawn = 0;
-        for (int line1 : breakpointLines) {
-            int row = line1 - 1;
-            if (row < firstVisible || row > lastVisible) continue;
-
-            boolean cond = conditionalLines.contains(line1);
-            int color = cond ? 0x40FFC107 : 0x30E04B4B;
-            paint.setColor(color);
-
-            float top = editor.getRowTop(row) - offsetY;
-            canvas.drawRect(0, top, w, top + rowHeight, paint);
-            drawn++;
-        }
-        Log.d(TAG, "onDraw: drawn=" + drawn + " highlighted=" + highlightedLine + " rows=[" + firstVisible + "-" + lastVisible + "] bps=" + breakpointLines);
+    private void fill(Canvas canvas, int line, int color) {
+        int row = line - 1;
+        if (row < editor.getFirstVisibleRow() || row > editor.getLastVisibleRow()) return;
+        float top = editor.getRowTop(row) - editor.getOffsetY();
+        paint.setColor(color);
+        canvas.drawRect(0, top, getWidth(), top + editor.getRowHeight(), paint);
     }
 }

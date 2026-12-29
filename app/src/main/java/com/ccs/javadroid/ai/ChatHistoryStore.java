@@ -162,14 +162,14 @@ public final class ChatHistoryStore {
 
     /** Messages of one conversation, oldest first. */
     @NonNull
-    public List<GeminiService.ChatMessage> loadMessages(long conversationId) {
-        List<GeminiService.ChatMessage> out = new ArrayList<>();
+    public List<ChatMessage> loadMessages(long conversationId) {
+        List<ChatMessage> out = new ArrayList<>();
         if (conversationId <= 0) return out;
         try (Cursor c = helper.getReadableDatabase().query(T_MESSAGE,
                 new String[]{"from_user", "body"}, "conversation_id = ?",
                 new String[]{String.valueOf(conversationId)}, null, null, "id ASC")) {
             while (c.moveToNext()) {
-                out.add(new GeminiService.ChatMessage(c.getString(1), c.getInt(0) == 1));
+                out.add(new ChatMessage(c.getString(1), c.getInt(0) == 1));
             }
         } catch (Throwable ignored) {
             // Fall through with whatever was read.

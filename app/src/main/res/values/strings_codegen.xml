@@ -33,6 +33,5 @@
     <string name="settings_theme_follow_hint_off">One theme at all times, whatever Android does.</string>
 
     <!-- Run configuration -->
-    <string name="run_config_env_note">Variables are set for the run and removed afterwards, so they do not leak into the next one.</string>
 
 </resources>

@@ -176,7 +176,7 @@ public final class ProjectCompiler {
 
                 File srcFile = new File(runDir, className + ".java");
                 EcjCompiler.writeUtf8(srcFile, sourceCode);
-                String ecjErr = EcjCompiler.compileEcj(androidJar, null, runDir, AppPreferences.JAVA_8, srcFile);
+                String ecjErr = EcjCompiler.compileEcj(androidJar, null, runDir, AppPreferences.JAVA_21, srcFile);
                 if (ecjErr != null) {
                     postResult(callback, "Compilation Error:\n" + ecjErr);
                     return;
@@ -202,7 +202,7 @@ public final class ProjectCompiler {
                         .replace(".class", "")
                         .replace('/', '.');
                 postProgress(callback, context.getString(R.string.lesson_executing));
-                DexRunner.runDexMain(context, null, dexDir, fqName, callback);
+                DexRunner.runSnippetMain(context, dexDir, fqName, callback);
             } catch (Exception e) {
                 postResult(callback, "System Error: " + e.getMessage() + "\n"
                         + Log.getStackTraceString(e));
@@ -245,6 +245,9 @@ public final class ProjectCompiler {
                     File srcFile = new File(cacheDir, className + ".kt");
                     EcjCompiler.writeUtf8(srcFile, sourceCode);
 
+                    RunConfig.compiledAs(logicalSourceFile,
+                            com.ccs.javadroid.debug.SourceKey.packageOf(sourceCode), srcFile.getName());
+
                     long compileStarted = android.os.SystemClock.elapsedRealtimeNanos();
                     List<File> classFiles = KotlinCompiler.compile(srcFile, logicalSourceFile, projectRoot,
                             cacheDir, androidJar, className, callback, context);
@@ -254,17 +257,14 @@ public final class ProjectCompiler {
                     }
 
                     File stdlib = KotlinCompiler.ensureKotlinStdlib(context, cacheDir);
-                    if (stdlib != null && stdlib.exists()) {
-                        List<File> allFiles = new ArrayList<>(classFiles);
-                        allFiles.add(stdlib);
-                        long dexStarted = android.os.SystemClock.elapsedRealtimeNanos();
-                        D8Dexer.runD8Dex(androidJar, dexDir, allFiles);
-                        recordPerformanceDuration("compile.d8", dexStarted);
-                    } else {
-                        long dexStarted = android.os.SystemClock.elapsedRealtimeNanos();
-                        D8Dexer.runD8Dex(androidJar, dexDir, classFiles);
-                        recordPerformanceDuration("compile.d8", dexStarted);
-                    }
+                    List<File> libraries = new ArrayList<>();
+                    if (stdlib != null && stdlib.exists()) libraries.add(stdlib);
+                    long dexStarted = android.os.SystemClock.elapsedRealtimeNanos();
+                    List<File> allFiles = new ArrayList<>(RunConfig.prepareClasses(context, classFiles,
+                            androidJar, libraries));
+                    allFiles.addAll(libraries);
+                    D8Dexer.runD8Dex(androidJar, dexDir, allFiles);
+                    recordPerformanceDuration("compile.d8", dexStarted);
 
                     String runClassName = null;
                     for (File cf : classFiles) {
@@ -313,16 +313,20 @@ public final class ProjectCompiler {
 
                         com.ccs.javadroid.swing.SwingBridge.setAppContext(context);
                         File swingCompatJar = null;
-                        String cp = null;
+                        List<File> libraries = libraries(projectRoot);
                         if (sourceCode.contains("javax.swing") || sourceCode.contains("java.awt")) {
                             try {
                                 swingCompatJar = com.ccs.javadroid.swing.SwingManager.ensureSwingCompatJar(context);
-                                cp = swingCompatJar.getAbsolutePath();
+                                libraries.add(swingCompatJar);
                             } catch (Throwable ignored) {}
                         }
 
                         long compileStarted = android.os.SystemClock.elapsedRealtimeNanos();
-                        String ecjErr = EcjCompiler.compileEcj(androidJar, cp, sourceDir, javaTarget(context), srcFile);
+                        String packageName = EcjCompiler.extractPackageName(sourceCode);
+                        RunConfig.compiledAs(logicalSourceFile, packageName, srcFile.getName());
+                        String ecjErr = EcjCompiler.compileEcjFile(androidJar, EcjCompiler.classpath(libraries),
+                                projectRoot == null ? null : sourceRoot(logicalSourceFile, packageName),
+                                sourceDir, javaTarget(context), srcFile);
                         recordPerformanceDuration("compile.java", compileStarted);
                         if (ecjErr != null) {
                             postCompileFailure(callback, context, null, ecjErr, logicalSourceFile,
@@ -338,8 +342,9 @@ public final class ProjectCompiler {
                         }
 
                         long dexStarted = android.os.SystemClock.elapsedRealtimeNanos();
-                        List<File> d8Inputs = EcjCompiler.findAllClassFiles(sourceDir);
-                        if (swingCompatJar != null && swingCompatJar.exists()) d8Inputs.add(swingCompatJar);
+                        List<File> d8Inputs = new ArrayList<>(RunConfig.prepareClasses(context,
+                                EcjCompiler.findAllClassFiles(sourceDir), androidJar, libraries));
+                        d8Inputs.addAll(libraries);
                         D8Dexer.runD8Dex(androidJar, dexDir, d8Inputs);
                         recordPerformanceDuration("compile.d8", dexStarted);
                         String fqName = classFile.getAbsolutePath()
@@ -359,188 +364,25 @@ public final class ProjectCompiler {
         }).start();
     }
 
-    /**
-     * Compile and run a single source in debug mode: instruments bytecode
-     * with debug hooks, loads DexClassLoader, and starts a debug session.
-     */
-    public static void debugSingleSource(Context context, String sourceCode, File logicalSourceFile, File projectRoot,
-                                          Callback rawCallback) {
-        final Callback callback = wrapCallback(context, rawCallback);
-        RunCancellation.newWorker(() -> {
-            try {
-                boolean isKotlin = logicalSourceFile != null
-                        && logicalSourceFile.getName().toLowerCase(Locale.ROOT).endsWith(".kt");
-                if (isKotlin) {
-                    postResult(callback, "Debugging is not supported for Kotlin files yet.");
-                    return;
-                }
+    /** Archives a project without a build file keeps in {@code libs/}. */
+    private static List<File> libraries(File projectRoot) {
+        List<File> out = new ArrayList<>();
+        File[] jars = projectRoot == null ? null : new File(projectRoot, "libs").listFiles(
+                f -> f.getName().toLowerCase(Locale.ROOT).endsWith(".jar"));
+        if (jars != null) java.util.Collections.addAll(out, jars);
+        return out;
+    }
 
-                String className = EcjCompiler.extractClassName(sourceCode);
-                File cacheDir = new File(context.getCacheDir(), "debug_compile_cache");
-                if (cacheDir.exists()) {
-                    File[] oldFiles = cacheDir.listFiles();
-                    if (oldFiles != null) {
-                        for (File f : oldFiles) {
-                            if (f.getName().equals("android.jar")) continue;
-                            if (f.isDirectory()) EcjCompiler.deleteRecursive(f);
-                            else f.delete();
-                        }
-                    }
-                }
-                if (!cacheDir.exists()) cacheDir.mkdirs();
-
-                File androidJar = D8Dexer.ensureAndroidJar(context, cacheDir);
-                File dexDir = new File(cacheDir, "debug_dex");
-                if (!dexDir.exists()) {
-                    dexDir.mkdirs();
-                } else {
-                    File[] oldFiles = dexDir.listFiles();
-                    if (oldFiles != null) {
-                        for (File f : oldFiles) {
-                            if (f.isDirectory()) EcjCompiler.deleteRecursive(f);
-                            else f.delete();
-                        }
-                    }
-                }
-
-                // Resolve project root if in a project
-                File resolvedProjectRoot = projectRoot;
-                if (resolvedProjectRoot == null && logicalSourceFile != null) {
-                    File dir = logicalSourceFile.getParentFile();
-                    while (dir != null) {
-                        if (new File(dir, "pom.xml").exists()
-                                || new File(dir, ".project").exists()
-                                || new File(dir, ".javadroid").exists()
-                                || new File(dir, "build.gradle").exists()
-                                || new File(dir, "build.gradle.kts").exists()) {
-                            resolvedProjectRoot = dir;
-                            break;
-                        }
-                        dir = dir.getParentFile();
-                    }
-                }
-
-                // If logicalSourceFile exists, sync in-memory edits to disk
-                if (logicalSourceFile != null && sourceCode != null) {
-                    try {
-                        EcjCompiler.writeUtf8(logicalSourceFile, sourceCode);
-                    } catch (Exception ignored) {}
-                }
-
-                List<File> allSources = new ArrayList<>();
-                if (resolvedProjectRoot != null) {
-                    allSources = ProjectScanner.listJavaSources(resolvedProjectRoot);
-                }
-                if (logicalSourceFile != null && !allSources.contains(logicalSourceFile)) {
-                    allSources.add(logicalSourceFile);
-                }
-
-                // Resolve dependencies if maven or libs folder exists
-                List<File> depJars = new ArrayList<>();
-                com.ccs.javadroid.swing.SwingBridge.setAppContext(context);
-                if (sourceCode != null && (sourceCode.contains("javax.swing") || sourceCode.contains("java.awt"))) {
-                    try {
-                        File swingCompatJar = com.ccs.javadroid.swing.SwingManager.ensureSwingCompatJar(context);
-                        if (swingCompatJar.exists() && !depJars.contains(swingCompatJar)) {
-                            depJars.add(swingCompatJar);
-                        }
-                    } catch (Throwable ignored) {}
-                }
-                if (resolvedProjectRoot != null) {
-                    if (new File(resolvedProjectRoot, "pom.xml").exists()) {
-                        try {
-                            PomModel pom = PomParser.parse(MavenPaths.pomFile(resolvedProjectRoot));
-                            depJars = MavenDependencyResolver.resolve(resolvedProjectRoot, pom,
-                                    msg -> postProgress(callback, msg));
-                        } catch (Exception ignored) {}
-                    }
-                    File libsDir = new File(resolvedProjectRoot, "libs");
-                    if (libsDir.isDirectory()) {
-                        File[] jarFiles = libsDir.listFiles(f -> f.getName().toLowerCase(Locale.ROOT).endsWith(".jar"));
-                        if (jarFiles != null) {
-                            for (File j : jarFiles) {
-                                if (!depJars.contains(j)) depJars.add(j);
-                            }
-                        }
-                    }
-                }
-                String cp = EcjCompiler.classpath(depJars);
-
-                postProgress(callback, "Compiling...");
-                String ecjErr;
-                if (allSources.isEmpty()) {
-                    File srcFile = new File(cacheDir, className + ".java");
-                    EcjCompiler.writeUtf8(srcFile, sourceCode);
-                    ecjErr = EcjCompiler.compileEcj(androidJar, cp, cacheDir, javaTarget(context), srcFile);
-                } else {
-                    ecjErr = EcjCompiler.compileEcjMulti(androidJar, cp, cacheDir, javaTarget(context),
-                            allSources.toArray(new File[0]));
-                }
-
-                if (ecjErr != null) {
-                    postCompileFailure(callback, context, resolvedProjectRoot, ecjErr, logicalSourceFile,
-                            "Compilation Error:\n" + ecjErr);
-                    return;
-                }
-                postProblems(callback, context, resolvedProjectRoot, "", logicalSourceFile);
-
-                List<File> classFiles = EcjCompiler.findAllClassFiles(cacheDir);
-                if (classFiles.isEmpty()) {
-                    postResult(callback, "Error: No .class files found after compilation.");
-                    return;
-                }
-
-                // Compile native sources for debug mode if present
-                File jniLibsDir = null;
-                if (resolvedProjectRoot != null) {
-                    jniLibsDir = NativeBuildHelper.compileNativeSources(context, resolvedProjectRoot, callback);
-                }
-
-                postProgress(callback, "Instrumenting for debugging...");
-                java.util.Map<Integer, String> bpMap = com.ccs.javadroid.debug.DebuggerController.getInstance().getBreakpoints();
-                java.util.Set<Integer> bpLines = new java.util.HashSet<>(bpMap.keySet());
-                for (File cf : classFiles) {
-                    com.ccs.javadroid.debug.DebugInstrumenter.instrumentFile(cf, bpLines);
-                }
-
-                postProgress(callback, "Converting to DEX...");
-                D8Command.Builder d8b = D8Command.builder()
-                        .setOutput(dexDir.toPath(), OutputMode.DexIndexed)
-                        .setMinApiLevel(android.os.Build.VERSION.SDK_INT)
-                        .addLibraryFiles(androidJar.toPath());
-                for (File j : depJars) {
-                    d8b.addProgramFiles(j.toPath());
-                }
-                for (File cf : classFiles) {
-                    d8b.addProgramFiles(cf.toPath());
-                }
-                D8.run(d8b.build());
-
-                // Find FQ class name for active/main class
-                String fqClassName = null;
-                String pkg = EcjCompiler.extractPackageName(sourceCode);
-                if (pkg != null && !pkg.isEmpty()) {
-                    fqClassName = pkg + "." + className;
-                } else {
-                    fqClassName = className;
-                }
-                File expectedClassFile = new File(cacheDir, fqClassName.replace('.', File.separatorChar) + ".class");
-                if (!expectedClassFile.exists()) {
-                    File found = EcjCompiler.findClassFile(cacheDir, className);
-                    if (found != null) {
-                        String rel = found.getAbsolutePath().substring(cacheDir.getAbsolutePath().length() + 1);
-                        fqClassName = rel.replace(".class", "").replace('/', '.').replace('\\', '.');
-                    }
-                }
-
-                postProgress(callback, "Starting debug session...");
-                postResult(callback, "DEBUG_SESSION:" + fqClassName + ":" + cacheDir.getAbsolutePath()
-                        + ":" + dexDir.getAbsolutePath()
-                        + ":" + (jniLibsDir != null ? jniLibsDir.getAbsolutePath() : ""));
-            } catch (Exception e) {
-                postResult(callback, "System Error: " + e.getMessage() + "\n" + Log.getStackTraceString(e));
-            }
-        }).start();
+    /** The folder a file's package begins in, or null when it is not where its package says. */
+    private static File sourceRoot(File file, String packageName) {
+        File dir = file == null ? null : file.getParentFile();
+        if (packageName.isEmpty()) return dir;
+        String[] parts = packageName.split("\\.");
+        for (int i = parts.length - 1; i >= 0 && dir != null; i--) {
+            if (!dir.getName().equals(parts[i])) return null;
+            dir = dir.getParentFile();
+        }
+        return dir;
     }
 
     /**
@@ -573,11 +415,6 @@ public final class ProjectCompiler {
         } catch (Exception e) {
             postResult(callback, "Error: " + e.getMessage() + "\n" + Log.getStackTraceString(e));
         }
-    }
-
-    public static void debugRunDex(Context context, String className, File dexDir,
-                                   File debugCacheDir, File jniLibsDir, Callback callback) {
-        DexRunner.debugRunDex(context, className, dexDir, debugCacheDir, jniLibsDir, callback);
     }
 
     private static void recordPerformanceDuration(String name, long startedNanos) {
@@ -615,24 +452,8 @@ public final class ProjectCompiler {
                 projectRoot, callback);
     }
 
-    public static void mavenCompile(Context context, File projectRoot, PomModel pom, Callback callback) {
-        MavenRunner.mavenCompile(context, projectRoot, pom, callback);
-    }
-
-    public static void mavenPackage(Context context, File projectRoot, PomModel pom, Callback callback) {
-        MavenRunner.mavenPackage(context, projectRoot, pom, callback);
-    }
-
     public static void mavenTestCompile(Context context, File projectRoot, PomModel pom, Callback callback) {
         MavenRunner.mavenTestCompile(context, projectRoot, pom, callback);
-    }
-
-    public static void mavenClean(Context context, File projectRoot, Callback callback) {
-        MavenRunner.mavenClean(context, projectRoot, callback);
-    }
-
-    public static void mavenInstall(Context context, File projectRoot, PomModel pom, Callback callback) {
-        MavenRunner.mavenInstall(context, projectRoot, pom, callback);
     }
 
     public static void mavenTestRun(Context context, File projectRoot, PomModel pom, Callback callback) {

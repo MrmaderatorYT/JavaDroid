@@ -13,6 +13,7 @@ import com.ccs.javadroid.tools.compilers.EcjCompiler;
 import com.ccs.javadroid.tools.compilers.KotlinCompiler;
 import com.ccs.javadroid.tools.compilers.NativeBuildHelper;
 import com.ccs.javadroid.tools.compilers.ProjectCompiler;
+import com.ccs.javadroid.tools.compilers.RunConfig;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -45,6 +46,19 @@ public final class MavenRunner {
         if (stdlib != null && !dependencies.contains(stdlib)) dependencies.add(stdlib);
     }
 
+    /**
+     * An empty {@code target/classes} with the resources in it. Everything is
+     * compiled each time, so what is left of a deleted class would only be
+     * found and run.
+     */
+    private static File freshClassesDir(File projectRoot) {
+        File classes = MavenPaths.targetClassesDir(projectRoot);
+        EcjCompiler.deleteRecursive(classes);
+        classes.mkdirs();
+        MavenLifecycle.processResources(projectRoot, null);
+        return classes;
+    }
+
     public static void mavenCompileAndRun(Context context, File projectRoot, PomModel pom,
                                           ProjectCompiler.Callback rawCallback) {
         final ProjectCompiler.Callback callback = wrapCallback(context, rawCallback);
@@ -54,8 +68,7 @@ public final class MavenRunner {
 
                 File androidJar = D8Dexer.ensureAndroidJar(context,
                         new File(context.getCacheDir(), "compile_cache"));
-                File outDir = MavenPaths.targetClassesDir(projectRoot);
-                outDir.mkdirs();
+                File outDir = freshClassesDir(projectRoot);
 
                 NativeBuildHelper.cleanupOldJniLibs(context);
                 File jniLibsDir = NativeBuildHelper.compileNativeSources(context, projectRoot, callback);
@@ -76,7 +89,8 @@ public final class MavenRunner {
                 List<File> javaSources = ProjectScanner.listJavaSources(projectRoot);
                 List<File> ktSources = ProjectScanner.listKotlinSources(projectRoot);
                 if (javaSources.isEmpty() && ktSources.isEmpty()) {
-                    ProjectCompiler.postResult(callback, context.getString(com.ccs.javadroid.R.string.maven_no_sources));
+                    ProjectCompiler.postResult(callback, "Error: "
+                            + context.getString(com.ccs.javadroid.R.string.maven_no_sources));
                     return;
                 }
 
@@ -108,7 +122,8 @@ public final class MavenRunner {
                 List<Path> classes = new ArrayList<>();
                 EcjCompiler.collectClasses(outDir, classes);
                 if (classes.isEmpty()) {
-                    ProjectCompiler.postResult(callback, context.getString(com.ccs.javadroid.R.string.maven_no_classes));
+                    ProjectCompiler.postResult(callback, "Error: "
+                            + context.getString(com.ccs.javadroid.R.string.maven_no_classes));
                     return;
                 }
 
@@ -122,11 +137,16 @@ public final class MavenRunner {
                 for (File j : depJars) {
                     if (j.exists()) b.addProgramFiles(j.toPath());
                 }
-                for (Path c : classes) b.addProgramFiles(c);
+                List<File> classFiles = new ArrayList<>();
+                for (Path c : classes) classFiles.add(c.toFile());
+                for (File c : RunConfig.prepareClasses(context, classFiles, androidJar, depJars)) {
+                    b.addProgramFiles(c.toPath());
+                }
                 if (stopped()) return;
                 D8.run(b.build());
 
-                String mainClass = pom.mainClass;
+                String mainClass = RunConfig.from(context).mainClass;
+                if (mainClass == null) mainClass = pom.mainClass;
                 if (mainClass == null || mainClass.isEmpty()) {
                     mainClass = pom.properties.get("mainClass");
                     if (mainClass != null) mainClass = pom.resolveProperty(mainClass);
@@ -168,51 +188,22 @@ public final class MavenRunner {
         return false;
     }
 
-    public static void mavenCompile(Context context, File projectRoot, PomModel pom,
-                                    ProjectCompiler.Callback rawCallback) {
-        final ProjectCompiler.Callback callback = wrapCallback(context, rawCallback);
-        com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> {
-            try {
-                mavenCompileOnly(context, projectRoot, pom, callback);
-                ProjectCompiler.postResult(callback, "compile: BUILD SUCCESS\n"
-                        + MavenPaths.targetClassesDir(projectRoot).getAbsolutePath());
-            } catch (Exception e) {
-                ProjectCompiler.postResult(callback, "compile failed: " + e.getMessage());
-            }
-        }, "maven-compile").start();
-    }
+    /** @return the jar of what is in {@code target/classes} */
+    public static File packageJar(File projectRoot, PomModel pom) throws IOException {
+        File classes = MavenPaths.targetClassesDir(projectRoot);
+        List<Path> compiled = new ArrayList<>();
+        EcjCompiler.collectClasses(classes, compiled);
+        String mainClass = pom.mainClass;
+        if (mainClass == null || mainClass.isEmpty()) mainClass = DexRunner.findMainClass(compiled);
 
-    public static void mavenPackage(Context context, File projectRoot, PomModel pom, ProjectCompiler.Callback rawCallback) {
-        final ProjectCompiler.Callback callback = wrapCallback(context, rawCallback);
-        com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> {
-            try {
-                mavenCompileOnly(context, projectRoot, pom, callback);
-                String mainClass = pom.mainClass;
-                if (mainClass == null || mainClass.isEmpty()) {
-                    mainClass = pom.properties.get("mainClass");
-                    if (mainClass != null) mainClass = pom.resolveProperty(mainClass);
-                }
-                if (mainClass == null || mainClass.isEmpty()) mainClass = "com.ccs.App";
-
-                File target = new File(projectRoot, "target");
-                target.mkdirs();
-                File jar = new File(target, pom.artifactId + "-" + pom.version + ".jar");
-
-                Manifest manifest = new Manifest();
-                manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
-                manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, mainClass);
-
-                try (JarOutputStream jos = new JarOutputStream(new FileOutputStream(jar), manifest)) {
-                    File classesDir = MavenPaths.targetClassesDir(projectRoot);
-                    addDirectoryToJar(classesDir, classesDir, jos);
-                }
-
-                ProjectCompiler.postProgress(callback, "JAR: " + jar.getAbsolutePath());
-                ProjectCompiler.postResult(callback, "package: BUILD SUCCESS\n" + jar.getAbsolutePath());
-            } catch (Exception e) {
-                ProjectCompiler.postResult(callback, "package failed: " + e.getMessage());
-            }
-        }).start();
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        if (mainClass != null) manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, mainClass);
+        File jar = new File(MavenPaths.targetDir(projectRoot), pom.artifactId + "-" + pom.version + ".jar");
+        try (JarOutputStream out = new JarOutputStream(new FileOutputStream(jar), manifest)) {
+            addDirectoryToJar(classes, classes, out);
+        }
+        return jar;
     }
 
     public static void mavenTestCompile(Context context, File projectRoot, PomModel pom,
@@ -223,6 +214,8 @@ public final class MavenRunner {
                 File androidJar = D8Dexer.ensureAndroidJar(context,
                         new File(context.getCacheDir(), "compile_cache"));
                 File outDir = MavenPaths.targetTestClassesDir(projectRoot);
+                // A deleted test would otherwise still be found there and run.
+                EcjCompiler.deleteRecursive(outDir);
                 outDir.mkdirs();
 
                 List<File> deps = new ArrayList<>();
@@ -234,7 +227,8 @@ public final class MavenRunner {
                 String cp = EcjCompiler.classpath(deps);
                 File classesMain = MavenPaths.targetClassesDir(projectRoot);
                 if (!classesMain.exists() || classesMain.list() == null || classesMain.list().length == 0) {
-                    ProjectCompiler.postResult(callback, context.getString(com.ccs.javadroid.R.string.maven_compile_first));
+                    ProjectCompiler.postResult(callback, "Error: "
+                            + context.getString(com.ccs.javadroid.R.string.maven_compile_first));
                     return;
                 }
                 if (!cp.isEmpty()) cp += File.pathSeparator;
@@ -267,9 +261,9 @@ public final class MavenRunner {
                         return;
                     }
                 }
-                ProjectCompiler.postResult(callback, "testCompile: BUILD SUCCESS\nTest sources compiled to target/test-classes.");
+                ProjectCompiler.postResult(callback, "");
             } catch (Exception e) {
-                ProjectCompiler.postResult(callback, "testCompile: " + e.getMessage());
+                ProjectCompiler.postResult(callback, "Error: " + e.getMessage());
             }
         }).start();
     }
@@ -282,17 +276,16 @@ public final class MavenRunner {
                 ? null : monitor.timer("compile.maven");
         try {
         File androidJar = D8Dexer.ensureAndroidJar(context, new File(context.getCacheDir(), "compile_cache"));
-        File outDir = MavenPaths.targetClassesDir(projectRoot);
-        outDir.mkdirs();
-
-        MavenLifecycle.processResources(projectRoot, msg -> ProjectCompiler.postProgress(callback, msg));
+        File outDir = freshClassesDir(projectRoot);
 
         List<File> depJars = MavenDependencyResolver.resolve(projectRoot, pom,
                 msg -> ProjectCompiler.postProgress(callback, msg));
         
         List<File> javaSources = ProjectScanner.listJavaSources(projectRoot);
         List<File> ktSources = ProjectScanner.listKotlinSources(projectRoot);
-        if (javaSources.isEmpty() && ktSources.isEmpty()) throw new IllegalStateException("no sources");
+        if (javaSources.isEmpty() && ktSources.isEmpty()) {
+            throw new IllegalStateException(context.getString(com.ccs.javadroid.R.string.maven_no_sources));
+        }
 
         if (!ktSources.isEmpty()) {
             addKotlinStdlib(context, depJars);
@@ -308,65 +301,15 @@ public final class MavenRunner {
             }
             String ecjErr = EcjCompiler.compileEcjMulti(androidJar, cp, outDir, javaTarget(context),
                     javaSources.toArray(new File[0]));
-            if (ecjErr != null) throw new IllegalStateException(ecjErr);
+            if (ecjErr != null) {
+                ProjectCompiler.postProblems(callback, context, projectRoot, ecjErr, null);
+                throw new IllegalStateException(ecjErr);
+            }
+            ProjectCompiler.postProblems(callback, context, projectRoot, "", null);
         }
         } finally {
             if (timer != null) timer.close();
         }
-    }
-
-    public static void mavenClean(Context context, File projectRoot, ProjectCompiler.Callback rawCallback) {
-        final ProjectCompiler.Callback callback = wrapCallback(context, rawCallback);
-        com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> {
-            try {
-                MavenLifecycle.clean(projectRoot, msg -> ProjectCompiler.postProgress(callback, msg));
-                ProjectCompiler.postResult(callback, "clean: BUILD SUCCESS\ntarget/ deleted.");
-            } catch (Exception e) {
-                ProjectCompiler.postResult(callback, "clean failed: " + e.getMessage());
-            }
-        }).start();
-    }
-
-    public static void mavenInstall(Context context, File projectRoot, PomModel pom, ProjectCompiler.Callback rawCallback) {
-        final ProjectCompiler.Callback callback = wrapCallback(context, rawCallback);
-        com.ccs.javadroid.tools.compilers.RunCancellation.newWorker(() -> {
-            try {
-                mavenCompileOnly(context, projectRoot, pom, callback);
-
-                String mainClass = pom.mainClass;
-                if (mainClass == null || mainClass.isEmpty()) {
-                    mainClass = pom.properties.get("mainClass");
-                    if (mainClass != null) mainClass = pom.resolveProperty(mainClass);
-                }
-                if (mainClass == null || mainClass.isEmpty()) mainClass = "com.ccs.App";
-
-                File target = new File(projectRoot, "target");
-                target.mkdirs();
-                File jar = new File(target, pom.artifactId + "-" + pom.version + ".jar");
-
-                Manifest manifest = new Manifest();
-                manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
-                manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, mainClass);
-
-                try (JarOutputStream jos = new JarOutputStream(new FileOutputStream(jar), manifest)) {
-                    File classesDir = MavenPaths.targetClassesDir(projectRoot);
-                    addDirectoryToJar(classesDir, classesDir, jos);
-                }
-
-                ProjectCompiler.postProgress(callback, "JAR: " + jar.getAbsolutePath());
-
-                File installed = MavenLifecycle.install(projectRoot, pom,
-                        msg -> ProjectCompiler.postProgress(callback, msg));
-                if (installed != null) {
-                    ProjectCompiler.postResult(callback, "install: BUILD SUCCESS\nJAR installed to:\n"
-                            + installed.getAbsolutePath());
-                } else {
-                    ProjectCompiler.postResult(callback, "install: BUILD FAILURE\nCould not install JAR.");
-                }
-            } catch (Exception e) {
-                ProjectCompiler.postResult(callback, "install failed: " + e.getMessage());
-            }
-        }).start();
     }
 
     public static void mavenTestRun(Context context, File projectRoot, PomModel pom, ProjectCompiler.Callback rawCallback) {
@@ -382,6 +325,8 @@ public final class MavenRunner {
                 }
 
                 File outDir = MavenPaths.targetTestClassesDir(projectRoot);
+                // A deleted test would otherwise still be found there and run.
+                EcjCompiler.deleteRecursive(outDir);
                 outDir.mkdirs();
 
                 MavenLifecycle.processTestResources(projectRoot,
@@ -450,7 +395,11 @@ public final class MavenRunner {
                 for (File j : deps) {
                     if (j.exists()) b.addProgramFiles(j.toPath());
                 }
-                for (Path c : allClasses) b.addProgramFiles(c);
+                List<File> classFiles = new ArrayList<>();
+                for (Path c : allClasses) classFiles.add(c.toFile());
+                for (File c : RunConfig.prepareClasses(context, classFiles, androidJar, deps)) {
+                    b.addProgramFiles(c.toPath());
+                }
                 if (stopped()) return;
                 D8.run(b.build());
 

@@ -44,6 +44,8 @@ public final class JavaSeBootstrap {
                 marker(RUN_OK);
             }
         } catch (Throwable throwable) {
+            // Word for word what the java launcher prints.
+            System.err.print("Exception in thread \"main\" ");
             unwrap(throwable).printStackTrace(System.err);
             marker(RUN_FAILED);
         }
@@ -85,6 +87,11 @@ public final class JavaSeBootstrap {
         compilerArgs.add("-target");
         compilerArgs.add(invocation.javaTarget);
         compilerArgs.add("-proc:none");
+        if (Boolean.getBoolean("javadroid.compiler.nowarn")) compilerArgs.add("-nowarn");
+        if (Boolean.getBoolean("javadroid.compiler.debug")) {
+            compilerArgs.add("-g");
+            compilerArgs.add("-preserveAllLocals");
+        }
         compilerArgs.add("-encoding");
         compilerArgs.add("UTF-8");
 
@@ -131,8 +138,11 @@ public final class JavaSeBootstrap {
         }
 
         ClassLoader previous = Thread.currentThread().getContextClassLoader();
-        try (URLClassLoader loader = new URLClassLoader(
-                urls.toArray(new URL[0]), JavaSeBootstrap.class.getClassLoader())) {
+        // Left open on purpose: threads the program started may outlive main and
+        // still need classes from here. The process exits with them.
+        URLClassLoader loader = new URLClassLoader(
+                urls.toArray(new URL[0]), JavaSeBootstrap.class.getClassLoader());
+        try {
             Thread.currentThread().setContextClassLoader(loader);
             System.setProperty("java.class.path", invocation.runtimeClasspath);
             Class<?> type = Class.forName(invocation.mainClass, true, loader);

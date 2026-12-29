@@ -8,7 +8,12 @@ import androidx.annotation.NonNull;
 
 import com.ccs.javadroid.R;
 import com.ccs.javadroid.project.ProjectManager;
-import com.ccs.javadroid.tools.refactor.RefactoringHelper;
+import com.ccs.javadroid.tools.refactor.JavaExtract;
+import com.ccs.javadroid.tools.refactor.JavaIndex;
+import com.ccs.javadroid.tools.refactor.JavaRename;
+import com.ccs.javadroid.tools.refactor.NameSearch;
+import com.ccs.javadroid.tools.refactor.ProjectSources;
+import com.ccs.javadroid.tools.refactor.Refactoring;
 import com.ccs.javadroid.util.AppTheme;
 
 import java.io.File;
@@ -28,8 +33,18 @@ public final class RefactorController {
         AppTheme getTheme();
         void runOnUiThread(@NonNull Runnable r);
         void refreshProblemsAsync();
-        void reloadTab(FileTab tab);
         int dp(int v);
+
+        /**
+         * Writes a worked-out refactoring to the editors and the disk.
+         *
+         * @param before the text each file had when it was worked out; the call
+         *               does nothing and returns false if any has changed since
+         */
+        boolean apply(java.util.Map<File, String> before, Refactoring plan, String label);
+
+        /** Opens a file with this range selected. */
+        void openAt(File file, int start, int end);
     }
 
     private final Activity activity;
@@ -48,44 +63,19 @@ public final class RefactorController {
         if (ed == null) return;
 
         io.github.rosemoe.sora.text.Cursor cursor = ed.getCursor();
-        int line = cursor.getLeftLine();
-        int col = cursor.getLeftColumn();
         AppTheme theme = callback.getTheme();
 
-        String lineText = "";
-        try { lineText = ed.getText().getLine(line).toString(); } catch (Exception ignored) {}
-
-        String selectedText = "";
-        try {
-            io.github.rosemoe.sora.text.Content content = ed.getText();
-            int leftLine = cursor.getLeftLine();
-            int leftCol = cursor.getLeftColumn();
-            int rightLine = cursor.getRightLine();
-            int rightCol = cursor.getRightColumn();
-            if (leftLine == rightLine) {
-                selectedText = content.getLine(leftLine).subSequence(leftCol, rightCol).toString().trim();
-            } else {
-                StringBuilder sb = new StringBuilder();
-                sb.append(content.getLine(leftLine).subSequence(leftCol, content.getLine(leftLine).length()));
-                for (int i = leftLine + 1; i < rightLine; i++) sb.append("\n").append(content.getLine(i));
-                if (rightLine < content.getLineCount()) sb.append("\n").append(content.getLine(rightLine).subSequence(0, rightCol));
-                selectedText = sb.toString().trim();
-            }
-        } catch (Exception ignored) {}
-
-        if (selectedText.isEmpty()) selectedText = extractWordAtCursor(lineText, col);
-
-        String finalSelectedText = selectedText;
+        final String word = JavaRename.wordAt(ed.getText().toString(), cursor.getLeft());
         String[] items = {
                 activity.getString(R.string.refactor_menu_generate),
                 activity.getString(R.string.refactor_menu_implement_methods),
                 activity.getString(R.string.refactor_menu_organize_imports),
-                activity.getString(R.string.refactor_menu_rename_symbol, selectedText),
+                activity.getString(R.string.refactor_menu_rename_symbol, word),
                 activity.getString(R.string.refactor_menu_rename_package),
-                "Extract Method",
-                "Extract Variable",
-                "Inline Method",
-                "Find Usages of '" + selectedText + "'"
+                activity.getString(R.string.refactor_extract_method),
+                activity.getString(R.string.refactor_extract_variable),
+                activity.getString(R.string.refactor_inline_title),
+                activity.getString(R.string.refactor_menu_find_usages, word)
         };
 
         androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(activity)
@@ -95,12 +85,12 @@ public final class RefactorController {
                         case 0: showGenerateDialog(); break;
                         case 1: showImplementMethodsDialog(); break;
                         case 2: organizeImports(); break;
-                        case 3: showRenameDialog(finalSelectedText); break;
+                        case 3: showRenameDialog(word); break;
                         case 4: showRenamePackageDialog(); break;
-                        case 5: showExtractMethodDialog(); break;
-                        case 6: showExtractVariableDialog(); break;
-                        case 7: showInlineDialog(finalSelectedText); break;
-                        case 8: showFindUsagesDialog(finalSelectedText); break;
+                        case 5: showExtractDialog(true); break;
+                        case 6: showExtractDialog(false); break;
+                        case 7: inlineMethod(); break;
+                        case 8: findUsages(word); break;
                     }
                 })
                 .show();
@@ -159,205 +149,378 @@ public final class RefactorController {
         Dialogs.style(dialog, theme);
     }
 
-    public void reloadTab(FileTab tab) {
-        if (tab == null || tab.file == null || !tab.file.exists()) return;
-        try {
-            byte[] bytes = java.nio.file.Files.readAllBytes(tab.file.toPath());
-            String content = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
-            CodeEditor ed = (tab == ws.leftTab) ? ws.editor : ws.editor2;
-            if (ed != null) ed.setText(content);
-        } catch (Exception ignored) {}
+    // ── Refactorings that go through the compiler ───────────────────────────
+
+    /** What the editors and the disk held when a refactoring was started. */
+    private static final class Request {
+        final File root;
+        final File file;
+        final int from;
+        final int to;
+        final java.util.Map<File, String> open;
+
+        Request(File root, File file, int from, int to, java.util.Map<File, String> open) {
+            this.root = root;
+            this.file = file;
+            this.from = from;
+            this.to = to;
+            this.open = open;
+        }
+
+        boolean isKotlin() {
+            return !file.getName().endsWith(".java");
+        }
     }
 
-    private String extractWordAtCursor(String lineText, int col) {
-        if (lineText.isEmpty() || col > lineText.length()) return "";
-        int start = col;
-        while (start > 0 && Character.isJavaIdentifierPart(lineText.charAt(start - 1))) start--;
-        int end = col;
-        while (end < lineText.length() && Character.isJavaIdentifierPart(lineText.charAt(end))) end++;
-        return lineText.substring(start, end);
+    private interface Work<T> { T run(ProjectSources sources) throws Exception; }
+    private interface Done<T> { void accept(ProjectSources sources, T result); }
+
+    /** The caret and the unsaved text, taken now: a dialog moves the focus away. */
+    private Request request() {
+        CodeEditor ed = ws.activeEditor;
+        File file = ws.activeFile();
+        if (ed == null || file == null) return null;
+        String name = file.getName();
+        if (!name.endsWith(".java") && !name.endsWith(".kt") && !name.endsWith(".kts")) {
+            toast(R.string.refactor_java_kotlin_only);
+            return null;
+        }
+        java.util.Map<File, String> open = new java.util.LinkedHashMap<>();
+        if (ws.leftTab != null && ws.leftTab.file != null && ws.editor != null) {
+            open.put(ws.leftTab.file, ws.editor.getText().toString());
+        }
+        if (ws.rightTab != null && ws.rightTab.file != null && ws.isSplitActive) {
+            open.put(ws.rightTab.file, ws.editor2.getText().toString());
+        }
+        ProjectManager pm = callback.getProjectManager();
+        return new Request(pm != null ? pm.getProjectDir() : null, file,
+                ed.getCursor().getLeft(), ed.getCursor().getRight(), open);
+    }
+
+    /** Runs the compiler off the main thread, behind a dialog that says so. */
+    private <T> void inBackground(Request request, Work<T> work, Done<T> done) {
+        AppTheme theme = callback.getTheme();
+        androidx.appcompat.app.AlertDialog wait = Dialogs.rounded(activity)
+                .setMessage(R.string.refactor_working)
+                .setCancelable(false)
+                .show();
+        Dialogs.style(wait, theme);
+        new Thread(() -> {
+            ProjectSources sources = null;
+            T result = null;
+            Throwable failure = null;
+            try {
+                sources = ProjectSources.read(activity, request.root, request.open);
+                result = work.run(sources);
+            } catch (Throwable t) {
+                failure = t;
+            }
+            final ProjectSources read = sources;
+            final T value = result;
+            final Throwable error = failure;
+            callback.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                wait.dismiss();
+                if (error != null) {
+                    message(activity.getString(R.string.refactor_failed, String.valueOf(error.getMessage())));
+                } else {
+                    done.accept(read, value);
+                }
+            });
+        }, "refactoring").start();
+    }
+
+    private void toast(int text) {
+        Toast.makeText(activity, text, Toast.LENGTH_SHORT).show();
+    }
+
+    private void message(String text) {
+        androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(activity)
+                .setTitle(R.string.refactor_not_possible)
+                .setMessage(text)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+        Dialogs.style(dialog, callback.getTheme());
+    }
+
+    private String explain(Refactoring r) {
+        switch (r.refusal) {
+            case LIBRARY: return activity.getString(R.string.refactor_refused_library, r.detail);
+            case CONFLICT: return activity.getString(R.string.refactor_refused_conflict, r.detail);
+            case CHANGES_MEANING: return activity.getString(R.string.refactor_refused_meaning, r.detail);
+            case EVALUATED_ELSEWHERE: return activity.getString(R.string.refactor_refused_elsewhere);
+            case SEVERAL_RESULTS: return activity.getString(R.string.refactor_refused_results, r.detail);
+            case EARLY_EXIT: return activity.getString(R.string.refactor_refused_exit);
+            case CANNOT_INLINE: return activity.getString(R.string.refactor_refused_inline, r.detail);
+            default: return activity.getString(R.string.refactor_refused_nothing);
+        }
+    }
+
+    /** Asks for a name, and does not close on one the language has no use for. */
+    private void askName(int title, int hint, String initial, java.util.function.Consumer<String> then) {
+        AppTheme theme = callback.getTheme();
+        EditText input = new EditText(activity);
+        input.setSingleLine(true);
+        input.setText(initial);
+        input.setHint(hint);
+        input.setTextColor(theme.text);
+        input.setHintTextColor(theme.textDim);
+        input.setSelection(0, initial.length());
+        int pad = callback.dp(16);
+        input.setPadding(pad, pad, pad, pad);
+        androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(activity)
+                .setTitle(title)
+                .setView(input)
+                .setPositiveButton(R.string.refactor_continue, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
+                .show();
+        Dialogs.style(dialog, theme);
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = input.getText().toString().trim();
+            if (!NameSearch.isIdentifier(name)) {
+                input.setError(activity.getString(R.string.toast_invalid_identifier));
+                return;
+            }
+            dialog.dismiss();
+            then.accept(name);
+        });
     }
 
     private void showRenameDialog(String currentName) {
-        AppTheme theme = callback.getTheme();
-        EditText input = new EditText(activity);
-        input.setText(currentName);
-        input.setHint(R.string.refactor_rename_hint);
-        input.setTextColor(theme.text);
-        input.setHintTextColor(theme.textDim);
-        input.setSelection(currentName.length());
-        int pad = callback.dp(16);
-        input.setPadding(pad, pad, pad, pad);
-
-        androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(activity)
-                .setTitle(R.string.refactor_rename_title)
-                .setView(input)
-                .setPositiveButton("Rename", (d, w) -> {
-                    String newName = input.getText().toString().trim();
-                    if (newName.isEmpty() || newName.equals(currentName)) return;
-                    if (!RefactoringHelper.isValidIdentifier(newName)) {
-                        Toast.makeText(activity, activity.getString(R.string.toast_invalid_identifier), Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    File projectRoot = callback.getProjectManager() != null ? callback.getProjectManager().getProjectDir() : null;
-                    snapshotBeforeRefactor("Before rename symbol");
-                    RefactoringHelper.renameSymbolAsync(activity, projectRoot, currentName, newName, result -> {
-                        Toast.makeText(activity, result.summary, Toast.LENGTH_LONG).show();
-                        if (result.filesChanged > 0) {
-                            callback.refreshProblemsAsync();
-                            callback.reloadTab(ws.tabs().getActiveTab());
-                        }
+        Request request = request();
+        if (request == null) return;
+        if (currentName.isEmpty()) { toast(R.string.refactor_refused_nothing); return; }
+        askName(R.string.refactor_rename_title, R.string.refactor_rename_hint, currentName, newName -> {
+            if (newName.equals(currentName)) return;
+            inBackground(request, sources -> request.isKotlin()
+                            ? Refactoring.byName(java.util.Collections.emptyList())
+                            : JavaRename.plan(sources.platform, sources.java, request.file, request.from, newName),
+                    (sources, plan) -> {
+                        if (!plan.possible()) { message(explain(plan)); return; }
+                        previewRename(request, sources, plan, currentName, newName);
                     });
-                })
-                .setNegativeButton(R.string.dialog_cancel, null)
-                .show();
-        Dialogs.style(dialog, theme);
+        });
     }
 
-    private void showExtractMethodDialog() {
-        CodeEditor ed = ws.activeEditor;
-        if (ed == null) return;
-        AppTheme theme = callback.getTheme();
-        io.github.rosemoe.sora.text.Cursor cursor = ed.getCursor();
-        int selStartLine = cursor.getLeftLine();
-        int selEndLine = cursor.getRightLine();
+    /** One line of a preview or of a list of usages. */
+    private static final class Hit {
+        final File file;
+        final int start;
+        final int end;
+        final String line;
+        final int number;
+        /** Found by its spelling alone, so the user decides. */
+        final boolean guess;
+        boolean chosen;
 
-        if (selStartLine == selEndLine && selStartLine == cursor.getRightLine()) {
-            Toast.makeText(activity, activity.getString(R.string.toast_select_code_block), Toast.LENGTH_SHORT).show();
-            return;
+        Hit(File file, String text, int start, int end, boolean guess, boolean chosen) {
+            this.file = file;
+            this.start = start;
+            this.end = end;
+            this.guess = guess;
+            this.chosen = chosen;
+            number = Refactoring.lineOf(text, start);
+            int from = text.lastIndexOf('\n', start - 1) + 1;
+            int to = text.indexOf('\n', start);
+            line = text.substring(from, to < 0 ? text.length() : to).trim();
         }
+    }
 
-        EditText input = new EditText(activity);
-        input.setHint(R.string.refactor_extract_method_hint);
-        input.setTextColor(theme.text);
-        input.setHintTextColor(theme.textDim);
-        int pad = callback.dp(16);
-        input.setPadding(pad, pad, pad, pad);
+    private void previewRename(Request request, ProjectSources sources, Refactoring plan,
+                               String oldName, String newName) {
+        java.util.List<Hit> hits = new java.util.ArrayList<>();
+        java.util.Set<File> files = new java.util.LinkedHashSet<>();
+        for (Refactoring.Edit e : plan.edits) {
+            hits.add(new Hit(e.file, sources.java.get(e.file), e.start, e.end, false, true));
+            files.add(e.file);
+        }
+        // Kotlin is matched by spelling. From a Kotlin file the open file is
+        // almost certainly meant; everything else waits for the user's tick.
+        addGuesses(hits, sources.kotlin, oldName, true, request);
+        if (request.isKotlin()) addGuesses(hits, sources.java, oldName, false, request);
+        if (hits.isEmpty()) { message(activity.getString(R.string.refactor_refused_nothing)); return; }
 
+        String title = request.isKotlin()
+                ? activity.getString(R.string.refactor_preview_by_name, oldName, newName)
+                : activity.getString(R.string.refactor_preview, plan.edits.size(), files.size());
+        if (plan.renameTo != null) {
+            title += "\n" + plan.renameFrom.getName() + " → " + plan.renameTo.getName();
+        }
+        if (!plan.unresolved.isEmpty()) {
+            title += "\n" + activity.getString(R.string.refactor_preview_unresolved, plan.unresolved.size());
+        }
+        android.widget.ListView list = new android.widget.ListView(activity);
+        HitAdapter adapter = new HitAdapter(hits, true);
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((p, v, position, id) -> {
+            Hit hit = hits.get(position);
+            if (!hit.guess) return;
+            hit.chosen = !hit.chosen;
+            adapter.notifyDataSetChanged();
+        });
+        AppTheme theme = callback.getTheme();
         androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(activity)
-                .setTitle(R.string.refactor_extract_method_title)
-                .setView(input)
-                .setPositiveButton("Extract", (d, w) -> {
-                    String methodName = input.getText().toString().trim();
-                    if (methodName.isEmpty()) return;
-                    if (!RefactoringHelper.isValidIdentifier(methodName)) {
-                        Toast.makeText(activity, activity.getString(R.string.toast_invalid_identifier), Toast.LENGTH_SHORT).show();
-                        return;
+                .setCustomTitle(heading(title))
+                .setView(list)
+                .setPositiveButton(R.string.refactor_rename, (d, w) -> {
+                    java.util.List<Refactoring.Edit> edits = new java.util.ArrayList<>(plan.edits);
+                    for (Hit h : hits) {
+                        if (h.guess && h.chosen) edits.add(new Refactoring.Edit(h.file, h.start, h.end, newName));
                     }
-                    String source = ed.getText().toString();
-                    snapshotBeforeRefactor("Before extract method");
-                    RefactoringHelper.extractMethodAsync(activity, source, selStartLine, selEndLine, methodName, result ->
-                            Toast.makeText(activity, result.summary, Toast.LENGTH_SHORT).show());
+                    if (edits.isEmpty()) return;
+                    apply(sources, plan.with(edits), oldName + " → " + newName);
                 })
                 .setNegativeButton(R.string.dialog_cancel, null)
                 .show();
         Dialogs.style(dialog, theme);
     }
 
-    private void showExtractVariableDialog() {
-        CodeEditor ed = ws.activeEditor;
-        if (ed == null) return;
-        AppTheme theme = callback.getTheme();
-        io.github.rosemoe.sora.text.Cursor cursor = ed.getCursor();
-
-        String selectedText = "";
-        try {
-            io.github.rosemoe.sora.text.Content content = ed.getText();
-            int leftLine = cursor.getLeftLine();
-            int leftCol = cursor.getLeftColumn();
-            int rightLine = cursor.getRightLine();
-            int rightCol = cursor.getRightColumn();
-            if (leftLine == rightLine) {
-                selectedText = content.getLine(leftLine).subSequence(leftCol, rightCol).toString().trim();
-            } else {
-                StringBuilder sb = new StringBuilder();
-                sb.append(content.getLine(leftLine).subSequence(leftCol, content.getLine(leftLine).length()));
-                for (int i = leftLine + 1; i < rightLine; i++) sb.append("\n").append(content.getLine(i));
-                if (rightLine < content.getLineCount()) sb.append("\n").append(content.getLine(rightLine).subSequence(0, rightCol));
-                selectedText = sb.toString().trim();
+    private void addGuesses(java.util.List<Hit> hits, java.util.Map<File, String> sources, String name,
+                            boolean kotlin, Request request) {
+        for (java.util.Map.Entry<File, String> e : sources.entrySet()) {
+            for (int at : NameSearch.find(e.getValue(), name, kotlin)) {
+                hits.add(new Hit(e.getKey(), e.getValue(), at, at + name.length(), true,
+                        e.getKey().equals(request.file)));
             }
-        } catch (Exception ignored) {}
+        }
+    }
 
-        if (selectedText.isEmpty()) {
-            Toast.makeText(activity, activity.getString(R.string.toast_select_expression), Toast.LENGTH_SHORT).show();
+    private void apply(ProjectSources sources, Refactoring plan, String label) {
+        java.util.Map<File, String> before = new java.util.LinkedHashMap<>();
+        for (Refactoring.Edit e : plan.edits) before.put(e.file, sources.textOf(e.file));
+        if (callback.apply(before, plan, label)) {
+            Toast.makeText(activity, activity.getString(R.string.refactor_applied,
+                    plan.edits.size(), before.size()), Toast.LENGTH_SHORT).show();
+            callback.refreshProblemsAsync();
+        } else {
+            message(activity.getString(R.string.refactor_changed_meanwhile));
+        }
+    }
+
+    private void showExtractDialog(boolean method) {
+        Request request = request();
+        if (request == null) return;
+        if (request.isKotlin()) { toast(R.string.refactor_java_only); return; }
+        if (request.from == request.to) {
+            toast(method ? R.string.toast_select_code_block : R.string.toast_select_expression);
             return;
         }
-
-        EditText input = new EditText(activity);
-        input.setHint(R.string.refactor_extract_variable_hint);
-        input.setTextColor(theme.text);
-        input.setHintTextColor(theme.textDim);
-        int pad = callback.dp(16);
-        input.setPadding(pad, pad, pad, pad);
-
-        androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(activity)
-                .setTitle(R.string.refactor_extract_variable_title)
-                .setView(input)
-                .setPositiveButton("Extract", (d, w) -> {
-                    String varName = input.getText().toString().trim();
-                    if (varName.isEmpty()) return;
-                    if (!RefactoringHelper.isValidIdentifier(varName)) {
-                        Toast.makeText(activity, activity.getString(R.string.toast_invalid_identifier), Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    String source = ed.getText().toString();
-                    snapshotBeforeRefactor("Before extract variable");
-                    RefactoringHelper.extractVariableAsync(source, cursor.getLeftLine(),
-                            cursor.getLeftColumn(), cursor.getRightColumn(), varName,
-                            result -> Toast.makeText(activity, result.summary, Toast.LENGTH_SHORT).show());
-                })
-                .setNegativeButton(R.string.dialog_cancel, null)
-                .show();
-        Dialogs.style(dialog, theme);
+        askName(method ? R.string.refactor_extract_method_title : R.string.refactor_extract_variable_title,
+                method ? R.string.refactor_extract_method_hint : R.string.refactor_extract_variable_hint, "",
+                name -> inBackground(request, sources -> method
+                                ? JavaExtract.method(sources.platform, sources.java, request.file,
+                                        request.from, request.to, name)
+                                : JavaExtract.variable(sources.platform, sources.java, request.file,
+                                        request.from, request.to, name),
+                        (sources, plan) -> finish(sources, plan, activity.getString(method
+                                ? R.string.refactor_extract_method : R.string.refactor_extract_variable))));
     }
 
-    private void showInlineDialog(String methodName) {
-        CodeEditor ed = ws.activeEditor;
-        if (ed == null || methodName.isEmpty()) return;
-        AppTheme theme = callback.getTheme();
-
-        androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(activity)
-                .setTitle(R.string.refactor_inline_title)
-                .setMessage("Inline method '" + methodName + "'?")
-                .setPositiveButton("Inline", (d, w) -> {
-                    String source = ed.getText().toString();
-                    snapshotBeforeRefactor("Before inline method");
-                    RefactoringHelper.inlineMethodAsync(activity, source, methodName,
-                            result -> Toast.makeText(activity, result.summary, Toast.LENGTH_SHORT).show());
-                })
-                .setNegativeButton(R.string.dialog_cancel, null)
-                .show();
-        Dialogs.style(dialog, theme);
+    private void inlineMethod() {
+        Request request = request();
+        if (request == null) return;
+        if (request.isKotlin()) { toast(R.string.refactor_java_only); return; }
+        inBackground(request, sources -> JavaExtract.inline(sources.platform, sources.java,
+                        request.file, request.from),
+                (sources, plan) -> finish(sources, plan, activity.getString(R.string.refactor_inline_title)));
     }
 
-    private void showFindUsagesDialog(String symbolName) {
-        if (symbolName.isEmpty() || callback.getProjectManager() == null) return;
-        AppTheme theme = callback.getTheme();
+    private void finish(ProjectSources sources, Refactoring plan, String label) {
+        if (plan.possible()) apply(sources, plan, label);
+        else message(explain(plan));
+    }
 
-        File projectRoot = callback.getProjectManager().getProjectDir();
-        new Thread(() -> {
-            java.util.List<RefactoringHelper.UsageLocation> usages = RefactoringHelper.findUsages(projectRoot, symbolName);
-            callback.runOnUiThread(() -> {
-                if (usages.isEmpty()) {
-                    Toast.makeText(activity, activity.getString(R.string.toast_no_usages, symbolName), Toast.LENGTH_SHORT).show();
-                    return;
+    private void findUsages(String name) {
+        Request request = request();
+        if (request == null) return;
+        if (name.isEmpty()) { toast(R.string.refactor_refused_nothing); return; }
+        inBackground(request, sources -> {
+            java.util.List<Hit> hits = new java.util.ArrayList<>();
+            java.util.List<JavaIndex.Occurrence> bound = request.isKotlin() ? null
+                    : JavaRename.usages(sources.platform, sources.java, request.file, request.from);
+            if (bound != null) {
+                for (JavaIndex.Occurrence o : bound) {
+                    hits.add(new Hit(o.file, sources.java.get(o.file), o.start, o.end, false, false));
                 }
-                StringBuilder sb = new StringBuilder();
-                sb.append(usages.size()).append(" usages of '").append(symbolName).append("':\n\n");
-                for (int i = 0; i < Math.min(usages.size(), 20); i++) {
-                    RefactoringHelper.UsageLocation u = usages.get(i);
-                    sb.append(u.file.getName()).append(":").append(u.line).append("  ").append(u.lineContent.trim()).append("\n");
-                }
-                if (usages.size() > 20) sb.append("... and ").append(usages.size() - 20).append(" more");
-
-                androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(activity)
-                        .setTitle("Usages of '" + symbolName + "'")
-                        .setMessage(sb.toString())
-                        .setPositiveButton("OK", null)
-                        .show();
-                Dialogs.style(dialog, theme);
+            } else {
+                addGuesses(hits, sources.java, name, false, request);
+            }
+            addGuesses(hits, sources.kotlin, name, true, request);
+            return hits;
+        }, (sources, hits) -> {
+            if (hits.isEmpty()) {
+                Toast.makeText(activity, activity.getString(R.string.toast_no_usages, name), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            android.widget.ListView list = new android.widget.ListView(activity);
+            list.setAdapter(new HitAdapter(hits, false));
+            androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(activity)
+                    .setCustomTitle(heading(activity.getString(R.string.refactor_usages_title, name, hits.size())))
+                    .setView(list)
+                    .setNegativeButton(android.R.string.ok, null)
+                    .show();
+            Dialogs.style(dialog, callback.getTheme());
+            list.setOnItemClickListener((p, v, position, id) -> {
+                dialog.dismiss();
+                Hit hit = hits.get(position);
+                callback.openAt(hit.file, hit.start, hit.end);
             });
-        }).start();
+        });
+    }
+
+    /** A title that may run to several lines, which the stock one cuts off. */
+    private android.view.View heading(String text) {
+        android.widget.TextView view = new android.widget.TextView(activity);
+        view.setText(text);
+        view.setTextSize(16);
+        view.setTextColor(callback.getTheme().text);
+        view.setPadding(callback.dp(20), callback.dp(18), callback.dp(20), callback.dp(10));
+        return view;
+    }
+
+    private final class HitAdapter extends android.widget.BaseAdapter {
+        private final java.util.List<Hit> hits;
+        private final boolean checks;
+
+        HitAdapter(java.util.List<Hit> hits, boolean checks) {
+            this.hits = hits;
+            this.checks = checks;
+        }
+
+        @Override public int getCount() { return hits.size(); }
+        @Override public Object getItem(int position) { return hits.get(position); }
+        @Override public long getItemId(int position) { return position; }
+
+        @Override
+        public android.view.View getView(int position, android.view.View recycled, android.view.ViewGroup parent) {
+            AppTheme theme = callback.getTheme();
+            android.widget.CheckedTextView row = (android.widget.CheckedTextView) recycled;
+            if (row == null) {
+                row = new android.widget.CheckedTextView(activity);
+                row.setPadding(callback.dp(20), callback.dp(8), callback.dp(16), callback.dp(8));
+                row.setTextSize(13);
+                row.setMaxLines(3);
+                row.setTextColor(theme.text);
+                row.setMinHeight(callback.dp(48));
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setCheckMarkTintList(android.content.res.ColorStateList.valueOf(theme.accent));
+            }
+            Hit hit = hits.get(position);
+            String place = hit.file.getName() + ":" + hit.number
+                    + (hit.guess ? "  " + activity.getString(R.string.refactor_by_name) : "");
+            android.text.SpannableString text = new android.text.SpannableString(place + "\n" + hit.line);
+            text.setSpan(new android.text.style.ForegroundColorSpan(theme.textDim), 0, place.length(), 0);
+            text.setSpan(new android.text.style.TypefaceSpan("monospace"), place.length(), text.length(), 0);
+            row.setText(text);
+            if (checks) {
+                android.util.TypedValue mark = new android.util.TypedValue();
+                activity.getTheme().resolveAttribute(android.R.attr.listChoiceIndicatorMultiple, mark, true);
+                row.setCheckMarkDrawable(mark.resourceId);
+                row.setChecked(hit.chosen);
+                row.setAlpha(hit.guess ? 1f : 0.8f);
+            }
+            return row;
+        }
     }
 
     public void organizeImports() {

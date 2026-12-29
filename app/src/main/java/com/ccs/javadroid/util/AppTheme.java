@@ -14,6 +14,9 @@ import io.github.rosemoe.sora.widget.schemes.SchemeVS2019;
 public final class AppTheme {
 
     public static final String ID_DARCULA   = "darcula";
+    /** The looks of the current IntelliJ IDEA; Darcula is the one before it. */
+    public static final String ID_IDEA_DARK  = "idea_dark";
+    public static final String ID_IDEA_LIGHT = "idea_light";
     public static final String ID_VS_LIGHT  = "vs_light";
     public static final String ID_GITHUB    = "github_light";
     public static final String ID_ECLIPSE   = "eclipse";
@@ -56,6 +59,19 @@ public final class AppTheme {
     public final int editorField;
     public final int editorAnnotation;
     public final int editorOperator;
+    private final int editorDoc;
+    private final int editorTypeParameter;
+    private final int editorTag;
+
+    /** How loud the code is. */
+    public static final int STYLE_THEME = 0;
+    /** Classes and calls are plain text and declarations stand out, as in IntelliJ IDEA. */
+    public static final int STYLE_CALM = 1;
+    /** Classes and calls have colours of their own. */
+    public static final int STYLE_VIVID = 2;
+
+    /** The colour of each {@link SyntaxSlot}, by its ordinal. */
+    private final int[] syntax = new int[SyntaxSlot.values().length];
 
     private AppTheme(Builder b) {
         this.id = b.id;
@@ -87,12 +103,75 @@ public final class AppTheme {
                 : Colors.blend(b.editorKeyword, b.editorComment, 0.40f);
         this.editorOperator = b.editorOperator != 0 ? b.editorOperator
                 : Colors.blend(b.text, b.textDim, 0.35f);
+        this.editorDoc = b.editorDoc != 0 ? b.editorDoc : b.editorComment;
+        this.editorTypeParameter = b.editorTypeParameter != 0 ? b.editorTypeParameter : this.editorType;
+        this.editorTag = b.editorTag != 0 ? b.editorTag : b.editorKeyword;
+        paintSyntax(STYLE_THEME);
+    }
+
+    /** The colour of one kind of thing in the code. */
+    public int syntax(SyntaxSlot slot) {
+        return syntax[slot.ordinal()];
+    }
+
+    /**
+     * Whether the theme leaves classes and calls uncoloured by itself. The ones
+     * named after an editor that colours them keep their character.
+     */
+    private boolean calmByNature() {
+        switch (id) {
+            case ID_MONOKAI:
+            case ID_SOLARIZED:
+            case ID_DRACULA:
+            case ID_NORD:
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    private void paintSyntax(int style) {
+        boolean calm = style == STYLE_CALM || (style != STYLE_VIVID && calmByNature());
+        set(SyntaxSlot.KEYWORD, editorKeyword);
+        set(SyntaxSlot.CLASS, calm ? text : editorType);
+        set(SyntaxSlot.TYPE_PARAMETER, editorTypeParameter);
+        set(SyntaxSlot.METHOD_DECLARATION, editorFunction);
+        set(SyntaxSlot.METHOD_CALL, calm ? text : editorFunction);
+        set(SyntaxSlot.FIELD, editorField);
+        set(SyntaxSlot.STATIC_FIELD, editorField);
+        set(SyntaxSlot.PARAMETER, calm ? text : editorField);
+        set(SyntaxSlot.LOCAL, text);
+        set(SyntaxSlot.STRING, editorString);
+        set(SyntaxSlot.NUMBER, editorNumber);
+        set(SyntaxSlot.COMMENT, editorComment);
+        set(SyntaxSlot.DOC, editorDoc);
+        set(SyntaxSlot.ANNOTATION, editorAnnotation);
+        set(SyntaxSlot.OPERATOR, editorOperator);
+        set(SyntaxSlot.TAG, editorTag);
+        set(SyntaxSlot.ATTRIBUTE, calm ? text : editorFunction);
+        set(SyntaxSlot.KEY, editorField);
+    }
+
+    private void set(SyntaxSlot slot, int color) {
+        syntax[slot.ordinal()] = color;
+    }
+
+    /** Lays the user's own choices over the colours of the theme. */
+    private AppTheme personal(AppPreferences prefs) {
+        if (prefs == null) return this;
+        paintSyntax(prefs.getSyntaxStyle());
+        for (SyntaxSlot slot : SyntaxSlot.values()) {
+            Integer chosen = prefs.getSyntaxColor(id, slot);
+            if (chosen != null) set(slot, chosen);
+        }
+        return this;
     }
 
     /** Будує EditorColorScheme з огляду на цю тему. */
     public EditorColorScheme buildEditorScheme() {
         EditorColorScheme base;
         switch (id) {
+            case ID_IDEA_LIGHT:
             case ID_VS_LIGHT:  base = new SchemeVS2019(); break;
             case ID_GITHUB:    base = new SchemeGitHub(); break;
             case ID_ECLIPSE:   base = new SchemeEclipse(); break;
@@ -115,21 +194,15 @@ public final class AppTheme {
         base.setColor(EditorColorScheme.SELECTION_HANDLE,        accent);
         base.setColor(EditorColorScheme.SELECTION_INSERT,        accent);
         base.setColor(EditorColorScheme.SELECTED_TEXT_BACKGROUND, withAlpha(accent, 0x55));
-        base.setColor(EditorColorScheme.KEYWORD,                 editorKeyword);
-        base.setColor(EditorColorScheme.LITERAL,                 editorString);
-        base.setColor(EditorColorScheme.COMMENT,                 editorComment);
         base.setColor(EditorColorScheme.LINE_DIVIDER,            separator);
         // Semantic slots used by the AST highlighter and the Gradle/properties
         // languages. Without these the preset scheme's own colours leak through
         // and clash with a light UI theme.
-        base.setColor(EditorColorScheme.IDENTIFIER_NAME,         editorType);
-        base.setColor(EditorColorScheme.FUNCTION_NAME,           editorFunction);
-        base.setColor(EditorColorScheme.IDENTIFIER_VAR,          editorField);
-        base.setColor(EditorColorScheme.ANNOTATION,              editorAnnotation);
-        base.setColor(EditorColorScheme.OPERATOR,                editorOperator);
-        base.setColor(EditorColorScheme.ATTRIBUTE_NAME,          editorFunction);
-        base.setColor(EditorColorScheme.ATTRIBUTE_VALUE,         editorType);
-        base.setColor(EditorColorScheme.HTML_TAG,                editorKeyword);
+        for (SyntaxSlot slot : SyntaxSlot.values()) {
+            base.setColor(slot.colorId, syntax(slot));
+        }
+        base.setColor(EditorColorScheme.ATTRIBUTE_NAME,          syntax(SyntaxSlot.METHOD_DECLARATION));
+        base.setColor(EditorColorScheme.ATTRIBUTE_VALUE,         syntax(SyntaxSlot.TYPE_PARAMETER));
         base.setColor(EditorColorScheme.BLOCK_LINE,               withAlpha(textDim, 0x33));
         base.setColor(EditorColorScheme.BLOCK_LINE_CURRENT,       withAlpha(accent, 0x99));
         // The suggestion popup. Left to the preset, it kept the preset's own
@@ -170,8 +243,14 @@ public final class AppTheme {
 
     /** Створює тему за id; для CUSTOM повертає тему зібрану з prefs. */
     public static AppTheme byId(String id, AppPreferences prefs) {
+        return bare(id, prefs).personal(prefs);
+    }
+
+    private static AppTheme bare(String id, AppPreferences prefs) {
         if (id == null) id = ID_DARCULA;
         switch (id) {
+            case ID_IDEA_DARK:  return ideaDark();
+            case ID_IDEA_LIGHT: return ideaLight();
             case ID_VS_LIGHT:  return vsLight();
             case ID_GITHUB:    return githubLight();
             case ID_ECLIPSE:   return eclipse();
@@ -189,9 +268,35 @@ public final class AppTheme {
 
     public static AppTheme[] presets() {
         return new AppTheme[] {
-                darcula(), oledDark(), vsLight(), githubLight(), eclipse(),
+                darcula(), ideaDark(), oledDark(), ideaLight(), vsLight(), githubLight(), eclipse(),
                 notepad(), monokai(), solarized(), dracula(), nord()
         };
+    }
+
+    private static AppTheme ideaDark() {
+        return new Builder(ID_IDEA_DARK, true)
+                .bg(0xFF1E1F22).toolbar(0xFF2B2D30).text(0xFFBCBEC4).textDim(0xFF7A7E85)
+                .accent(0xFF548AF7).consoleBg(0xFF1E1F22).consoleText(0xFFBCBEC4)
+                .separator(0xFF393B40).statusBar(0xFF2B2D30)
+                .errorText(0xFFF75464).successText(0xFF6AAB73)
+                .editorKeyword(0xFFCF8E6D).editorString(0xFF6AAB73)
+                .editorComment(0xFF7A7E85).editorNumber(0xFF2AACB8)
+                .semantic(0xFF6FAFBD, 0xFF56A8F5, 0xFFC77DBB, 0xFFB3AE60, 0xFFBCBEC4)
+                .extra(0xFF5F826B, 0xFF16BAAC, 0xFFD5B778)
+                .build();
+    }
+
+    private static AppTheme ideaLight() {
+        return new Builder(ID_IDEA_LIGHT, false)
+                .bg(0xFFFFFFFF).toolbar(0xFFF7F8FA).text(0xFF080808).textDim(0xFF6C707E)
+                .accent(0xFF3574F0).consoleBg(0xFFFFFFFF).consoleText(0xFF080808)
+                .separator(0xFFD3D5DB).statusBar(0xFFF7F8FA)
+                .errorText(0xFFDB3B4B).successText(0xFF208A3C)
+                .editorKeyword(0xFF0033B3).editorString(0xFF067D17)
+                .editorComment(0xFF8C8C8C).editorNumber(0xFF1750EB)
+                .semantic(0xFF007E8A, 0xFF00627A, 0xFF871094, 0xFF9E880D, 0xFF080808)
+                .extra(0xFF8C8C8C, 0xFF007E8A, 0xFF0033B3)
+                .build();
     }
 
     private static AppTheme oledDark() {
@@ -202,7 +307,8 @@ public final class AppTheme {
                 .errorText(0xFFFF5252).successText(0xFF4CAF50)
                 .editorKeyword(0xFFCC7832).editorString(0xFF6A8759)
                 .editorComment(0xFF808080).editorNumber(0xFF6897BB)
-                .semantic(0xFF9876AA, 0xFFFFC66D, 0xFF9876AA, 0xFFBBB529, 0xFFA9B7C6)
+                .semantic(0xFF4EC9B0, 0xFFFFC66D, 0xFF9876AA, 0xFFBBB529, 0xFFA9B7C6)
+                .extra(0xFF629755, 0xFF20999D, 0xFFE8BF6A)
                 .build();
     }
 
@@ -215,6 +321,7 @@ public final class AppTheme {
                 .editorKeyword(0xFFCC7832).editorString(0xFF6A8759)
                 .editorComment(0xFF808080).editorNumber(0xFF6897BB)
                 .semantic(0xFF4EC9B0, 0xFFFFC66D, 0xFF9876AA, 0xFFBBB529, 0xFFA9B7C6)
+                .extra(0xFF629755, 0xFF20999D, 0xFFE8BF6A)
                 .build();
     }
 
@@ -346,7 +453,10 @@ public final class AppTheme {
 
     public static String displayName(String id) {
         switch (id) {
+            case ID_IDEA_DARK:  return "IntelliJ Dark";
+            case ID_IDEA_LIGHT: return "IntelliJ Light";
             case ID_VS_LIGHT:  return "Visual Studio Light";
+            case ID_OLED:      return "OLED Dark";
             case ID_GITHUB:    return "GitHub Light";
             case ID_ECLIPSE:   return "Eclipse";
             case ID_NOTEPAD:   return "Notepad";
@@ -366,6 +476,7 @@ public final class AppTheme {
         int separator, statusBar, errorText, successText;
         int editorKeyword, editorString, editorComment, editorNumber;
         int editorType, editorFunction, editorField, editorAnnotation, editorOperator;
+        int editorDoc, editorTypeParameter, editorTag;
         Builder(String id, boolean dark) { this.id = id; this.dark = dark; }
         Builder bg(int v)            { this.bg = v; return this; }
         Builder toolbar(int v)       { this.toolbar = v; return this; }
@@ -389,6 +500,13 @@ public final class AppTheme {
             this.editorField = field;
             this.editorAnnotation = annotation;
             this.editorOperator = operator;
+            return this;
+        }
+        /** Documentation comments, type parameters, XML tags. */
+        Builder extra(int doc, int typeParameter, int tag) {
+            this.editorDoc = doc;
+            this.editorTypeParameter = typeParameter;
+            this.editorTag = tag;
             return this;
         }
         AppTheme build() { return new AppTheme(this); }

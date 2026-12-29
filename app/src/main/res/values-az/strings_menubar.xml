@@ -26,7 +26,6 @@
     <string name="zen_mode_menu">Zen rejimi (tam ekran)</string>
     <string name="deps_title">Asılılıqlar</string>
     <string name="menu_uml_diagram">UML sinif diaqramı</string>
-    <string name="run_config_title">Proqram arqumentləri</string>
     <string name="regex_tester_title">Regex yoxlayıcısı</string>
     <string name="base64_title">Base64 kodlayıcı</string>
     <string name="local_history_title">Yerli tarixçə</string>

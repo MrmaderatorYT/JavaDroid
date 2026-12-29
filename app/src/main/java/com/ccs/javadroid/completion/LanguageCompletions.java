@@ -32,6 +32,10 @@ public final class LanguageCompletions {
     static final String CPP = "cpp";
     static final String KOTLIN = "kotlin";
     static final String GRADLE = "gradle";
+    static final String XML = "xml";
+    static final String GROOVY = "groovy";
+    static final String SCALA = "scala";
+    static final String CLOJURE = "clojure";
 
     private LanguageCompletions() {}
 
@@ -172,6 +176,71 @@ public final class LanguageCompletions {
         JavaCompletionEngine.Result result = GradleCompletionEngine.complete(source, caret, kotlinDsl, settings,
                 GradleVersionCatalog.of(file));
         Publishing.publish(publisher, result, GRADLE);
+    }
+
+    // ── Groovy and Scala ────────────────────────────────────────────────────
+
+    public static void script(@NonNull Context appContext, @Nullable File file, @Nullable File projectRoot,
+                              boolean scala, @NonNull ContentReference content, @NonNull CharPosition position,
+                              @NonNull CompletionPublisher publisher) {
+        CompletionServices.start(appContext);
+        publisher.checkCancelled();
+        String source = content.getReference().toString();
+        int caret = Math.max(0, Math.min(position.index, source.length()));
+        JavaCompletion.World world = JavaCompletion.World.of(appContext, projectRoot);
+        publisher.checkCancelled();
+        JavaCompletionEngine.Result result = ScriptCompletionEngine.complete(source, caret, scala,
+                ProjectSources.files(projectRoot, scala ? ProjectSources.SCALA : ProjectSources.GROOVY, file), ProjectIndex.of(projectRoot), world.jars,
+                world.platformIndexed, world.loader);
+        Publishing.publish(publisher, result, scala ? SCALA : GROOVY);
+    }
+
+    // ── Clojure ─────────────────────────────────────────────────────────────
+
+    public static void clojure(@NonNull Context appContext, @Nullable File file, @Nullable File projectRoot,
+                               @NonNull ContentReference content, @NonNull CharPosition position,
+                               @NonNull CompletionPublisher publisher) {
+        CompletionServices.start(appContext);
+        publisher.checkCancelled();
+        String source = content.getReference().toString();
+        int caret = Math.max(0, Math.min(position.index, source.length()));
+        JavaCompletion.World world = JavaCompletion.World.of(appContext, projectRoot);
+        publisher.checkCancelled();
+        JavaCompletionEngine.Result result = ClojureCompletionEngine.complete(source, caret,
+                ClojureLibrary.of(appContext), ProjectSources.files(projectRoot, ProjectSources.CLOJURE, file),
+                ProjectIndex.of(projectRoot), world.jars, world.platformIndexed, world.loader);
+        Publishing.publish(publisher, result, CLOJURE);
+    }
+
+    // ── Maven and Ant ───────────────────────────────────────────────────────
+
+    /** Completion for {@code pom.xml} and for Ant scripts; nothing for any other XML. */
+    public static void buildXml(@NonNull Context appContext, @Nullable File file, @Nullable File projectRoot,
+                                @NonNull ContentReference content, @NonNull CharPosition position,
+                                @NonNull CompletionPublisher publisher) {
+        String source = content.getReference().toString();
+        XmlSchema schema = schemaOf(file, projectRoot, source);
+        if (schema == null) return;
+        CompletionServices.start(appContext);
+        publisher.checkCancelled();
+        int caret = Math.max(0, Math.min(position.index, source.length()));
+        Publishing.publish(publisher, XmlCompletionEngine.complete(source, caret, schema,
+                file == null ? null : file.getParentFile()), XML);
+    }
+
+    /** What the file is by its name, and an Ant script of any other name by its first element. */
+    @Nullable
+    static XmlSchema schemaOf(@Nullable File file, @Nullable File projectRoot, @NonNull String source) {
+        String name = file == null ? "" : file.getName().toLowerCase(Locale.ROOT);
+        if (name.equals("pom.xml") || name.endsWith(".pom")
+                || source.contains("http://maven.apache.org/POM/")) {
+            return new MavenSchema(projectRoot == null ? null
+                    : com.ccs.javadroid.maven.MavenPaths.localRepoDir(projectRoot));
+        }
+        if (name.equals("build.xml") || name.startsWith("build-") && name.endsWith(".xml")) return new AntSchema();
+        XmlScanner.Element root = XmlScanner.scan(source, 0).document.child("project");
+        return root != null && (root.attributes.containsKey("default") || root.child("target") != null)
+                ? new AntSchema() : null;
     }
 
     private static boolean isKotlinScript(@Nullable File file) {

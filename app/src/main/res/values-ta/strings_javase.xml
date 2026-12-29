@@ -16,5 +16,4 @@
     <string name="javase_compiling">JDK 21 க்காக ECJ ஆல் தொகுக்கப்படுகிறது…</string>
     <string name="javase_running">உள்ளிணைந்த JVM இல் %1$s இயக்கப்படுகிறது…</string>
     <string name="javase_no_sources">Java மூலக் கோப்புகள் எதுவும் இல்லை.</string>
-    <string name="problems_javase_classpath_note">Java SE 21: நேரடி ஆய்வு தற்போது Android classpath ஐப் பயன்படுத்துகிறது, எனவே நிலையான Java SE வகுப்புகள் கிடைக்கவில்லை எனத் தெரிவிக்கப்படலாம். உருவாக்கம் அல்லது இயக்க முடிவையே உண்மையாகக் கொள்ளவும்.</string>
 </resources>

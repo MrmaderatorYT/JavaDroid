@@ -23,6 +23,7 @@ import androidx.appcompat.widget.Toolbar;
 import com.ccs.javadroid.R;
 import com.ccs.javadroid.uml.PlantUmlHighlighter;
 import com.ccs.javadroid.uml.UmlGraph;
+import com.ccs.javadroid.uml.UmlOptions;
 import com.ccs.javadroid.util.AppPreferences;
 import com.ccs.javadroid.util.AppTheme;
 import com.ccs.javadroid.util.FullScreenHelper;
@@ -30,16 +31,15 @@ import com.google.android.material.button.MaterialButton;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class UmlDiagramActivity extends AppCompatActivity {
 
     private static final String EXTRA_PROJECT_PATH = "project_path";
+    /** Read, not drawn: how many of them are drawn is the user's choice. */
+    private static final int MAX_SCANNED = 2000;
 
     public static void launch(Context context, File projectDir) {
         Intent intent = new Intent(context, UmlDiagramActivity.class);
@@ -47,22 +47,17 @@ public class UmlDiagramActivity extends AppCompatActivity {
         context.startActivity(intent);
     }
 
-    public static class UmlClass {
-        public String name;
-        public String type = "class";
-        public String superClass;
-        public List<String> interfaces = new ArrayList<>();
-        public List<String> fields = new ArrayList<>();
-        public List<String> methods = new ArrayList<>();
-        public float x, y, width, height;
-    }
-
     private File projectDir;
     private AppTheme theme;
-    private final List<UmlClass> umlClasses = new ArrayList<>();
+    private AppPreferences prefs;
+    private UmlOptions options;
 
-    /** Parsed model behind the drawing — types, members and how they relate. */
+    /** Everything the project declares, or what was typed as PlantUML. */
+    private UmlGraph all;
+    /** The part of it the options let through; this is what is drawn. */
     private UmlGraph graph;
+    /** The source as it was generated, to tell an edited one from an untouched one. */
+    private String generated = "";
 
     private UmlDiagramView canvasView;
     private ProgressBar progress;
@@ -75,6 +70,8 @@ public class UmlDiagramActivity extends AppCompatActivity {
     private View btnApply;
     private View btnCopy;
     private View btnFit;
+    private View btnOptions;
+    private View btnPicture;
     private View btnZoomIn;
     private View btnZoomOut;
 
@@ -82,7 +79,8 @@ public class UmlDiagramActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        AppPreferences prefs = new AppPreferences(this);
+        prefs = new AppPreferences(this);
+        options = prefs.getUmlOptions();
         theme = AppTheme.byId(prefs.getThemeId(), prefs);
         setTheme(theme.dark ? R.style.Theme_JavaDroid : R.style.Theme_JavaDroid_Light);
         super.onCreate(savedInstanceState);
@@ -118,6 +116,9 @@ public class UmlDiagramActivity extends AppCompatActivity {
         btnApply.setVisibility(View.GONE);
         btnApply.setOnClickListener(v -> applyCodeChanges());
 
+        btnOptions = tonalButton(getString(R.string.uml_btn_view), ctrlRow);
+        btnOptions.setOnClickListener(v -> showOptions());
+
         btnFit = tonalButton(getString(R.string.uml_btn_fit), ctrlRow);
         btnFit.setOnClickListener(v -> canvasView.fit());
 
@@ -130,19 +131,25 @@ public class UmlDiagramActivity extends AppCompatActivity {
         btnCopy = tonalButton(getString(R.string.uml_btn_copy), ctrlRow);
         btnCopy.setOnClickListener(v -> copyPlantUml());
 
-        root.addView(ctrlRow);
+        btnPicture = tonalButton(getString(R.string.uml_btn_picture), ctrlRow);
+        btnPicture.setOnClickListener(v -> savePicture());
+
+        // More buttons than a phone is wide.
+        HorizontalScrollView ctrlScroll = new HorizontalScrollView(this);
+        ctrlScroll.setHorizontalScrollBarEnabled(false);
+        ctrlScroll.setBackgroundColor(theme.statusBar);
+        ctrlScroll.addView(ctrlRow);
+        root.addView(ctrlScroll);
 
         // Canvas overlay container
         canvasOverlay = new FrameLayout(this);
         canvasView = new UmlDiagramView(this);
         canvasView.setTheme(theme);
         canvasView.setOnTypeTapped((file, name) -> {
-            if (file == null) return;
-            Intent open = new Intent(this, MainActivity.class);
-            open.putExtra("file_path", file.getAbsolutePath());
-            open.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-            startActivity(open);
+            if (file != null) open(file);
         });
+        canvasView.setStyle(options.themed, options.compact);
+        canvasView.setOnTypeHeld(this::showTypeActions);
         canvasOverlay.addView(canvasView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -201,8 +208,7 @@ public class UmlDiagramActivity extends AppCompatActivity {
             UmlGraph scanned = null;
             String failure = null;
             try {
-                scanned = UmlGraph.scan(projectDir, 60);
-                parseProjectClasses();
+                scanned = UmlGraph.scan(projectDir, MAX_SCANNED);
             } catch (Throwable t) {
                 failure = String.valueOf(t.getMessage());
             }
@@ -215,19 +221,224 @@ public class UmlDiagramActivity extends AppCompatActivity {
                     if (umlToolbar != null) umlToolbar.setTitle(getString(R.string.uml_failed, error));
                     return;
                 }
-                graph = ready;
-                canvasView.setGraph(graph);
-                if (plantUmlEditText != null) {
-                    plantUmlEditText.setText(generatePlantUml());
-                    PlantUmlHighlighter.highlight(plantUmlEditText.getText(), theme.dark);
-                }
-                if (umlToolbar != null) {
-                    umlToolbar.setTitle(getResources().getQuantityString(
-                            R.plurals.uml_summary, graph.types().size(),
-                            graph.types().size(), graph.relations().size()));
-                }
+                all = ready;
+                redraw();
             });
         }, "uml-scan").start();
+    }
+
+    /** Draws what the options let through. */
+    private void redraw() {
+        if (all == null) return;
+        graph = all.shown(options);
+        canvasView.setStyle(options.themed, options.compact);
+        canvasView.setGraph(graph);
+        if (umlToolbar != null) {
+            String title = getResources().getQuantityString(R.plurals.uml_summary, graph.types().size(),
+                    graph.types().size(), graph.relations().size());
+            int left = all.types().size() - graph.types().size();
+            umlToolbar.setTitle(left > 0 ? getString(R.string.uml_summary_hidden, title, left) : title);
+        }
+        if (isCodeView) showSource();
+    }
+
+    private void showSource() {
+        generated = graph == null ? "" : graph.toPlantUml();
+        plantUmlEditText.setText(generated);
+        PlantUmlHighlighter.highlight(plantUmlEditText.getText(), theme.dark);
+    }
+
+    // ── What is shown ───────────────────────────────────────────────────────
+
+    private void showOptions() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), dp(8));
+        heading(box, R.string.uml_section_members);
+        toggle(box, R.string.uml_opt_fields, options.fields, v -> options.fields = v);
+        toggle(box, R.string.uml_opt_methods, options.methods, v -> options.methods = v);
+        toggle(box, R.string.uml_opt_non_public, options.nonPublic, v -> options.nonPublic = v);
+        toggle(box, R.string.uml_opt_accessors, options.accessors, v -> options.accessors = v);
+        toggle(box, R.string.uml_opt_parameters, options.parameters, v -> options.parameters = v);
+        toggle(box, R.string.uml_opt_types, options.memberTypes, v -> options.memberTypes = v);
+        heading(box, R.string.uml_section_classes);
+        toggle(box, R.string.uml_opt_associations, options.associations, v -> options.associations = v);
+        toggle(box, R.string.uml_opt_nested, options.nested, v -> options.nested = v);
+        toggle(box, R.string.uml_opt_unrelated, options.unrelated, v -> options.unrelated = v);
+        link(box, getString(R.string.uml_opt_limit, options.maxTypes), this::chooseLimit);
+        if (all != null && all.packages().size() > 1) {
+            link(box, getString(R.string.uml_opt_packages), this::choosePackages);
+        }
+        heading(box, R.string.uml_section_look);
+        toggle(box, R.string.uml_opt_themed, options.themed, v -> options.themed = v);
+        toggle(box, R.string.uml_opt_compact, options.compact, v -> options.compact = v);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        optionsDialog = Dialogs.rounded(this)
+                .setTitle(R.string.uml_btn_view)
+                .setView(scroll)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNeutralButton(R.string.uml_show_all, (d, w) -> showEverything())
+                .create();
+        optionsDialog.show();
+        Dialogs.style(optionsDialog, theme);
+    }
+
+    private androidx.appcompat.app.AlertDialog optionsDialog;
+
+    private interface Flag {
+        void set(boolean value);
+    }
+
+    private void heading(LinearLayout parent, int title) {
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText(title);
+        t.setTextColor(theme.accent);
+        t.setTextSize(13f);
+        t.setPadding(0, dp(14), 0, dp(2));
+        parent.addView(t);
+    }
+
+    private void toggle(LinearLayout parent, int label, boolean on, Flag flag) {
+        com.google.android.material.materialswitch.MaterialSwitch s =
+                new com.google.android.material.materialswitch.MaterialSwitch(this);
+        s.setText(label);
+        s.setTextColor(theme.text);
+        s.setTextSize(14f);
+        s.setMinHeight(dp(48));
+        s.setChecked(on);
+        s.setOnCheckedChangeListener((v, checked) -> {
+            flag.set(checked);
+            changed();
+        });
+        parent.addView(s, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void link(LinearLayout parent, CharSequence label, Runnable action) {
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText(label);
+        t.setTextColor(theme.accent);
+        t.setTextSize(14f);
+        t.setMinHeight(dp(48));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setOnClickListener(v -> {
+            if (optionsDialog != null) optionsDialog.dismiss();
+            action.run();
+        });
+        parent.addView(t);
+    }
+
+    private void changed() {
+        prefs.setUmlOptions(options);
+        redraw();
+    }
+
+    private void showEverything() {
+        options.focus = null;
+        options.hiddenTypes.clear();
+        options.hiddenPackages.clear();
+        changed();
+    }
+
+    private void chooseLimit() {
+        int[] limits = {20, 60, 120, 250, 500};
+        String[] labels = new String[limits.length];
+        int chosen = -1;
+        for (int i = 0; i < limits.length; i++) {
+            labels[i] = String.valueOf(limits[i]);
+            if (limits[i] == options.maxTypes) chosen = i;
+        }
+        androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(this)
+                .setTitle(R.string.uml_limit_title)
+                .setSingleChoiceItems(labels, chosen, (d, which) -> {
+                    options.maxTypes = limits[which];
+                    changed();
+                    d.dismiss();
+                })
+                .create();
+        dialog.show();
+        Dialogs.style(dialog, theme);
+    }
+
+    private void choosePackages() {
+        List<String> packages = all.packages();
+        String[] labels = new String[packages.size()];
+        boolean[] on = new boolean[packages.size()];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = packages.get(i).isEmpty() ? getString(R.string.uml_default_package) : packages.get(i);
+            on[i] = !options.hiddenPackages.contains(packages.get(i));
+        }
+        androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(this)
+                .setTitle(R.string.uml_opt_packages)
+                .setMultiChoiceItems(labels, on, (d, which, checked) -> {
+                    if (checked) options.hiddenPackages.remove(packages.get(which));
+                    else options.hiddenPackages.add(packages.get(which));
+                })
+                .setPositiveButton(android.R.string.ok, (d, w) -> changed())
+                .create();
+        dialog.show();
+        Dialogs.style(dialog, theme);
+    }
+
+    private void showTypeActions(UmlGraph.Type type) {
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        if (type.name.equals(options.focus)) {
+            labels.add(getString(R.string.uml_show_all));
+            actions.add(this::showEverything);
+        } else {
+            labels.add(getString(R.string.uml_focus));
+            actions.add(() -> {
+                options.focus = type.name;
+                changed();
+            });
+            labels.add(getString(R.string.uml_hide));
+            actions.add(() -> {
+                options.hiddenTypes.add(type.name);
+                changed();
+            });
+        }
+        if (type.file != null) {
+            labels.add(getString(R.string.uml_open));
+            actions.add(() -> open(type.file));
+        }
+        androidx.appcompat.app.AlertDialog dialog = Dialogs.rounded(this)
+                .setTitle(type.name)
+                .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
+                .create();
+        dialog.show();
+        Dialogs.style(dialog, theme);
+    }
+
+    private void open(File file) {
+        Intent open = new Intent(this, MainActivity.class);
+        open.putExtra("file_path", file.getAbsolutePath());
+        open.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        startActivity(open);
+    }
+
+    /** Writes the diagram as drawn into the project, next to its documents. */
+    private void savePicture() {
+        android.graphics.Bitmap picture = projectDir == null ? null : canvasView.picture(6000);
+        if (picture == null) return;
+        File target = new File(projectDir, "docs/class-diagram.png");
+        new Thread(() -> {
+            String message;
+            try {
+                File dir = target.getParentFile();
+                if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException(dir.getPath());
+                try (java.io.OutputStream out = Files.newOutputStream(target.toPath())) {
+                    picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+                }
+                message = getString(R.string.uml_picture_saved, "docs/" + target.getName());
+            } catch (IOException e) {
+                message = getString(R.string.uml_picture_failed, String.valueOf(e.getMessage()));
+            }
+            String shown = message;
+            runOnUiThread(() -> Toast.makeText(this, shown, Toast.LENGTH_LONG).show());
+        }, "uml-picture").start();
     }
 
     /** A filled-tonal Material button. */
@@ -259,12 +470,13 @@ public class UmlDiagramActivity extends AppCompatActivity {
             btnZoomIn.setVisibility(View.GONE);
             btnZoomOut.setVisibility(View.GONE);
 
-            if (plantUmlEditText != null) {
-                plantUmlEditText.setText(generatePlantUml());
-                PlantUmlHighlighter.highlight(plantUmlEditText.getText(), theme.dark);
-            }
+            btnPicture.setVisibility(View.GONE);
+            showSource();
         } else {
-            applyCodeChanges();
+            // An untouched source has nothing to apply, and reading it back would
+            // forget what the options left out of it.
+            if (!plantUmlEditText.getText().toString().equals(generated)) applyCodeChanges();
+            btnPicture.setVisibility(View.VISIBLE);
             codeContainer.setVisibility(View.GONE);
             canvasOverlay.setVisibility(View.VISIBLE);
             ((MaterialButton) btnToggleView).setText(getString(R.string.uml_btn_source));
@@ -280,163 +492,26 @@ public class UmlDiagramActivity extends AppCompatActivity {
         String code = plantUmlEditText.getText().toString();
         UmlGraph parsed = UmlGraph.fromPlantUml(code);
         if (parsed.types().isEmpty()) {
-            Toast.makeText(this, "No UML classes found in code", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.uml_no_types_found, Toast.LENGTH_SHORT).show();
             return;
         }
-        graph = parsed;
-        canvasView.setGraph(graph);
-        if (umlToolbar != null) {
-            umlToolbar.setTitle(getResources().getQuantityString(
-                    R.plurals.uml_summary, graph.types().size(),
-                    graph.types().size(), graph.relations().size()));
-        }
-        Toast.makeText(this, "Diagram updated", Toast.LENGTH_SHORT).show();
+        all = all == null ? parsed : parsed.withFilesOf(all);
+        options.focus = null;
+        options.hiddenTypes.clear();
+        redraw();
+        generated = code;
+        Toast.makeText(this, R.string.uml_applied, Toast.LENGTH_SHORT).show();
     }
 
     private void copyPlantUml() {
         String textToCopy = isCodeView && plantUmlEditText != null
                 ? plantUmlEditText.getText().toString()
-                : generatePlantUml();
+                : graph == null ? "" : graph.toPlantUml();
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) {
             cm.setPrimaryClip(ClipData.newPlainText("PlantUML", textToCopy));
-            Toast.makeText(this, "PlantUML copied to clipboard", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.uml_copied, Toast.LENGTH_SHORT).show();
         }
-    }
-
-    private void parseProjectClasses() {
-        if (projectDir == null || !projectDir.exists()) return;
-        List<File> javaFiles = new ArrayList<>();
-        collectJavaFiles(projectDir, javaFiles);
-
-        float currX = 50f;
-        float currY = 50f;
-
-        for (File f : javaFiles) {
-            try {
-                String content = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-                UmlClass cls = parseClassContent(content, f.getName());
-                if (cls != null) {
-                    cls.x = currX;
-                    cls.y = currY;
-                    cls.width = 280f;
-                    cls.height = Math.max(160f, 60 + (cls.fields.size() + cls.methods.size()) * 24f);
-
-                    currX += 340f;
-                    if (currX > 1200f) {
-                        currX = 50f;
-                        currY += 320f;
-                    }
-                    umlClasses.add(cls);
-                }
-            } catch (IOException ignored) {}
-        }
-    }
-
-    private void collectJavaFiles(File dir, List<File> result) {
-        if (dir.isDirectory()) {
-            File[] children = dir.listFiles();
-            if (children != null) {
-                for (File c : children) collectJavaFiles(c, result);
-            }
-        } else if (dir.getName().endsWith(".java") || dir.getName().endsWith(".kt")) {
-            result.add(dir);
-        }
-    }
-
-    private UmlClass parseClassContent(String code, String fileName) {
-        Pattern classPattern = Pattern.compile("(public|private|protected)?\\s*(static)?\\s*(abstract)?\\s*(class|interface|enum|record)\\s+([A-Za-z0-9_]+)(\\s+extends\\s+([A-Za-z0-9_.]+))?(\\s+implements\\s+([A-Za-z0-9_,\\s.]+))?");
-        Matcher m = classPattern.matcher(code);
-        if (!m.find()) return null;
-
-        UmlClass cls = new UmlClass();
-        cls.type = m.group(4);
-        cls.name = m.group(5);
-        if (m.group(7) != null) cls.superClass = m.group(7).trim();
-        if (m.group(9) != null) {
-            for (String impl : m.group(9).split(",")) {
-                cls.interfaces.add(impl.trim());
-            }
-        }
-
-        // Parse fields
-        Pattern fieldPattern = Pattern.compile("(private|protected|public)?\\s+(static\\s+)?(final\\s+)?([A-Za-z0-9_<>\\[\\]]+)\\s+([A-Za-z0-9_]+)\\s*(;|=)");
-        Matcher fm = fieldPattern.matcher(code);
-        while (fm.find()) {
-            String vis = getVisibilitySymbol(fm.group(1));
-            cls.fields.add(vis + " " + fm.group(5) + ": " + fm.group(4));
-        }
-
-        // Parse methods
-        Pattern methodPattern = Pattern.compile("(private|protected|public)?\\s+(static\\s+)?([A-Za-z0-9_<>\\[\\]]+)\\s+([A-Za-z0-9_]+)\\s*\\(([^)]*)\\)\\s*\\{");
-        Matcher mm = methodPattern.matcher(code);
-        while (mm.find()) {
-            String vis = getVisibilitySymbol(mm.group(1));
-            cls.methods.add(vis + " " + mm.group(4) + "(): " + mm.group(3));
-        }
-
-        return cls;
-    }
-
-    private String getVisibilitySymbol(String vis) {
-        if (vis == null) return "~";
-        switch (vis) {
-            case "public": return "+";
-            case "private": return "-";
-            case "protected": return "#";
-            default: return "~";
-        }
-    }
-
-    private String generatePlantUml() {
-        if (graph != null && !graph.types().isEmpty()) {
-            StringBuilder sb = new StringBuilder("@startuml\n");
-            for (UmlGraph.Type t : graph.types()) {
-                String kindStr = UmlGraph.kindLabel(t.kind);
-                if (t.kind == UmlGraph.Kind.ABSTRACT) {
-                    kindStr = "abstract class";
-                }
-                sb.append(kindStr).append(" ").append(t.name).append(" {\n");
-                for (UmlGraph.Member m : t.members) {
-                    sb.append("  ").append(m.method ? "+" : "-").append(" ")
-                            .append(m.name);
-                    if (m.type != null && !m.type.isEmpty()) {
-                        sb.append(": ").append(m.type);
-                    }
-                    sb.append("\n");
-                }
-                sb.append("}\n\n");
-            }
-            for (UmlGraph.Relation r : graph.relations()) {
-                if (r.link == UmlGraph.Link.EXTENDS) {
-                    sb.append(r.from.name).append(" --|> ").append(r.to.name).append("\n");
-                } else if (r.link == UmlGraph.Link.IMPLEMENTS) {
-                    sb.append(r.from.name).append(" ..|> ").append(r.to.name).append("\n");
-                } else if (r.link == UmlGraph.Link.ASSOCIATION) {
-                    sb.append(r.from.name).append(" --> ")
-                            .append(r.multiplicity.isEmpty() ? "" : "\"" + r.multiplicity + "\" ")
-                            .append(r.to.name).append("\n");
-                }
-            }
-            sb.append("@enduml\n");
-            return sb.toString();
-        }
-
-        StringBuilder sb = new StringBuilder("@startuml\n");
-        for (UmlClass c : umlClasses) {
-            sb.append(c.type).append(" ").append(c.name);
-            if (c.superClass != null) sb.append(" extends ").append(c.superClass);
-            sb.append(" {\n");
-            for (String f : c.fields) sb.append("  ").append(f).append("\n");
-            for (String m : c.methods) sb.append("  ").append(m).append("\n");
-            sb.append("}\n\n");
-
-            for (String impl : c.interfaces) {
-                sb.append(c.name).append(" ..|> ").append(impl).append("\n");
-            }
-        }
-        sb.append("@enduml\n");
-        return sb.toString();
     }
 
     private int dp(int v) {

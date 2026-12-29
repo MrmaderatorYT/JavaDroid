@@ -341,8 +341,6 @@ Root: app ipamọ Documents/JavaDroid/.</string>
     <string name="dialog_debug_evaluate_title">Ṣe Àtúnṣe Ìṣòro</string>
     <string name="dialog_debug_watch_title">Fi Watch Expression Rárá</string>
     <string name="debug_no_variables">Kò sí àwọn ìyípadà</string>
-    <string name="debug_no_stack">Kò sí àkójọ ìpè</string>
-    <string name="debug_not_debugging">Kò ní debug</string>
     <string name="menu_class_browser">Kiri Classes</string>
     <string name="class_browser_title">Kilasi Browser</string>
     <string name="class_browser_hint">f.eks. Eto, ArrayList, okhttp3…</string>
@@ -403,9 +401,6 @@ Root: app ipamọ Documents/JavaDroid/.</string>
     <string name="ai_title">AI Iranlọwọ</string>
     <string name="ai_input_hint">Beere nipa koodu rẹ…</string>
     <string name="ai_model_select">Yan Awoṣe AI</string>
-    <string name="ai_api_key_title">Gemini API Key</string>
-    <string name="ai_api_key_message">Gba bọtini API ọfẹ rẹ ni aistudio.google.com</string>
-    <string name="ai_api_key_hint">Lẹẹmọ bọtini API rẹ lati aistudio.google.com</string>
     <string name="ai_loading">N ronu…</string>
     <string name="settings_ai_section">AI Eto</string>
     <string name="settings_ai_model">AI Awoṣe</string>
@@ -468,8 +463,7 @@ Root: app ipamọ Documents/JavaDroid/.</string>
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, Ibẹrẹ, ProfileInsitola ati awọn ẹrọ ailorukọ Ohun elo.</string>
     <string name="credits_use_android_jar">Ti ṣajọpọ ki awọn iṣẹ akanṣe rẹ le ṣajọ lodi si API Android lori ẹrọ naa.</string>
     <string name="credits_java_trademark">Java™ ati OpenJDK jẹ aami-išowo ti Oracle ati/tabi awọn alafaramo rẹ. JavaDroid jẹ iṣẹ akanṣe ominira, ti ko ni nkan ṣe pẹlu tabi fọwọsi nipasẹ Oracle.</string>
-    <string name="credits_java_no_jdk">Ko si JDK tabi JVM ti a ṣe pọ. Awọn orisun ti wa ni akopọ nipasẹ Eclipse Compiler fun Java, iyipada si DEX nipasẹ D8, ati ṣiṣe nipasẹ Android akoko asiko isise (ART) - eyiti o jẹ idi ti diẹ ninu ihuwasi ile-ikawe boṣewa yatọ si JVM tabili kan.</string>
-    <string name="credits_java_android_libs">Ile-ikawe kilasi ti o wa si koodu rẹ jẹ ti Android, kii ṣe Java SE. Awọn idii bii java.awt, javax.swing ati java.rmi ko si lori Android.</string>
+    <string name="credits_java_android_libs">ART: Ile-ikawe kilasi ti o wa si koodu rẹ jẹ ti Android, kii ṣe Java SE. Awọn idii bii java.awt, javax.swing ati java.rmi ko si lori Android.</string>
     <string name="credits_java_target_meaning">Eto ibi-afẹde Java n ṣakoso orisun ati ipele faili kilasi ti o kọja si alakojọ. Ko ṣe afikun atilẹyin akoko asiko: ẹya ede kan ti o nilo asiko asiko tuntun tun nilo asiko asiko yẹn.</string>
     <string name="credits_java_build_files">Gradle ati Maven kọ awọn faili ti wa ni kika, ko ṣiṣẹ. JavaDroid ṣe itupalẹ wọn fun awọn igbẹkẹle ati ipilẹ orisun, lẹhinna ṣe akopọ pẹlu opo gigun ti ara rẹ - ko si Gradle daemon nṣiṣẹ lori ẹrọ naa.</string>
     <string name="open_with_label">Ṣii ni JavaDroid</string>
@@ -533,11 +527,7 @@ Root: app ipamọ Documents/JavaDroid/.</string>
     <string name="find_scope_hint">Wa ninu gbogbo awọn faili…</string>
     <string name="debug_breakpoint_set">● Breakpoint ni ila %1$d</string>
     <string name="debug_breakpoint_removed">○ Ibi fifọ kuro ni laini %1$d</string>
-    <string name="debug_no_watch">Ko si awọn ikosile aago.
-Tẹ \'+ Ṣafikun iṣọ\' lati ṣafikun ọkan.</string>
-    <string name="debug_java_only">yokokoro n ṣe atilẹyin awọn faili java nikan</string>
     <string name="debug_starting">▶ Bibẹrẹ igba yokokoro…</string>
-    <string name="debug_file_label">Fáìlì: %1$s</string>
     <string name="debug_breakpoints_label">Awọn aaye isinmi: %1$d</string>
     <string name="breakpoint_dialog_title">Breakpoint ni ila %1$d</string>
     <string name="breakpoint_condition_hint">ipo, f.eks. emi = 5</string>
@@ -1049,13 +1039,12 @@ Tabi tun kọ koodu JNI rẹ ni lilo mimọ C (itumọ-.</string>
     <string name="lesson_clear_output">Ko iṣẹjade kuro</string>
     <string name="lesson_hide_output">Tọju iṣẹjade</string>
     <string name="lesson_no_output">Eto naa ti pari laisi abajade.</string>
-    <string name="lesson_compiling">Iṣakojọpọ apẹẹrẹ Java 8…</string>
+    <string name="lesson_compiling">Iṣakojọpọ apẹẹrẹ Java…</string>
     <string name="lesson_dexing">N yi apẹẹrẹ pada si DEX…</string>
     <string name="lesson_executing">Apẹẹrẹ nṣiṣẹ…</string>
     <string name="toast_no_build_script">Ko si iwe afọwọkọ (pom.xml tabi build.gradle)</string>
     <string name="toast_build_script_required">pom.xml tabi build.gradle beere</string>
     <string name="console_sync_build">▶ %1$s: igbasilẹ awọn igbẹkẹle…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: ṣajọ + ṣiṣe…</string>
     <string name="lib_already_present">%1$s ti kede tẹlẹ</string>
     <string name="settings_ast_highlighting">AST-orisun sintasi fifi</string>
@@ -1265,9 +1254,6 @@ Royalty-ọfẹ ọna kika nigbagbogbo ṣiṣẹ: VP8, VP9 ati AV1 fidio pẹlu
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">A ko ṣe atilẹyin debugging fun Java SE 21</string>
-    <string name="debug_javase_unsupported_msg">Debugging ṣiṣẹ lori Android Dalvik (Java 8–17). Awọn iṣẹ akanṣe Java SE 21 nṣiṣẹ lori OpenJDK abinibi.\n\nJọwọ lo Ṣiṣe (Run) tabi yipada si Java 8–17.</string>
-    <string name="debug_javase_unsupported_banner">⚠ A ko ṣe atilẹyin debugging fun Java SE 21. Yipada si Java 8–17 tabi lo Ṣiṣe.</string>
     <string name="btn_run_instead">Ṣiṣe dipo</string>
 
     <string name="settings_section_about">Nipa</string>
@@ -1318,7 +1304,6 @@ Android: %3$s (API %4$d)
     <string name="settings_theme_follow_hint_night">Android wa ni ipo dudu - yiyan yii di akori alẹ rẹ.</string>
     <string name="settings_theme_follow_hint_day">Android wa ni ipo ina - yiyan yii di akori ọjọ rẹ.</string>
     <string name="settings_theme_follow_hint_off">Akori kan ni gbogbo igba, ohunkohun ti Android ṣe.</string>
-    <string name="run_config_env_note">Awọn oniyipada ti ṣeto fun ṣiṣe ati yọ kuro lẹhinna, nitorinaa wọn ko jo sinu atẹle naa.</string>
     <string name="a11y_console_scroll_to_end">Yi lọ console lati pari</string>
     <string name="console_autoscroll_following">Yi lọ ni aifọwọyi - console tẹle iṣẹjade tuntun</string>
     <string name="console_autoscroll_paused">Yi lọ ni aifọwọyi - tẹ ni kia kia lati fo si opin</string>
@@ -1575,10 +1560,6 @@ GitLab ati Bitbucket URL ṣiṣẹ ni ọna kanna.</string>
     <string name="maven_branch_repositories">Awọn ibi ipamọ</string>
     <string name="maven_none_declared">kò sọ</string>
     <string name="maven_central_implicit">Maven Central (isọtọ)</string>
-    <string name="maven_validate_deps">Awọn igbẹkẹle %1$d kede</string>
-    <string name="maven_validate_ok">sooto: Kọ Aseyori</string>
-    <string name="maven_validate_warned">sooto: pari pẹlu ikilo</string>
-    <string name="maven_phase_no_verify">Akọle ti a ṣe sinu ko ni ipele isọpọ-idanwo, nitorinaa rii daju ko le ṣiṣe. Lo idanwo ati package.</string>
     <string name="maven_phase_no_site">Iran iran nilo ohun itanna aaye Maven, eyiti ko ṣiṣẹ lori ẹrọ.</string>
     <string name="maven_phase_no_deploy">Gbigbe lọ si ibi ipamọ latọna jijin ko ni atilẹyin. Lo fifi sori ẹrọ fun ibi ipamọ agbegbe.</string>
     <string name="settings_native_section">Koodu abinibi (JNI)</string>
@@ -1748,7 +1729,6 @@ GitLab ati Bitbucket URL ṣiṣẹ ni ọna kanna.</string>
     <string name="semantic_ready">Beere nipa ise agbese na ni awọn ọrọ tirẹ.</string>
     <string name="semantic_reading">Kika ise agbese na…</string>
     <string name="semantic_asking">Bibeere nipa awọn faili %1$d…</string>
-    <string name="semantic_no_key">Ṣeto bọtini API Gemini kan ninu awọn eto lati lo wiwa atunmọ.</string>
     <string name="semantic_no_project">Ṣii ise agbese kan akọkọ</string>
     <string name="semantic_empty_project">Ko si Java tabi awọn orisun Kotlin ti a rii nibi</string>
     <string name="semantic_no_match">Ko si ohun ti o baamu iyẹn ninu iṣẹ akanṣe yii.</string>

@@ -26,7 +26,6 @@
     <string name="zen_mode_menu">Modul Zen (ecran complet)</string>
     <string name="deps_title">Dependențe</string>
     <string name="menu_uml_diagram">Diagramă de clase UML</string>
-    <string name="run_config_title">Argumentele programului</string>
     <string name="regex_tester_title">Tester de regex</string>
     <string name="base64_title">Codificator Base64</string>
     <string name="local_history_title">Istoric local</string>

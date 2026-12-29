@@ -26,7 +26,6 @@
     <string name="zen_mode_menu">Режим Zen (на весь екран)</string>
     <string name="deps_title">Залежності</string>
     <string name="menu_uml_diagram">Діаграма класів UML</string>
-    <string name="run_config_title">Аргументи програми</string>
     <string name="regex_tester_title">Тестер регулярних виразів</string>
     <string name="base64_title">Кодувальник Base64</string>
     <string name="local_history_title">Локальна історія</string>

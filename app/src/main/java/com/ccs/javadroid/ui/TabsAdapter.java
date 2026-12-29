@@ -61,6 +61,20 @@ public class TabsAdapter extends RecyclerView.Adapter<TabsAdapter.TabViewHolder>
         notifyItemRangeChanged(index, tabs.size() - index);
     }
 
+    /** Points a tab at the file's new name, keeping its place in the strip. */
+    public FileTab moveTo(int index, File file) {
+        FileTab old = tabs.get(index);
+        FileTab moved = new FileTab(file);
+        moved.isModified = old.isModified;
+        moved.isPinned = old.isPinned;
+        moved.previewMode = old.previewMode;
+        moved.cursorLine = old.cursorLine;
+        moved.cursorColumn = old.cursorColumn;
+        tabs.set(index, moved);
+        notifyItemChanged(index);
+        return moved;
+    }
+
     public void setActiveIndex(int index) {
         int old = activeIndex;
         activeIndex = index;

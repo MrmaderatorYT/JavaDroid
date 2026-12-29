@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="run_configurations">Конфігурації запуску</string>
+    <string name="run_current">Відкритий проєкт або файл</string>
+    <string name="run_from_script">З %1$s</string>
+    <string name="run_add">Додати…</string>
+    <string name="run_edit">Змінити %1$s</string>
+    <string name="run_delete">Видалити</string>
+    <string name="run_name">Назва</string>
+    <string name="run_kind_command">Команда %1$s</string>
+    <string name="run_kind_program">Програма</string>
+    <string name="run_command">Команда</string>
+    <string name="run_main_class">Головний клас (порожньо — той, що в проєкті)</string>
+    <string name="run_before">Команди збірки перед запуском</string>
+    <string name="run_arguments">Аргументи програми</string>
+    <string name="run_vm_options">Параметри JVM</string>
+    <string name="run_environment">Змінні середовища</string>
+    <string name="run_debugger">Дебагер</string>
+    <string name="run_pause_at_start">Зупинитися на початку програми</string>
+    <string name="run_pause_on_exceptions">Зупинятися на неперехоплених винятках</string>
+    <string name="run_nothing_to_debug">Ця команда не запускає ні програми, ні тестів, тож дебажити нічого.</string>
+    <string name="run_step_failed">Крок %1$s не вдався</string>
+    <string name="run_no_tests">Тестів для запуску немає.</string>
+    <string name="run_no_such_tests">Жоден тест не відповідає %1$s</string>
+    <string name="run_all_tests">%1$s відповідає кільком класам; на Java SE тоді виконуються всі тести.</string>
+    <string name="run_nothing_to_install">Немає jar-файлу, який можна встановити.</string>
+    <string name="run_plan_nothing">У команді не сказано, що запускати: «%1$s»</string>
+    <string name="run_plan_other_tool">Цей проєкт збирається через %1$s, а команда — для іншого інструмента.</string>
+    <string name="run_plan_option_ignored">%1$s тут ні на що не впливає</string>
+    <string name="run_plan_module_ignored">Модулі не підтримуються: %1$s виконується в кореневому проєкті</string>
+    <string name="run_plan_part_skipped">Цю частину пропущено, її може виконати лише справжній інструмент збірки — %1$s</string>
+    <string name="run_plan_unknown">У проєкті немає задачі чи фази «%1$s»</string>
+    <string name="run_plan_unsupported">Це може лише справжній інструмент збірки: %1$s</string>
+    <string name="run_plan_circle">Задача %1$s залежить сама від себе</string>
+    <string name="run_kotlin_on_java_se">Файли Kotlin пропущено: проєкти на Java SE 21 збираються лише з Java. Щоб запускати Kotlin, перемкніть проєкт на середовище Android.</string>
+</resources>

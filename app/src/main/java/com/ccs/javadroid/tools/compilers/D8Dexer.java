@@ -122,7 +122,8 @@ public final class D8Dexer {
     public static void cleanupOldDexDirs(Context context) {
         try {
             File cacheDir = context.getCacheDir();
-            File[] dirs = cacheDir.listFiles((f) -> f.isDirectory() && f.getName().startsWith("maven_dex_"));
+            File[] dirs = cacheDir.listFiles((f) -> f.isDirectory()
+                    && (f.getName().startsWith("maven_dex_") || f.getName().startsWith("maven_test_dex_")));
             if (dirs == null || dirs.length <= 2) return;
             java.util.Arrays.sort(dirs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
             for (int i = 2; i < dirs.length; i++) {

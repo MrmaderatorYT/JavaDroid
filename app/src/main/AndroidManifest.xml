@@ -55,8 +55,13 @@
         </intent>
     </queries>
 
+    <!-- The embedded HotSpot stores native pointers with their top byte dropped.
+         From Android 11 the heap keeps a tag there and free() aborts without it,
+         which killed every Java SE run on 64-bit phones. -->
     <application
+        android:networkSecurityConfig="@xml/network_security_config"
         android:name=".JavaDroidApplication"
+        android:allowNativeHeapPointerTagging="false"
         android:enableOnBackInvokedCallback="true"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -255,7 +260,8 @@
 
         <activity
             android:name=".ui.LearnActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
             android:name=".ui.TutorialActivity"
@@ -263,7 +269,8 @@
 
         <activity
             android:name=".learn.LessonActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.GlobalSearchActivity"
@@ -288,7 +295,7 @@
             android:name=".ai.ChatHistoryActivity"
             android:exported="false"
             android:label="@string/ai_history_title"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|keyboard|density|uiMode"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|keyboard|density"
             android:parentActivityName=".ai.AiChatActivity" />
 
         <activity
@@ -389,12 +396,12 @@
         <activity
             android:name=".ai.SemanticSearchActivity"
             android:exported="false"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density|uiMode" />
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density" />
 
         <activity
             android:name=".db.SchemaDiagramActivity"
             android:exported="false"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density|uiMode" />
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density" />
 
         <activity
             android:name=".db.DbClientActivity"
@@ -415,21 +422,21 @@
             android:name=".ui.ProjectMapActivity"
             android:exported="false"
             android:label="@string/map_title"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density|uiMode"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density"
             android:parentActivityName=".ui.MainActivity" />
 
         <activity
             android:name=".ui.TmxViewerActivity"
             android:exported="false"
             android:label="TMX Map Viewer"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density|uiMode"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density"
             android:parentActivityName=".ui.MainActivity" />
 
         <activity
             android:name=".ui.AtlasViewerActivity"
             android:exported="false"
             android:label="Atlas Texture Inspector"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density|uiMode"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|density"
             android:parentActivityName=".ui.MainActivity" />
 
         <activity
@@ -474,7 +481,7 @@
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="com.ccs.javadroid.fileprovider"
+            android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

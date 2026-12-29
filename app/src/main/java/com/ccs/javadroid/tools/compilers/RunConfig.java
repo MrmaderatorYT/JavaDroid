@@ -4,16 +4,19 @@ import android.content.Context;
 import android.system.Os;
 import android.util.Log;
 
-import com.ccs.javadroid.util.AppPreferences;
+import com.ccs.javadroid.debug.DebugSession;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * What the user typed into "Program Arguments &amp; Environment", turned into
- * something a {@code main(String[])} can actually receive.
+ * What a run is started with, turned into something a {@code main(String[])}
+ * can actually receive.
  *
  * <p>Both halves are parsed the way a shell would be expected to parse them,
  * because that is what the hint text in the dialog promises.</p>
@@ -22,29 +25,107 @@ public final class RunConfig {
 
     private static final String[] NO_ARGS = new String[0];
 
+    /** What the run in progress was started with, or null. */
+    private static volatile RunConfig inUse;
+    /** The run it belongs to: work left over from a stopped one has no claim to it. */
+    private static volatile long inUseBy;
+
     public final String[] args;
     public final Map<String, String> env;
+    /** For the Java virtual machine; ART takes none. */
+    public final List<String> vmOptions;
+    /** Null to let the project decide. */
+    public final String mainClass;
+    /** Null when the program is only being run. */
+    public final DebugSession debugger;
+    /** Which test classes to run, as build tools have them named; null for all. */
+    public final String tests;
 
-    private RunConfig(String[] args, Map<String, String> env) {
+    public RunConfig(String[] args, Map<String, String> env, List<String> vmOptions, String mainClass,
+                     String tests, DebugSession debugger) {
         this.args = args;
         this.env = env;
+        this.vmOptions = vmOptions;
+        this.mainClass = mainClass == null || mainClass.trim().isEmpty() ? null : mainClass.trim();
+        this.tests = tests;
+        this.debugger = debugger;
+    }
+
+    /**
+     * Makes this the configuration of the run about to start.
+     *
+     * <p>There is one run at a time, and it passes through a compiler, a
+     * converter and a runner that have nothing else to tell each other.</p>
+     */
+    public static void use(RunConfig config) {
+        inUseBy = RunCancellation.current();
+        inUse = config;
+    }
+
+    private static RunConfig current() {
+        RunConfig config = inUse;
+        return config != null && RunCancellation.isCurrent(inUseBy) ? config : null;
     }
 
     public static RunConfig from(Context context) {
-        try {
-            AppPreferences prefs = new AppPreferences(context);
-            return new RunConfig(parseArgs(prefs.getProgramArgs()), parseEnv(prefs.getEnvVars()));
-        } catch (Throwable t) {
-            // A malformed configuration must never be the reason a program refuses
-            // to start; running with none is the better failure.
-            Log.w("JavaDroidRun", "Falling back to an empty run configuration", t);
-            return new RunConfig(NO_ARGS, new LinkedHashMap<>());
-        }
+        RunConfig current = current();
+        return current != null ? current : none();
     }
 
     /** For callers that only need the arguments, with no preferences involved. */
     public static RunConfig none() {
-        return new RunConfig(NO_ARGS, new LinkedHashMap<>());
+        return new RunConfig(NO_ARGS, new LinkedHashMap<>(), Collections.emptyList(), null, null, null);
+    }
+
+    // ── Debugging ───────────────────────────────────────────────────────────
+
+    /** Whether compilers should record the names of local variables. */
+    public static boolean debugging() {
+        RunConfig current = current();
+        return current != null && current.debugger != null;
+    }
+
+    /**
+     * The class files to convert for ART: those given, or copies that can be
+     * stopped in when this run is being debugged.
+     */
+    public static List<File> prepareClasses(Context context, List<File> classes, File androidJar,
+                                            List<File> libraries) throws IOException {
+        RunConfig current = current();
+        if (current == null || current.debugger == null) return classes;
+        List<File> known = new ArrayList<>(libraries);
+        known.add(androidJar);
+        File work = new File(context.getCacheDir(), "debug_classes");
+        EcjCompiler.deleteRecursive(work);
+        return current.debugger.prepareClasses(classes, known, work);
+    }
+
+    /** Tells the debugger that a file was compiled from a copy under another name. */
+    public static void compiledAs(File original, String packageName, String fileName) {
+        RunConfig current = current();
+        if (current == null || current.debugger == null || original == null) return;
+        current.debugger.compiledAs(original, com.ccs.javadroid.debug.SourceKey.of(packageName, fileName));
+    }
+
+    // ── Tests ───────────────────────────────────────────────────────────────
+
+    /**
+     * Whether a test class is among those asked for: by its simple or its full
+     * name, with stars for any part of it. A method may follow, after {@code #}
+     * or, as Gradle has it, a dot; its whole class is run.
+     */
+    public static boolean isWanted(String className, String tests) {
+        if (tests == null || tests.trim().isEmpty()) return true;
+        String simple = className.substring(className.lastIndexOf('.') + 1);
+        for (String one : tests.split(",")) {
+            String wanted = one.trim().replaceFirst("#.*", "").replace('/', '.').replaceFirst("\\.(java|class)$", "");
+            int dot = wanted.lastIndexOf('.');
+            for (String name : dot > 0 ? new String[]{wanted, wanted.substring(0, dot)} : new String[]{wanted}) {
+                String pattern = "\\Q" + name.replace("*", "\\E.*\\Q") + "\\E";
+                if (className.matches(pattern) || simple.matches(pattern)) return true;
+            }
+        }
+        return false;
     }
 
     // ── Arguments ───────────────────────────────────────────────────────────
@@ -177,6 +258,10 @@ public final class RunConfig {
         if (!env.isEmpty()) {
             if (sb.length() > 0) sb.append("   ");
             sb.append("env: ").append(String.join(", ", env.keySet()));
+        }
+        if (!vmOptions.isEmpty()) {
+            if (sb.length() > 0) sb.append("   ");
+            sb.append("vm: ").append(String.join(" ", vmOptions));
         }
         return sb.toString();
     }

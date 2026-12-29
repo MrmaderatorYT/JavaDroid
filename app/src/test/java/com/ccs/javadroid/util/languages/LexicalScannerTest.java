@@ -66,8 +66,8 @@ public class LexicalScannerTest {
     public void scalaKeywordsAndAnnotations() {
         LexicalRules rules = scala();
         assertEquals(LexicalScanner.Kind.KEYWORD, at("object Main", rules, 0, 0));
-        assertEquals(LexicalScanner.Kind.NORMAL, at("object Main", rules, 0, 7));
-        assertEquals(LexicalScanner.Kind.KEYWORD, at("@main def run() = ()", rules, 0, 0));
+        assertEquals(LexicalScanner.Kind.TYPE, at("object Main", rules, 0, 7));
+        assertEquals(LexicalScanner.Kind.ANNOTATION, at("@main def run() = ()", rules, 0, 0));
     }
 
     @Test
@@ -126,7 +126,7 @@ public class LexicalScannerTest {
     @Test
     public void clojureKeywordsAreShapesNotWords() {
         LexicalRules rules = clojure();
-        assertEquals(LexicalScanner.Kind.LITERAL, at("{:some-key 1}", rules, 0, 1));
+        assertEquals(LexicalScanner.Kind.KEY, at("{:some-key 1}", rules, 0, 1));
     }
 
     @Test
@@ -152,7 +152,7 @@ public class LexicalScannerTest {
     public void clojureHasNoBlockComments() {
         LexicalRules rules = clojure();
         // /* is division and a splat in Clojure, not the start of a comment.
-        assertEquals(LexicalScanner.Kind.NORMAL, at("(/ 6 3)", rules, 0, 1));
+        assertEquals(LexicalScanner.Kind.CALL, at("(/ 6 3)", rules, 0, 1));
     }
 
     // ── Shared ───────────────────────────────────────────────────────────────

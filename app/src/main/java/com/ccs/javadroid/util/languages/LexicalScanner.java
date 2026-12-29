@@ -1,5 +1,7 @@
 package com.ccs.javadroid.util.languages;
 
+import com.ccs.javadroid.util.SyntaxSlot;
+
 /**
  * Walks source text and reports where each kind of token begins.
  *
@@ -13,7 +15,12 @@ public final class LexicalScanner {
 
     /** What the highlighter should colour a run of text as. */
     public enum Kind {
-        NORMAL, KEYWORD, LITERAL, COMMENT, OPERATOR
+        NORMAL, KEYWORD, LITERAL, COMMENT, OPERATOR,
+        NUMBER, ANNOTATION,
+        /** A self-evaluating name, such as Clojure's {@code :id}. */
+        KEY,
+        // Words told apart by what stands around them; see WordRoles.
+        TYPE, DECLARATION, CALL, FIELD, CONSTANT
     }
 
     /** Receives the start of every token run, in order. */
@@ -78,7 +85,7 @@ public final class LexicalScanner {
 
             if (rules.annotations && c == '@' && i + 1 < length
                     && Character.isJavaIdentifierStart(text.charAt(i + 1))) {
-                sink.span(line, column, Kind.KEYWORD);
+                sink.span(line, column, Kind.ANNOTATION);
                 i++;
                 while (i < length && Character.isJavaIdentifierPart(text.charAt(i))) i++;
                 continue;
@@ -136,7 +143,7 @@ public final class LexicalScanner {
 
             if (rules.keywordSigil != 0 && c == rules.keywordSigil
                     && i + 1 < length && rules.isSymbolPart(text.charAt(i + 1))) {
-                sink.span(line, column, Kind.LITERAL);
+                sink.span(line, column, Kind.KEY);
                 i++;
                 while (i < length && rules.isSymbolPart(text.charAt(i))) i++;
                 continue;
@@ -149,7 +156,7 @@ public final class LexicalScanner {
             }
 
             if (Character.isDigit(c)) {
-                sink.span(line, column, Kind.LITERAL);
+                sink.span(line, column, Kind.NUMBER);
                 i++;
                 while (i < length && isNumberPart(text.charAt(i))) i++;
                 continue;
@@ -160,7 +167,8 @@ public final class LexicalScanner {
                 i++;
                 while (i < length && rules.isSymbolPart(text.charAt(i))) i++;
                 String word = text.subSequence(start, i).toString();
-                sink.span(line, column, rules.keywords.contains(word) ? Kind.KEYWORD : Kind.NORMAL);
+                sink.span(line, column, rules.keywords.contains(word)
+                        ? Kind.KEYWORD : role(text, start, i, rules));
                 continue;
             }
 
@@ -168,6 +176,25 @@ public final class LexicalScanner {
             i++;
         }
         sink.endLine(line);
+    }
+
+    private static Kind role(CharSequence text, int start, int end, LexicalRules rules) {
+        SyntaxSlot slot;
+        switch (rules.words) {
+            case LISP:  slot = WordRoles.inLisp(text, start); break;
+            case TYPED: slot = WordRoles.of(text, start, end, true); break;
+            case NAMED: slot = WordRoles.of(text, start, end, false); break;
+            default:    return Kind.NORMAL;
+        }
+        if (slot == null) return Kind.NORMAL;
+        switch (slot) {
+            case CLASS:              return Kind.TYPE;
+            case METHOD_DECLARATION: return Kind.DECLARATION;
+            case METHOD_CALL:        return Kind.CALL;
+            case FIELD:              return Kind.FIELD;
+            case STATIC_FIELD:       return Kind.CONSTANT;
+            default:                 return Kind.NORMAL;
+        }
     }
 
     /**

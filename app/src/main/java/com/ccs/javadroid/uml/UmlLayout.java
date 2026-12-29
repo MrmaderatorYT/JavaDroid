@@ -39,12 +39,20 @@ public final class UmlLayout {
 
     public final List<Route> routes = new ArrayList<>();
     public float width, height;
+    private float gapX, gapY;
 
     private UmlLayout() {
     }
 
     public static UmlLayout of(UmlGraph graph, MeasureText measure) {
+        return of(graph, measure, false);
+    }
+
+    /** @param compact boxes closer together */
+    public static UmlLayout of(UmlGraph graph, MeasureText measure, boolean compact) {
         UmlLayout l = new UmlLayout();
+        l.gapX = compact ? H_GAP * 0.6f : H_GAP;
+        l.gapY = compact ? V_GAP * 0.55f : V_GAP;
         l.size(graph, measure);
         l.assignLayers(graph);
         l.place(graph);
@@ -64,7 +72,7 @@ public final class UmlLayout {
             float w = measure.width(t.name, true) + 56f;   // badge + padding
             for (UmlGraph.Member m : t.members) {
                 // Name on the left, type on the right, never touching.
-                w = Math.max(w, measure.width(m.name, false)
+                w = Math.max(w, measure.width(m.label(), false)
                         + measure.width(m.type, false) + 64f);
             }
             t.width = Math.max(MIN_WIDTH, w);
@@ -108,7 +116,19 @@ public final class UmlLayout {
     private void place(UmlGraph graph) {
         Map<Integer, List<UmlGraph.Type>> rows = new LinkedHashMap<>();
         int maxLayer = 0;
+        // A class joined to nothing would only stretch the top row; those go
+        // into a grid below the ones that have something to say about each other.
+        Set<UmlGraph.Type> joined = new HashSet<>();
+        for (UmlGraph.Relation r : graph.relations()) {
+            joined.add(r.from);
+            joined.add(r.to);
+        }
+        List<UmlGraph.Type> alone = new ArrayList<>();
         for (UmlGraph.Type t : graph.types()) {
+            if (!joined.contains(t)) {
+                alone.add(t);
+                continue;
+            }
             rows.computeIfAbsent(t.layer, k -> new ArrayList<>()).add(t);
             maxLayer = Math.max(maxLayer, t.layer);
         }
@@ -130,13 +150,13 @@ public final class UmlLayout {
                 t.x = x;
                 t.y = y;
                 centre.put(t, x + t.width / 2f);
-                x += t.width + H_GAP;
+                x += t.width + gapX;
                 tallest = Math.max(tallest, t.height);
             }
-            width = Math.max(width, x - H_GAP);
-            y += tallest + V_GAP;
+            width = Math.max(width, x - gapX);
+            y += tallest + gapY;
         }
-        height = Math.max(0f, y - V_GAP);
+        height = Math.max(0f, y - gapY);
 
         // Centre every row, so the hierarchy reads as a tree rather than as
         // everything jammed against the left edge.
@@ -150,6 +170,29 @@ public final class UmlLayout {
                 centre.put(t, t.x + t.width / 2f);
             }
         }
+        grid(alone, y);
+    }
+
+    /** Rows as wide as the diagram above them, or roughly square when there is none. */
+    private void grid(List<UmlGraph.Type> alone, float top) {
+        if (alone.isEmpty()) return;
+        float area = 0f;
+        for (UmlGraph.Type t : alone) area += (t.width + gapX) * (t.height + gapY);
+        float limit = Math.max(width, (float) Math.sqrt(area) * 1.3f);
+        float x = 0f, y = top, tallest = 0f;
+        for (UmlGraph.Type t : alone) {
+            if (x > 0f && x + t.width > limit) {
+                x = 0f;
+                y += tallest + gapX;
+                tallest = 0f;
+            }
+            t.x = x;
+            t.y = y;
+            x += t.width + gapX;
+            tallest = Math.max(tallest, t.height);
+            width = Math.max(width, x - gapX);
+        }
+        height = y + tallest;
     }
 
     private float barycentre(UmlGraph.Type t, UmlGraph graph, Map<UmlGraph.Type, Float> centre) {

@@ -15,10 +15,28 @@ public final class LessonBlock {
     public static final int NOTE      = 4;  // інформаційна рамка
     public static final int WARNING   = 5;  // попереджувальна рамка
     public static final int TABLE     = 6;  // таблиця (header + rows)
+    public static final int SUBHEADING = 7; // дрібніший підзаголовок (h3)
+    public static final int NUMBERED  = 8;  // нумерований список
+    public static final int DIAGRAM   = 9;  // моноширинна схема або текст термінала
+    public static final int TIP       = 10; // порада
+    public static final int DEEP      = 11; // «під капотом» — поглиблення
+    public static final int QUIZ      = 12; // запитання для самоперевірки
+    public static final int EXERCISE  = 13; // вправа з автоматичною перевіркою
 
     public static final int RUN_NONE            = 0;
     public static final int RUN_JAVA_STATEMENTS = 1;
     public static final int RUN_JAVA_SOURCE     = 2;
+
+    /** Запуск у процесі застосунку на ART: швидко, але без захисту від System.exit. */
+    public static final int ENGINE_ART = 0;
+    /** Запуск у вбудованій HotSpot 21, в окремому процесі. */
+    public static final int ENGINE_JVM = 1;
+
+    public static final int EXPECT_NORMAL       = 0;
+    /** Приклад навмисно не компілюється. */
+    public static final int EXPECT_COMPILE_FAIL = 1;
+    /** Приклад навмисно завершується винятком. */
+    public static final int EXPECT_THROWS       = 2;
 
     public final int type;
     /** Для HEADING/PARAGRAPH/CODE/NOTE/WARNING — основний текст.
@@ -31,14 +49,65 @@ public final class LessonBlock {
     public final int runMode;
     /** Код для виконання. Може відрізнятися від показаного, якщо прикладу потрібен прихований boilerplate. */
     public final String executionText;
+    /** Де виконується CODE-блок: {@link #ENGINE_ART} або {@link #ENGINE_JVM}. */
+    public final int engine;
+    /** Чого чекати від CODE-блоку: {@code EXPECT_*}. */
+    public final int expectation;
+    /** Надрукований під прикладом вивід або null. */
+    public final String output;
+    /** false, якщо вивід — лише зразок і щоразу інший (час, порядок потоків). */
+    public final boolean outputExact;
+    /** Лише для QUIZ. */
+    public final LessonQuiz quiz;
+    /** Лише для EXERCISE. */
+    public final LessonExercise exercise;
 
     private LessonBlock(int type, String text, String tableHeader,
                         int runMode, String executionText) {
+        this(type, text, tableHeader, runMode, executionText,
+                ENGINE_ART, EXPECT_NORMAL, null, false, null, null);
+    }
+
+    private LessonBlock(int type, String text, String tableHeader, int runMode,
+                        String executionText, int engine, int expectation,
+                        String output, boolean outputExact,
+                        LessonQuiz quiz, LessonExercise exercise) {
         this.type = type;
         this.text = text;
         this.tableHeader = tableHeader;
         this.runMode = runMode;
         this.executionText = executionText;
+        this.engine = engine;
+        this.expectation = expectation;
+        this.output = output;
+        this.outputExact = outputExact;
+        this.quiz = quiz;
+        this.exercise = exercise;
+    }
+
+    static LessonBlock text(int type, String text) {
+        return new LessonBlock(type, text, null, RUN_NONE, null);
+    }
+
+    static LessonBlock code(String code, int runMode, int engine, int expectation) {
+        return new LessonBlock(CODE, code, null, runMode, runMode == RUN_NONE ? null : code,
+                engine, expectation, null, false, null, null);
+    }
+
+    /** Той самий приклад, але з надрукованим під ним виводом. */
+    LessonBlock withOutput(String output, boolean exact) {
+        return new LessonBlock(type, text, tableHeader, runMode, executionText,
+                engine, expectation, output, exact, quiz, exercise);
+    }
+
+    static LessonBlock quiz(LessonQuiz quiz) {
+        return new LessonBlock(QUIZ, quiz.question, null, RUN_NONE, null,
+                ENGINE_ART, EXPECT_NORMAL, null, false, quiz, null);
+    }
+
+    static LessonBlock exercise(LessonExercise exercise) {
+        return new LessonBlock(EXERCISE, exercise.title, null, RUN_NONE, null,
+                exercise.engine, EXPECT_NORMAL, null, false, null, exercise);
     }
 
     // ── Фабричні методи ────────────────────────────────────────────────────

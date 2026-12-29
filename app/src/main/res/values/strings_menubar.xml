@@ -26,7 +26,6 @@
     <string name="zen_mode_menu">Zen mode (fullscreen)</string>
     <string name="deps_title">Dependencies</string>
     <string name="menu_uml_diagram">UML class diagram</string>
-    <string name="run_config_title">Program arguments</string>
     <string name="regex_tester_title">Regex tester</string>
     <string name="base64_title">Base64 encoder</string>
     <string name="local_history_title">Local history</string>

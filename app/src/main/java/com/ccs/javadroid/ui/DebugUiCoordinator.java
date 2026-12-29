@@ -1,12 +1,15 @@
 package com.ccs.javadroid.ui;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.widget.EditText;
-import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -16,45 +19,45 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.ccs.javadroid.R;
+import com.ccs.javadroid.debug.BreakpointOverlay;
+import com.ccs.javadroid.debug.Breakpoints;
 import com.ccs.javadroid.debug.CallStackAdapter;
-import com.ccs.javadroid.debug.DebugBridge;
-import com.ccs.javadroid.debug.DebugEditorDecorator;
 import com.ccs.javadroid.debug.DebugVariable;
 import com.ccs.javadroid.debug.DebuggerController;
-import com.ccs.javadroid.debug.ExpressionEvaluator;
 import com.ccs.javadroid.debug.VariablesTreeAdapter;
-import com.ccs.javadroid.debug.WatchExpression;
 import com.ccs.javadroid.ui.panels.BottomPanel;
 import com.ccs.javadroid.ui.panels.BottomPanelController;
 import com.ccs.javadroid.util.AppTheme;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
-import java.util.Set;
+import java.util.function.Consumer;
 
 import io.github.rosemoe.sora.widget.CodeEditor;
 
-/**
- * Manages the Debugger UI, toolbar buttons, debug console, call stack & variables panels,
- * watches, breakpoints, and expression evaluation.
- */
+/** The debugger's side of the screen: toolbar, stack, variables, watches and markers. */
 public final class DebugUiCoordinator {
 
     public interface Callback {
-        DebugEditorDecorator getActiveEditorDecorator();
         AppTheme getTheme();
-        File findFileInProject(String fileName);
-        void openFile(File file);
+        /** Null outside a project. */
+        File getProjectDir();
+        /** Shows a line of a file, counted from one. */
+        void showLine(File file, int line);
         void switchBottomPanel(int mode);
-        void setRunning(boolean running);
+        void stopRunning();
         BottomPanelController getPanelController();
     }
+
+    private static final int PLAIN = 0xFF888888, GOOD = 0xFF499C54, BAD = 0xFFCF4444;
 
     private final Activity activity;
     private final Callback callback;
     /** The panes and what they hold; a live view, not a snapshot. */
     private final EditorWorkspace ws;
+    private final DebuggerController debugger = DebuggerController.getInstance();
 
     /** False until the ViewStubs holding the debugger UI have been inflated. */
     private boolean debugUiInflated;
@@ -63,23 +66,19 @@ public final class DebugUiCoordinator {
 
     private View debugToolbar;
     private TextView debugLocation;
-    private TextView tabDebug;
-    private TextView tabDebugConsole;
     private ScrollView debugConsoleScroll;
     private TextView debugConsoleOutput;
     private View debuggerSplitPanel;
-    private TextView variablesOutput;
     private RecyclerView variablesRecycler;
-    private VariablesTreeAdapter variablesAdapter;
-    private TextView callStackOutput;
     private RecyclerView callStackRecycler;
+    private VariablesTreeAdapter variablesAdapter;
     private CallStackAdapter callStackAdapter;
-    private LinearLayout watchesContainer;
-    private TextView watchesOutput;
 
-    private boolean isDebugging = false;
-    private final List<WatchExpression> watchExpressions = new ArrayList<>();
-    private DebuggerController.DebugListener debugListener;
+    private final List<String> watches = new ArrayList<>();
+    /** The frame being looked at, and the place it stands for in the editor. */
+    private int frame;
+    private File currentFile;
+    private int currentLine = -1;
 
     public DebugUiCoordinator(Activity activity, EditorWorkspace ws, Callback callback) {
         this.activity = activity;
@@ -87,15 +86,47 @@ public final class DebugUiCoordinator {
         this.ws = ws;
     }
 
-    /** The two tabs exist from the start; the panels wait for {@link #ensureDebugUi()}. */
     public void bind() {
-        tabDebug            = activity.findViewById(R.id.tabDebug);
-        tabDebugConsole     = activity.findViewById(R.id.tabDebugConsole);
+        debugger.load(activity);
+        debugger.setListener(new DebuggerController.Listener() {
+            @Override public void onStarted() {
+                ensureDebugUi();
+                debugConsoleOutput.setText("");
+                debugLocation.setText("");
+                debugToolbar.setVisibility(View.VISIBLE);
+                showDebugTabs(true);
+                write(activity.getString(R.string.debug_starting), GOOD);
+                write(activity.getString(R.string.debug_breakpoints_label, debugger.breakpoints.count()), PLAIN);
+                enableSteps(false);
+            }
 
-        // Stays eager: this is what tells us a session has started, and it has
-        // to be listening before there is anything to show.
-        setupDebugController();
+            @Override public void onPaused(DebuggerController.Pause pause) { showPause(pause); }
+
+            @Override public void onResumed() {
+                leaveLine();
+                enableSteps(false);
+                debugLocation.setText("");
+            }
+
+            @Override public void onMessage(String text) { write(text, BAD); }
+
+            @Override public void onEnded() {
+                leaveLine();
+                debugToolbar.setVisibility(View.GONE);
+                callStackAdapter.show(Collections.emptyList(), 0);
+                variablesAdapter.clear();
+                write(activity.getString(R.string.console_debug_ended), PLAIN);
+            }
+        });
     }
+
+    /** The screen is going away; a program nobody can see must not wait for it. */
+    public void cleanup() {
+        debugger.setListener(null);
+        debugger.stop();
+    }
+
+    // ── Building ────────────────────────────────────────────────────────────
 
     /**
      * Inflates the debugger's three view groups the first time a session needs
@@ -110,21 +141,46 @@ public final class DebugUiCoordinator {
         inflateStub(R.id.stubDebugConsole);
         inflateStub(R.id.stubDebuggerPanel);
 
-        debugToolbar        = activity.findViewById(R.id.debugToolbar);
-        debugLocation       = activity.findViewById(R.id.debugLocation);
-        debugConsoleScroll  = activity.findViewById(R.id.debugConsoleScroll);
-        debugConsoleOutput  = activity.findViewById(R.id.debugConsoleOutput);
-        debuggerSplitPanel  = activity.findViewById(R.id.debuggerSplitPanel);
-        variablesOutput     = activity.findViewById(R.id.variablesOutput);
-        variablesRecycler   = activity.findViewById(R.id.variablesRecycler);
-        callStackOutput     = activity.findViewById(R.id.callStackOutput);
-        callStackRecycler   = activity.findViewById(R.id.callStackRecycler);
-        watchesContainer    = activity.findViewById(R.id.watchesContainer);
-        watchesOutput       = activity.findViewById(R.id.watchesOutput);
+        debugToolbar = activity.findViewById(R.id.debugToolbar);
+        debugLocation = activity.findViewById(R.id.debugLocation);
+        debugConsoleScroll = activity.findViewById(R.id.debugConsoleScroll);
+        debugConsoleOutput = activity.findViewById(R.id.debugConsoleOutput);
+        debuggerSplitPanel = activity.findViewById(R.id.debuggerSplitPanel);
+        variablesRecycler = activity.findViewById(R.id.variablesRecycler);
+        callStackRecycler = activity.findViewById(R.id.callStackRecycler);
 
-        setupDebugToolbar();
-        setupDebugAdapters();
-        if (lastTheme != null) applyTheme(lastTheme);
+        on(R.id.btnDebugStepOver, debugger::stepOver);
+        on(R.id.btnDebugStepInto, debugger::stepInto);
+        on(R.id.btnDebugStepOut, debugger::stepOut);
+        on(R.id.btnDebugResume, debugger::resume);
+        on(R.id.btnDebugStop, callback::stopRunning);
+        on(R.id.btnDebugEvaluate, () -> {
+            String selected = selection();
+            if (selected.isEmpty()) showEvaluateDialog();
+            else evaluateExpression(selected);
+        });
+        on(R.id.btnToggleBreakpoint, this::toggleBreakpointAtCursor);
+        on(R.id.btnAddWatch, this::showAddWatchDialog);
+
+        variablesAdapter = new VariablesTreeAdapter(new VariablesTreeAdapter.Host() {
+            @Override public void children(DebugVariable parent, Consumer<List<DebugVariable>> then) {
+                debugger.children(parent, then);
+            }
+            @Override public void onLongPress(View row, DebugVariable variable, boolean watch) {
+                showVariableMenu(row, variable, watch);
+            }
+        });
+        variablesRecycler.setLayoutManager(new LinearLayoutManager(activity));
+        variablesRecycler.setAdapter(variablesAdapter);
+        callStackAdapter = new CallStackAdapter();
+        callStackAdapter.setListener(this::showFrame);
+        callStackRecycler.setLayoutManager(new LinearLayoutManager(activity));
+        callStackRecycler.setAdapter(callStackAdapter);
+        applyTheme(lastTheme != null ? lastTheme : callback.getTheme());
+    }
+
+    private void on(int button, Runnable action) {
+        activity.findViewById(button).setOnClickListener(v -> action.run());
     }
 
     private void inflateStub(int stubId) {
@@ -132,376 +188,21 @@ public final class DebugUiCoordinator {
         if (stub != null) stub.inflate();
     }
 
-    public void applyTheme(@NonNull AppTheme theme) {
+    public void applyTheme(AppTheme theme) {
         lastTheme = theme;
-        if (debugConsoleScroll != null) debugConsoleScroll.setBackgroundColor(theme.consoleBg);
-        if (debugConsoleOutput != null) debugConsoleOutput.setTextColor(theme.consoleText);
-        if (variablesOutput != null) variablesOutput.setTextColor(theme.consoleText);
-        if (variablesRecycler != null) variablesRecycler.setBackgroundColor(theme.consoleBg);
-        if (callStackOutput != null) callStackOutput.setTextColor(theme.consoleText);
-        if (callStackRecycler != null) callStackRecycler.setBackgroundColor(theme.consoleBg);
-        if (watchesContainer != null) watchesContainer.setBackgroundColor(theme.consoleBg);
-        if (watchesOutput != null) watchesOutput.setTextColor(theme.consoleText);
-
-        if (variablesAdapter != null) variablesAdapter.setTheme(theme);
-        if (callStackAdapter != null) callStackAdapter.setTheme(theme);
-    }
-
-    public void cleanup() {
-        if (debugListener != null) {
-            DebuggerController.getInstance().removeListener(debugListener);
-        }
-    }
-
-    private void setupDebugToolbar() {
-        if (debugToolbar == null) return;
-        TextView btnStepOver = debugToolbar.findViewById(R.id.btnDebugStepOver);
-        TextView btnStepInto = debugToolbar.findViewById(R.id.btnDebugStepInto);
-        TextView btnStepOut = debugToolbar.findViewById(R.id.btnDebugStepOut);
-        TextView btnResume = debugToolbar.findViewById(R.id.btnDebugResume);
-        TextView btnStop = debugToolbar.findViewById(R.id.btnDebugStop);
-        TextView btnEval = debugToolbar.findViewById(R.id.btnDebugEvaluate);
-
-        if (btnStepOver != null) btnStepOver.setOnClickListener(v -> DebuggerController.getInstance().stepOver());
-        if (btnStepInto != null) btnStepInto.setOnClickListener(v -> DebuggerController.getInstance().stepInto());
-        if (btnStepOut != null) btnStepOut.setOnClickListener(v -> DebuggerController.getInstance().stepOut());
-        if (btnResume != null) btnResume.setOnClickListener(v -> DebuggerController.getInstance().resume());
-        if (btnStop != null) btnStop.setOnClickListener(v -> stopDebug());
-        if (btnEval != null) btnEval.setOnClickListener(v -> {
-            CodeEditor activeEditor = ws.activeEditor;
-            if (activeEditor != null) {
-                CharSequence selected = activeEditor.getText().subSequence(
-                        activeEditor.getCursor().getLeftColumn(),
-                        activeEditor.getCursor().getRightColumn());
-                if (selected != null && selected.length() > 0) {
-                    evaluateExpression(selected.toString());
-                    return;
-                }
-            }
-            showEvaluateDialog();
-        });
-
-        TextView btnToggleBP = debugToolbar.findViewById(R.id.btnToggleBreakpoint);
-        if (btnToggleBP != null) btnToggleBP.setOnClickListener(v -> toggleBreakpointAtCursor());
-
-        View btnAddWatch = activity.findViewById(R.id.btnAddWatch);
-        if (btnAddWatch != null) btnAddWatch.setOnClickListener(v -> showAddWatchDialog());
-    }
-
-    private void setupDebugController() {
-        debugListener = new DebuggerController.DebugListener() {
-            @Override
-            public void onBreakpointHit(DebuggerController.DebugEvent event) {
-                activity.runOnUiThread(() -> {
-                    isDebugging = true;
-                    updateDebugToolbar(true);
-                    String loc = event.className.replace('/', '.')
-                            + "." + event.methodName + ":" + event.line;
-                    if (debugLocation != null) debugLocation.setText(loc);
-
-                    highlightDebugLine(event.line);
-
-                    updateVariablesPanel(event);
-                    updateCallStackPanel(event);
-                    updateWatchesPanel(event);
-
-                    callback.switchBottomPanel(BottomPanel.DEBUG.mode);
-                });
-            }
-
-            @Override
-            public void onDebugOutput(String text) {
-                activity.runOnUiThread(() -> appendDebugConsole(text, 0xFFAAAAAA));
-            }
-
-            @Override
-            public void onDebugError(String text) {
-                activity.runOnUiThread(() -> appendDebugConsole("Error: " + text, 0xFFCF4444));
-            }
-
-            @Override
-            public void onDebugStarted() {
-                activity.runOnUiThread(() -> {
-                    isDebugging = true;
-                    updateDebugToolbar(true);
-                    if (debugConsoleOutput != null) debugConsoleOutput.setText("");
-                    showDebugTabs(true);
-                    callback.switchBottomPanel(BottomPanel.DEBUG_CONSOLE.mode);
-                });
-            }
-
-            @Override
-            public void onDebugEnded() {
-                activity.runOnUiThread(() -> {
-                    isDebugging = false;
-                    updateDebugToolbar(false);
-                    appendDebugConsole("Debug session ended.", 0xFF888888);
-                    clearDebugHighlight();
-                });
-            }
-        };
-        DebuggerController.getInstance().addListener(debugListener);
-    }
-
-    private void setupDebugAdapters() {
-        AppTheme theme = callback.getTheme();
-        variablesAdapter = new VariablesTreeAdapter();
-        if (theme != null) variablesAdapter.setTheme(theme);
-        if (variablesRecycler != null) {
-            variablesRecycler.setLayoutManager(new LinearLayoutManager(activity));
-            variablesRecycler.setAdapter(variablesAdapter);
-        }
-        callStackAdapter = new CallStackAdapter();
-        if (theme != null) callStackAdapter.setTheme(theme);
-        if (callStackRecycler != null) {
-            callStackRecycler.setLayoutManager(new LinearLayoutManager(activity));
-            callStackRecycler.setAdapter(callStackAdapter);
-            callStackAdapter.setListener(frame -> {
-                String simple = frame.getClassName();
-                int dot = simple.lastIndexOf('.');
-                if (dot >= 0) simple = simple.substring(dot + 1);
-                File f = callback.findFileInProject(simple + ".java");
-                if (f != null) {
-                    callback.openFile(f);
-                }
-            });
-        }
-    }
-
-    public void updateDebugToolbar(boolean active) {
-        if (active) ensureDebugUi();
-        if (debugToolbar != null) {
-            debugToolbar.setVisibility(active ? View.VISIBLE : View.GONE);
-        }
+        if (!debugUiInflated || theme == null) return;
+        debugConsoleScroll.setBackgroundColor(theme.consoleBg);
+        debugConsoleOutput.setTextColor(theme.consoleText);
+        variablesRecycler.setBackgroundColor(theme.consoleBg);
+        callStackRecycler.setBackgroundColor(theme.consoleBg);
+        variablesAdapter.setTheme(theme);
+        callStackAdapter.setTheme(theme);
     }
 
     public void showDebugTabs(boolean show) {
         if (show) ensureDebugUi();
         BottomPanelController ctrl = callback.getPanelController();
         if (ctrl != null) ctrl.setDebugSessionActive(show);
-    }
-
-    public void clearDebugConsole() {
-        ensureDebugUi();
-        if (debugConsoleOutput != null) {
-            debugConsoleOutput.setText("");
-        }
-    }
-
-    public void appendDebugConsole(String text, int color) {
-        ensureDebugUi();
-        if (debugConsoleOutput == null) return;
-        SpannableString sp = new SpannableString(text + "\n");
-        sp.setSpan(new ForegroundColorSpan(color), 0, sp.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        debugConsoleOutput.append(sp);
-        if (debugConsoleScroll != null) {
-            debugConsoleScroll.post(() -> debugConsoleScroll.fullScroll(View.FOCUS_DOWN));
-        }
-    }
-
-    public void updateVariablesPanel(DebuggerController.DebugEvent event) {
-        ensureDebugUi();
-        if (variablesAdapter == null) return;
-        if (event.variables == null || event.variables.isEmpty()) {
-            variablesAdapter.setVariables(null);
-            return;
-        }
-        variablesAdapter.setVariables(event.variables);
-    }
-
-    public void updateCallStackPanel(DebuggerController.DebugEvent event) {
-        ensureDebugUi();
-        if (callStackAdapter == null) return;
-        callStackAdapter.setFrames(event.callStack);
-    }
-
-    public void updateWatchesPanel(DebuggerController.DebugEvent event) {
-        ensureDebugUi();
-        if (watchesOutput == null) return;
-        if (watchExpressions.isEmpty()) {
-            watchesOutput.setText(activity.getString(R.string.debug_no_watch));
-            return;
-        }
-        StringBuilder sb = new StringBuilder();
-        for (WatchExpression w : watchExpressions) {
-            w.evaluate(event);
-            String status = w.isError() ? "✗ " : "  ";
-            sb.append(status).append(w.getExpression())
-              .append(" = ").append(w.getLastResult()).append("\n");
-        }
-        watchesOutput.setText(sb.toString());
-    }
-
-    public void highlightDebugLine(int line) {
-        CodeEditor activeEditor = ws.activeEditor;
-        if (activeEditor != null && line > 0) {
-            activeEditor.setSelection(line - 1, 0);
-        }
-        DebugEditorDecorator decorator = callback.getActiveEditorDecorator();
-        if (decorator != null) {
-            decorator.highlightLine(line);
-        }
-    }
-
-    public void clearDebugHighlight() {
-        DebugEditorDecorator decorator = callback.getActiveEditorDecorator();
-        if (decorator != null) {
-            decorator.clearHighlight();
-        }
-    }
-
-    public void refreshBreakpointMarkers() {
-        DebugEditorDecorator decorator = callback.getActiveEditorDecorator();
-        if (decorator == null) return;
-        DebuggerController ctrl = DebuggerController.getInstance();
-        Set<Integer> lines = ctrl.getBreakpoints().keySet();
-        Set<Integer> cond = ctrl.getConditionalBreakpointLines();
-        decorator.refreshBreakpoints(lines, cond);
-    }
-
-    public void toggleBreakpointAtCursor() {
-        CodeEditor activeEditor = ws.activeEditor;
-        if (activeEditor == null) return;
-        int line = activeEditor.getCursor().getLeftLine() + 1;
-        DebuggerController ctrl = DebuggerController.getInstance();
-        ctrl.toggleBreakpoint(line);
-        boolean has = ctrl.hasBreakpoint(line);
-        Toast.makeText(activity, has ? activity.getString(R.string.debug_breakpoint_set, line) : activity.getString(R.string.debug_breakpoint_removed, line),
-                Toast.LENGTH_SHORT).show();
-        refreshBreakpointMarkers();
-    }
-
-    public void showBreakpointEditorDialog(int line) {
-        DebuggerController ctrl = DebuggerController.getInstance();
-        String current = ctrl.getBreakpointCondition(line);
-
-        final EditText input = new EditText(activity);
-        input.setHint(R.string.breakpoint_condition_hint);
-        input.setSingleLine(false);
-        input.setMinLines(2);
-        input.setTextSize(13);
-        if (current != null) input.setText(current);
-        input.setPadding(48, 24, 48, 24);
-
-        com.ccs.javadroid.ui.Dialogs.rounded(activity)
-                .setTitle(activity.getString(R.string.breakpoint_dialog_title, line))
-                .setView(input)
-                .setPositiveButton(R.string.breakpoint_set_button, (d, w) -> {
-                    String cond = input.getText().toString().trim();
-                    ctrl.setBreakpoint(line, cond.isEmpty() ? null : cond);
-                    Toast.makeText(activity,
-                            cond.isEmpty() ? "● Unconditional BP at line " + line
-                                    : "● Conditional BP at line " + line + ": " + cond,
-                            Toast.LENGTH_SHORT).show();
-                    refreshBreakpointMarkers();
-                })
-                .setNegativeButton(R.string.dialog_cancel, null)
-                .setNeutralButton(ctrl.hasBreakpoint(line) ? activity.getString(R.string.breakpoint_remove_button) : activity.getString(R.string.close_button), (d, w) -> {
-                    if (ctrl.hasBreakpoint(line)) {
-                        ctrl.toggleBreakpoint(line);
-                        Toast.makeText(activity, activity.getString(R.string.debug_breakpoint_removed, line),
-                                Toast.LENGTH_SHORT).show();
-                        refreshBreakpointMarkers();
-                    }
-                })
-                .show();
-        input.requestFocus();
-    }
-
-    public void showEvaluateDialog() {
-        DebuggerController ctrl = DebuggerController.getInstance();
-        if (!ctrl.isPaused()) return;
-
-        EditText input = new EditText(activity);
-        input.setHint(R.string.debug_evaluate_hint);
-        input.setSingleLine(true);
-
-        CodeEditor activeEditor = ws.activeEditor;
-        if (activeEditor != null) {
-            CharSequence selected = activeEditor.getText().subSequence(
-                    activeEditor.getCursor().getLeftColumn(),
-                    activeEditor.getCursor().getRightColumn());
-            if (selected != null && selected.length() > 0) {
-                input.setText(selected.toString());
-                input.selectAll();
-            }
-        }
-
-        com.ccs.javadroid.ui.Dialogs.rounded(activity)
-                .setTitle(R.string.dialog_debug_evaluate_title)
-                .setView(input)
-                .setPositiveButton(R.string.dialog_apply, (d, w) -> {
-                    String expr = input.getText().toString().trim();
-                    if (expr.isEmpty()) return;
-
-                    evaluateExpression(expr);
-                })
-                .setNegativeButton(R.string.dialog_cancel, null)
-                .show();
-    }
-
-    public void evaluateExpression(String expr) {
-        DebuggerController ctrl = DebuggerController.getInstance();
-        if (!ctrl.isPaused()) return;
-
-        String[] names = DebugBridge.getCurrentLocalNames();
-        String[] types = DebugBridge.getCurrentLocalTypes();
-        Object[] locals = DebugBridge.getCurrentLocals();
-
-        List<DebugVariable> vars = new ArrayList<>();
-        if (names != null && locals != null) {
-            for (int i = 0; i < names.length; i++) {
-                vars.add(new DebugVariable(
-                        names[i],
-                        types != null && i < types.length ? types[i] : "unknown",
-                        i < locals.length ? locals[i] : null
-                ));
-            }
-        }
-
-        ExpressionEvaluator evaluator = new ExpressionEvaluator(vars);
-        ExpressionEvaluator.EvalResult result = evaluator.evaluate(expr);
-
-        String output = expr + " = " + result.value;
-        appendDebugConsole(output, result.isError ? 0xFFCF4444 : 0xFF499C54);
-        callback.switchBottomPanel(BottomPanel.DEBUG.mode);
-    }
-
-    public void addWatch(String expr) {
-        if (expr != null && !expr.trim().isEmpty()) {
-            watchExpressions.add(new WatchExpression(expr.trim()));
-        }
-    }
-
-    public void showAddWatchDialog() {
-        EditText input = new EditText(activity);
-        input.setHint(R.string.debug_watch_hint);
-        input.setSingleLine(true);
-
-        com.ccs.javadroid.ui.Dialogs.rounded(activity)
-                .setTitle(R.string.dialog_debug_watch_title)
-                .setView(input)
-                .setPositiveButton(R.string.dialog_apply, (d, w) -> {
-                    String expr = input.getText().toString().trim();
-                    if (!expr.isEmpty()) {
-                        watchExpressions.add(new WatchExpression(expr));
-                        Toast.makeText(activity, "Watch added: " + expr, Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton(R.string.dialog_cancel, null)
-                .show();
-    }
-
-    public void stopDebug() {
-        DebuggerController.getInstance().stopDebug();
-        isDebugging = false;
-        callback.setRunning(false);
-        updateDebugToolbar(false);
-        showDebugTabs(false);
-    }
-
-    public boolean isDebugging() {
-        return isDebugging;
     }
 
     /**
@@ -512,60 +213,255 @@ public final class DebugUiCoordinator {
      * the whole debugger UI on a screen that is not debugging anything.</p>
      */
     public void setDebuggerPanelVisible(boolean visible) {
-        if (visible) {
-            ensureDebugUi();
-            checkAndApplyJavaSeNote();
-        }
-        if (debuggerSplitPanel != null) {
-            debuggerSplitPanel.setVisibility(visible ? View.VISIBLE : View.GONE);
-        }
+        if (visible) ensureDebugUi();
+        if (debuggerSplitPanel != null) debuggerSplitPanel.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
     /** Companion to {@link #setDebuggerPanelVisible(boolean)} for the console. */
     public void setDebugConsoleVisible(boolean visible) {
-        if (visible) {
-            ensureDebugUi();
-            checkAndApplyJavaSeNote();
+        if (visible) ensureDebugUi();
+        if (debugConsoleScroll != null) debugConsoleScroll.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    private void write(String text, int color) {
+        ensureDebugUi();
+        SpannableString sp = new SpannableString(text + "\n");
+        sp.setSpan(new ForegroundColorSpan(color), 0, sp.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        debugConsoleOutput.append(sp);
+        debugConsoleScroll.post(() -> debugConsoleScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    // ── A stop ──────────────────────────────────────────────────────────────
+
+    private void showPause(DebuggerController.Pause pause) {
+        ensureDebugUi();
+        variablesAdapter.nextStop();
+        enableSteps(true);
+        String at = pause.frames.isEmpty() ? pause.thread : pause.frames.get(0) + "  ·  " + pause.thread;
+        debugLocation.setText(at);
+        write("⏸ " + at, PLAIN);
+        if (pause.reason != null) write(pause.reason, BAD);
+        callback.switchBottomPanel(BottomPanel.DEBUG.mode);
+        frame = 0;
+        callStackAdapter.show(pause.frames, 0);
+        // An exception thrown inside the library is looked at from the first
+        // line of the project's own that led there.
+        debugger.locate(callback.getProjectDir(), pause.frames, 0, (index, file) -> {
+            goTo(pause, index, file);
+            if (index != 0) refreshValues();
+        });
+        refreshValues();
+    }
+
+    private void showFrame(int index) {
+        DebuggerController.Pause pause = debugger.pause();
+        if (pause == null) return;
+        frame = index;
+        callStackAdapter.show(pause.frames, index);
+        refreshValues();
+        debugger.locate(callback.getProjectDir(), pause.frames.subList(0, index + 1), index,
+                (found, file) -> goTo(pause, found, file));
+    }
+
+    private void goTo(DebuggerController.Pause pause, int index, File file) {
+        frame = index;
+        currentFile = file;
+        currentLine = pause.frames.get(index).line;
+        callStackAdapter.show(pause.frames, index);
+        callback.showLine(file, currentLine);
+        refreshBreakpointMarkers();
+    }
+
+    private void refreshValues() {
+        int asked = frame;
+        debugger.variables(asked, found -> {
+            if (frame != asked) return;
+            variablesAdapter.setVariables(found.isEmpty()
+                    ? Collections.singletonList(DebugVariable.note(activity.getString(R.string.debug_no_variables)))
+                    : found);
+        });
+        refreshWatches();
+    }
+
+    private void refreshWatches() {
+        DebugVariable[] results = new DebugVariable[watches.size()];
+        if (results.length == 0) variablesAdapter.setWatches(Collections.emptyList());
+        int[] missing = {results.length};
+        for (int i = 0; i < results.length; i++) {
+            int at = i;
+            String expression = watches.get(i);
+            debugger.evaluate(frame, expression, value -> {
+                results[at] = new DebugVariable(expression, value.type, value.display, value.kind,
+                        value.expandable, value.handle());
+                if (--missing[0] == 0) variablesAdapter.setWatches(java.util.Arrays.asList(results));
+            });
         }
-        View debugConsoleRoot = activity.findViewById(R.id.debugConsoleRoot);
-        if (debugConsoleRoot != null) {
-            debugConsoleRoot.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    private void leaveLine() {
+        currentFile = null;
+        currentLine = -1;
+        refreshBreakpointMarkers();
+    }
+
+    private void enableSteps(boolean enabled) {
+        for (int id : new int[]{R.id.btnDebugStepOver, R.id.btnDebugStepInto, R.id.btnDebugStepOut,
+                R.id.btnDebugResume, R.id.btnDebugEvaluate}) {
+            View button = activity.findViewById(id);
+            button.setEnabled(enabled);
+            button.setAlpha(enabled ? 1f : 0.4f);
         }
-        if (debugConsoleScroll != null) {
-            debugConsoleScroll.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    public boolean isDebugging() { return debugger.isDebugging(); }
+
+    /** F5 to F9, as the menus promise. */
+    public boolean handleKey(int keyCode) {
+        if (!debugger.isPaused()) return false;
+        switch (keyCode) {
+            case android.view.KeyEvent.KEYCODE_F5: debugger.stepInto(); return true;
+            case android.view.KeyEvent.KEYCODE_F6: debugger.stepOver(); return true;
+            case android.view.KeyEvent.KEYCODE_F7: debugger.stepOut(); return true;
+            case android.view.KeyEvent.KEYCODE_F9: debugger.resume(); return true;
+            default: return false;
         }
     }
 
-    public void refreshJavaSeNotes(boolean isJavaSe) {
-        TextView note1 = activity.findViewById(R.id.debuggerJavaSeNote);
-        if (note1 != null) note1.setVisibility(isJavaSe ? View.VISIBLE : View.GONE);
-        TextView note2 = activity.findViewById(R.id.debugConsoleJavaSeNote);
-        if (note2 != null) note2.setVisibility(isJavaSe ? View.VISIBLE : View.GONE);
+    // ── Breakpoints ─────────────────────────────────────────────────────────
+
+    public void refreshBreakpointMarkers() {
+        mark(ws.breakpointOverlay1, ws.editor, ws.leftTab);
+        mark(ws.breakpointOverlay2, ws.editor2, ws.rightTab);
     }
 
-    private void checkAndApplyJavaSeNote() {
-        try {
-            File activeFile = ws != null ? ws.activeFile() : null;
-            File projectRoot = null;
-            if (activeFile != null) {
-                File dir = activeFile.getParentFile();
-                while (dir != null && !new File(dir, ".javadroid").exists() && !new File(dir, "pom.xml").exists() && !new File(dir, ".project").exists()) {
-                    dir = dir.getParentFile();
-                }
-                projectRoot = dir;
-            }
-            String currentJdk = com.ccs.javadroid.project.ProjectJdk.forOpenProject(activity);
-            boolean isJavaSe = (projectRoot == null || com.ccs.javadroid.project.ProjectRuntime.isJavaSe(projectRoot))
-                    && ("21".equals(currentJdk) || com.ccs.javadroid.tools.compilers.JavaVersions.feature(currentJdk) >= 21);
-            refreshJavaSeNotes(isJavaSe);
-        } catch (Throwable ignored) {}
+    private void mark(BreakpointOverlay overlay, CodeEditor pane, FileTab tab) {
+        if (overlay == null || pane == null) return;
+        if (tab == null || tab.file == null) {
+            overlay.show(pane, Collections.emptySet(), Collections.emptySet(), -1);
+            return;
+        }
+        Breakpoints all = debugger.breakpoints;
+        overlay.show(pane, all.in(tab.file).keySet(), all.conditionalIn(tab.file),
+                tab.file.equals(currentFile) ? currentLine : -1);
     }
 
-    public View getDebuggerSplitPanel() {
-        return debuggerSplitPanel;
+    public void toggleBreakpointAtCursor() {
+        File file = ws.activeFile();
+        if (file != null) toggleBreakpoint(file, ws.activeEditor.getCursor().getLeftLine() + 1);
     }
 
-    public ScrollView getDebugConsoleScroll() {
-        return debugConsoleScroll;
+    public void toggleBreakpoint(File file, int line) {
+        boolean set = debugger.breakpoints.toggle(file, line);
+        toast(activity.getString(set ? R.string.debug_breakpoint_set : R.string.debug_breakpoint_removed, line));
+        refreshBreakpointMarkers();
     }
+
+    public void showBreakpointEditorDialog(File file, int line) {
+        Breakpoints all = debugger.breakpoints;
+        boolean exists = all.has(file, line);
+        EditText input = field(R.string.breakpoint_condition_hint, all.condition(file, line));
+        input.setSingleLine(false);
+        input.setMinLines(2);
+
+        com.google.android.material.dialog.MaterialAlertDialogBuilder dialog = Dialogs.rounded(activity)
+                .setTitle(activity.getString(R.string.breakpoint_dialog_title, line))
+                .setView(input)
+                .setPositiveButton(R.string.breakpoint_set_button, (d, w) -> {
+                    all.set(file, line, input.getText().toString());
+                    refreshBreakpointMarkers();
+                })
+                .setNegativeButton(R.string.dialog_cancel, null);
+        if (exists) {
+            dialog.setNeutralButton(R.string.breakpoint_remove_button, (d, w) -> {
+                all.remove(file, line);
+                refreshBreakpointMarkers();
+            });
+        }
+        dialog.show();
+        input.requestFocus();
+    }
+
+    // ── Expressions ─────────────────────────────────────────────────────────
+
+    private String selection() {
+        CodeEditor editor = ws.activeEditor;
+        if (editor == null || !editor.getCursor().isSelected()) return "";
+        return editor.getText().subSequence(editor.getCursor().getLeft(), editor.getCursor().getRight())
+                .toString().trim();
+    }
+
+    /** What can be done with the selected text while paused; false when nothing. */
+    public boolean showSelectionMenu() {
+        String selected = selection();
+        if (!debugger.isPaused() || selected.isEmpty()) return false;
+        String[] items = {activity.getString(R.string.debug_evaluate), activity.getString(R.string.debug_add_watch)};
+        Dialogs.rounded(activity).setTitle(selected).setItems(items, (dialog, which) -> {
+            if (which == 0) evaluateExpression(selected);
+            else addWatch(selected);
+        }).show();
+        return true;
+    }
+
+    public void showEvaluateDialog() {
+        if (!debugger.isPaused()) return;
+        askForExpression(R.string.dialog_debug_evaluate_title, R.string.debug_evaluate_hint, "", this::evaluateExpression);
+    }
+
+    public void evaluateExpression(String expression) {
+        debugger.evaluate(frame, expression, value -> {
+            write(expression + " = " + value.display, value.kind == DebugVariable.Kind.NOTE ? BAD : GOOD);
+            callback.switchBottomPanel(BottomPanel.DEBUG_CONSOLE.mode);
+        });
+    }
+
+    public void addWatch(String expression) {
+        if (!watches.contains(expression)) watches.add(expression);
+        refreshWatches();
+    }
+
+    private void showAddWatchDialog() {
+        askForExpression(R.string.dialog_debug_watch_title, R.string.debug_watch_hint, selection(), this::addWatch);
+    }
+
+    private void askForExpression(int title, int hint, String initial, Consumer<String> then) {
+        EditText input = field(hint, initial);
+        input.setSingleLine(true);
+        Dialogs.rounded(activity).setTitle(title).setView(input)
+                .setPositiveButton(R.string.dialog_apply, (d, w) -> {
+                    String expression = input.getText().toString().trim();
+                    if (!expression.isEmpty()) then.accept(expression);
+                })
+                .setNegativeButton(R.string.dialog_cancel, null)
+                .show();
+        input.requestFocus();
+    }
+
+    private EditText field(int hint, String text) {
+        EditText input = new EditText(activity);
+        input.setHint(hint);
+        input.setText(text);
+        input.setTextSize(13);
+        int side = (int) (20 * activity.getResources().getDisplayMetrics().density);
+        input.setPadding(side, side / 2, side, side / 2);
+        return input;
+    }
+
+    private void showVariableMenu(View row, DebugVariable variable, boolean watch) {
+        PopupMenu menu = new PopupMenu(activity, row);
+        menu.getMenu().add(R.string.debug_copy_value).setOnMenuItemClickListener(i -> {
+            ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText(variable.name, variable.display));
+            return true;
+        });
+        if (watch) {
+            menu.getMenu().add(R.string.debug_remove_watch).setOnMenuItemClickListener(i -> {
+                watches.remove(variable.name);
+                refreshWatches();
+                return true;
+            });
+        }
+        menu.show();
+    }
+
+    private void toast(@NonNull String text) { Toast.makeText(activity, text, Toast.LENGTH_SHORT).show(); }
 }

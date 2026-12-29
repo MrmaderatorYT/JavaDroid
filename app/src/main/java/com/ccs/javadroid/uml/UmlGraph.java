@@ -1,5 +1,7 @@
 package com.ccs.javadroid.uml;
 
+import com.ccs.javadroid.completion.SourceOutline;
+
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,16 +19,14 @@ import java.util.regex.Pattern;
 /**
  * The classes of a project and how they relate, parsed from source.
  *
- * <p>Regex, not a parser. A real one would need the whole type system to resolve
- * anything, and this only has to be right about declarations — the shape of a
- * class header, its fields and its method signatures. Bodies are skipped
- * entirely, which is what keeps the field and method patterns from matching
- * local variables and calls.</p>
+ * <p>Declarations come from {@link SourceOutline}, which reads Java, Kotlin,
+ * Groovy and Scala with the parsers completion uses. Names are resolved simply:
+ * a type mentioned by its last name is the project's type of that name.</p>
  */
 public final class UmlGraph {
 
     /** What the box header shows, and how it is badged. */
-    public enum Kind { CLASS, ABSTRACT, INTERFACE, ENUM, RECORD }
+    public enum Kind { CLASS, ABSTRACT, INTERFACE, ENUM, RECORD, OBJECT }
 
     /** How two boxes are joined. */
     public enum Link {
@@ -42,11 +42,31 @@ public final class UmlGraph {
         public final String name;
         public final String type;
         public final boolean method;
+        /** {@code (int count)}; empty for a field and for a method drawn without them. */
+        public final String parameters;
+        /** {@code + - # ~}, or 0 when access means nothing, as in a database table. */
+        public final char visibility;
+        public final boolean isStatic;
+        public final boolean isAbstract;
 
         Member(String name, String type, boolean method) {
+            this(name, type, method, "", (char) 0, false, false);
+        }
+
+        Member(String name, String type, boolean method, String parameters, char visibility,
+               boolean isStatic, boolean isAbstract) {
             this.name = name;
-            this.type = type;
+            this.type = type == null ? "" : type;
             this.method = method;
+            this.parameters = parameters == null ? "" : parameters;
+            this.visibility = visibility;
+            this.isStatic = isStatic;
+            this.isAbstract = isAbstract;
+        }
+
+        /** What stands on the left of the row. */
+        public String label() {
+            return name + parameters;
         }
     }
 
@@ -54,6 +74,8 @@ public final class UmlGraph {
         public final String name;
         public final Kind kind;
         public final File file;
+        public String packageName = "";
+        public boolean nested;
         public final List<Member> members = new ArrayList<>();
         /** Raw names as written; resolved against the project in {@link #relations}. */
         final List<String> supertypes = new ArrayList<>();
@@ -86,41 +108,11 @@ public final class UmlGraph {
         }
     }
 
-    // ── Patterns ────────────────────────────────────────────────────────────
-
-    private static final Pattern TYPE_DECL = Pattern.compile(
-            "(?m)^[ \\t]*(?:@\\w+(?:\\([^)]*\\))?[ \\t]*)*"
-                    + "(?:public|protected|private)?[ \\t]*(?:static[ \\t]+)?(?:final[ \\t]+)?"
-                    + "(?:(abstract)[ \\t]+)?(?:sealed[ \\t]+|non-sealed[ \\t]+)?"
-                    + "(class|interface|enum|record)[ \\t]+([A-Za-z_$][\\w$]*)"
-                    + "(?:[ \\t]*<[^>]*>)?(?:[ \\t]*\\([^)]*\\))?"
-                    + "(?:[ \\t]+extends[ \\t]+([^{]+?))?"
-                    + "(?:[ \\t]+implements[ \\t]+([^{]+?))?[ \\t]*\\{");
-
-    /** Kotlin: {@code class Foo : Bar(), Baz}. */
-    private static final Pattern KT_DECL = Pattern.compile(
-            "(?m)^[ \\t]*(?:@\\w+[ \\t]*)*(?:public|internal|private|protected)?[ \\t]*"
-                    + "(?:(abstract|open|sealed|data)[ \\t]+)?(class|interface|object)[ \\t]+"
-                    + "([A-Za-z_][\\w]*)(?:[ \\t]*<[^>]*>)?(?:[ \\t]*\\([^)]*\\))?"
-                    + "(?:[ \\t]*:[ \\t]*([^{]+))?");
-
-    private static final Pattern FIELD = Pattern.compile(
-            "(?m)^[ \\t]*(?:@\\w+(?:\\([^)]*\\))?[ \\t]*)*"
-                    + "(public|protected|private)[ \\t]+(?:static[ \\t]+)?(?:final[ \\t]+)?(?:volatile[ \\t]+|transient[ \\t]+)?"
-                    + "([A-Za-z_$][\\w$.]*(?:[ \\t]*<[^;=()]*>)?(?:[ \\t]*\\[[ \\t]*\\])*)[ \\t]+"
-                    + "([A-Za-z_$][\\w$]*)[ \\t]*(?:=[^;]*)?;");
-
-    private static final Pattern METHOD = Pattern.compile(
-            "(?m)^[ \\t]*(?:@\\w+(?:\\([^)]*\\))?[ \\t]*)*"
-                    + "(public|protected|private)[ \\t]+(?:static[ \\t]+)?(?:final[ \\t]+|abstract[ \\t]+|synchronized[ \\t]+|default[ \\t]+)*"
-                    + "(?:<[^>]+>[ \\t]*)?"
-                    + "([A-Za-z_$][\\w$.]*(?:[ \\t]*<[^(]*>)?(?:[ \\t]*\\[[ \\t]*\\])*)[ \\t]+"
-                    + "([A-Za-z_$][\\w$]*)[ \\t]*\\([^)]*\\)[^;{]*[;{]");
-
-    /** Collection types whose element type carries the real association. */
-    private static final Pattern COLLECTION = Pattern.compile(
-            "^(?:java\\.util\\.)?(List|ArrayList|Set|HashSet|LinkedHashSet|Collection|Queue|Deque"
-                    + "|Iterable|Map|HashMap|LinkedHashMap|TreeMap)[ \\t]*<(.+)>$");
+    /** Holders of several of a thing, in the four languages. */
+    private static final Pattern MANY = Pattern.compile(
+            "(?:Mutable)?(?:List|Set|Map|Collection|Queue|Deque|Iterable|Iterator|Seq|Vector|Array|Stream|Flow|Sequence)"
+                    + "|\\w+(?:List|Set|Map|Queue|Deque|Buffer|Array)");
+    private static final Pattern NAME = Pattern.compile("[A-Za-z_$][\\w$]*");
 
     private final Map<String, Type> types = new LinkedHashMap<>();
     private final List<Relation> relations = new ArrayList<>();
@@ -160,10 +152,11 @@ public final class UmlGraph {
 
         // 2. Match type definitions:
         Pattern typeDefPattern = Pattern.compile(
-                "(?m)^[ \\t]*(?:(abstract)[ \\t]+)?(class|interface|enum|record)[ \\t]+([A-Za-z0-9_]+)"
+                "(?m)^[ \\t]*(?:(abstract)[ \\t]+)?(class|interface|enum|record)[ \\t]+([A-Za-z0-9_$]+)"
+                        + "(?:[ \\t]*<<([^>\\n]*)>>)?"
                         + "(?:[ \\t]+extends[ \\t]+([A-Za-z0-9_.]+))?"
                         + "(?:[ \\t]+implements[ \\t]+([A-Za-z0-9_, \\t]+))?"
-                        + "(?:[ \\t]*\\{([\\s\\S]*?)\\})?");
+                        + "(?:[ \\t]*(?:\\{([^\\n}]*)\\}|\\{([\\s\\S]*?)\\n[ \\t]*\\}))?");
 
         Matcher tm = typeDefPattern.matcher(cleaned);
         while (tm.find()) {
@@ -173,66 +166,26 @@ public final class UmlGraph {
             Kind kind = isAbs ? Kind.ABSTRACT :
                     "interface".equals(kindStr) ? Kind.INTERFACE :
                     "enum".equals(kindStr) ? Kind.ENUM :
-                    "record".equals(kindStr) ? Kind.RECORD : Kind.CLASS;
+                    "record".equals(kindStr) ? Kind.RECORD :
+                    tm.group(4) != null && tm.group(4).contains("object") ? Kind.OBJECT : Kind.CLASS;
 
             Type t = g.addType(typeName, kind);
-            String extendsClause = tm.group(4);
+            String extendsClause = tm.group(5);
             if (extendsClause != null && !extendsClause.trim().isEmpty()) {
                 g.addSupertypes(t, extendsClause.trim());
             }
-            String implClause = tm.group(5);
+            String implClause = tm.group(6);
             if (implClause != null && !implClause.trim().isEmpty()) {
                 g.addSupertypes(t, implClause.trim());
             }
 
-            String body = tm.group(6);
+            String body = tm.group(7) != null ? tm.group(7) : tm.group(8);
             if (body != null) {
                 String[] lines = body.split("\\r?\\n");
                 for (String line : lines) {
                     line = line.trim();
                     if (line.isEmpty() || line.startsWith("'") || line.equals("{") || line.equals("}")) continue;
-                    if (line.startsWith("+") || line.startsWith("-") || line.startsWith("#") || line.startsWith("~")) {
-                        line = line.substring(1).trim();
-                    }
-                    if (line.isEmpty()) continue;
-
-                    if (line.contains("(") && line.contains(")")) {
-                        if (line.contains(":")) {
-                            String[] parts = line.split(":", 2);
-                            String name = parts[0].trim();
-                            String ret = parts.length > 1 ? parts[1].trim() : "void";
-                            t.members.add(new Member(name, ret, true));
-                        } else {
-                            int parenIdx = line.indexOf('(');
-                            String beforeParen = line.substring(0, parenIdx).trim();
-                            int spaceIdx = beforeParen.lastIndexOf(' ');
-                            if (spaceIdx > 0) {
-                                String ret = beforeParen.substring(0, spaceIdx).trim();
-                                String name = beforeParen.substring(spaceIdx + 1) + line.substring(parenIdx);
-                                t.members.add(new Member(name, ret, true));
-                            } else {
-                                t.members.add(new Member(line, "void", true));
-                            }
-                        }
-                    } else {
-                        if (line.contains(":")) {
-                            String[] parts = line.split(":", 2);
-                            String name = parts[0].trim();
-                            String ftype = parts.length > 1 ? parts[1].trim() : "Object";
-                            t.members.add(new Member(name, ftype, false));
-                            t.fieldTypes.put(name, ftype);
-                        } else {
-                            int spaceIdx = line.lastIndexOf(' ');
-                            if (spaceIdx > 0) {
-                                String ftype = line.substring(0, spaceIdx).trim();
-                                String name = line.substring(spaceIdx + 1).replace(";", "").trim();
-                                t.members.add(new Member(name, ftype, false));
-                                t.fieldTypes.put(name, ftype);
-                            } else {
-                                t.members.add(new Member(line.replace(";", ""), "", false));
-                            }
-                        }
-                    }
+                    addPlantUmlMember(t, line);
                 }
             }
         }
@@ -275,6 +228,135 @@ public final class UmlGraph {
         return g;
     }
 
+    /** {@code + {static} count(int from): int}, or Java's order, {@code int count}. */
+    private static void addPlantUmlMember(Type t, String line) {
+        char visibility = "+-#~".indexOf(line.charAt(0)) >= 0 ? line.charAt(0) : 0;
+        if (visibility != 0) line = line.substring(1).trim();
+        boolean isStatic = line.contains("{static}"), isAbstract = line.contains("{abstract}");
+        line = line.replace("{static}", "").replace("{abstract}", "").replace(";", "").trim();
+        if (line.isEmpty()) return;
+        int open = line.indexOf('('), close = line.lastIndexOf(')');
+        boolean method = open > 0 && close > open;
+        String name, type = "", parameters = "";
+        int colon = line.indexOf(':', method ? close : 0);
+        String head = method ? line.substring(0, open).trim() : colon >= 0 ? line.substring(0, colon).trim() : line;
+        if (colon >= 0) type = line.substring(colon + 1).trim();
+        if (method) parameters = line.substring(open, close + 1);
+        int space = colon >= 0 ? -1 : head.lastIndexOf(' ');
+        name = head.substring(space + 1);
+        if (space > 0) type = head.substring(0, space).trim();
+        t.members.add(new Member(name, type, method, parameters, visibility, isStatic, isAbstract));
+        if (!method && !type.isEmpty()) t.fieldTypes.put(name, type);
+    }
+
+    /** The diagram as PlantUML source, which {@link #fromPlantUml} reads back. */
+    public String toPlantUml() {
+        StringBuilder sb = new StringBuilder("@startuml\n");
+        for (Type t : types.values()) {
+            sb.append(t.kind == Kind.ABSTRACT ? "abstract class" : t.kind == Kind.OBJECT ? "class" : kindLabel(t.kind))
+                    .append(' ').append(t.name).append(t.kind == Kind.OBJECT ? " <<object>>" : "").append(" {\n");
+            for (Member m : t.members) {
+                sb.append("  ").append(m.visibility == 0 ? "" : m.visibility + " ")
+                        .append(m.isStatic ? "{static} " : "").append(m.isAbstract ? "{abstract} " : "")
+                        .append(m.name).append(m.method && m.parameters.isEmpty() ? "()" : m.parameters);
+                if (!m.type.isEmpty()) sb.append(": ").append(m.type);
+                sb.append('\n');
+            }
+            sb.append("}\n\n");
+        }
+        for (Relation r : relations) {
+            sb.append(r.from.name).append(r.link == Link.EXTENDS ? " --|> " : r.link == Link.IMPLEMENTS ? " ..|> " : " --> ")
+                    .append(r.link != Link.ASSOCIATION || r.multiplicity.isEmpty() ? "" : "\"" + r.multiplicity + "\" ")
+                    .append(r.to.name).append('\n');
+        }
+        return sb.append("@enduml\n").toString();
+    }
+
+    /** Takes over what PlantUML has no words for: which file a class is in. */
+    public UmlGraph withFilesOf(UmlGraph original) {
+        UmlGraph out = new UmlGraph();
+        for (Type t : types.values()) {
+            Type known = original.types.get(t.name);
+            Type copy = new Type(t.name, t.kind, known == null ? null : known.file);
+            copy.packageName = known == null ? "" : known.packageName;
+            copy.nested = known != null && known.nested;
+            copy.members.addAll(t.members);
+            out.types.put(t.name, copy);
+        }
+        for (Relation r : relations) {
+            out.relations.add(new Relation(out.types.get(r.from.name), out.types.get(r.to.name), r.link, r.multiplicity));
+        }
+        return out;
+    }
+
+    /** The part of the graph the options ask for; this one is left as it is. */
+    public UmlGraph shown(UmlOptions o) {
+        Set<String> near = new LinkedHashSet<>();
+        if (o.focus != null) {
+            near.add(o.focus);
+            for (Relation r : relations) {
+                if (r.from.name.equals(o.focus)) near.add(r.to.name);
+                if (r.to.name.equals(o.focus)) near.add(r.from.name);
+            }
+        }
+        Set<Type> kept = new LinkedHashSet<>();
+        for (Type t : types.values()) {
+            if (o.focus != null ? near.contains(t.name) : (o.nested || !t.nested)
+                    && !o.hiddenPackages.contains(t.packageName) && !o.hiddenTypes.contains(t.name)) kept.add(t);
+        }
+        UmlGraph out = new UmlGraph();
+        Set<Type> joined = new LinkedHashSet<>();
+        List<Relation> lines = new ArrayList<>();
+        for (Relation r : relations) {
+            if (!kept.contains(r.from) || !kept.contains(r.to)) continue;
+            if (r.link == Link.ASSOCIATION && !o.associations) continue;
+            lines.add(r);
+            joined.add(r.from);
+            joined.add(r.to);
+        }
+        for (Type t : kept) {
+            if (!o.unrelated && o.focus == null && !joined.contains(t)) continue;
+            if (out.types.size() >= o.maxTypes) break;
+            Type copy = new Type(t.name, t.kind, t.file);
+            copy.packageName = t.packageName;
+            copy.nested = t.nested;
+            for (Member m : t.members) {
+                if (m.method ? !o.methods : !o.fields) continue;
+                if (!o.nonPublic && m.visibility != '+' && m.visibility != 0) continue;
+                if (!o.accessors && isAccessor(t, m, o)) continue;
+                copy.members.add(new Member(m.name, o.memberTypes ? m.type : "", m.method,
+                        !m.method ? "" : o.parameters || m.parameters.equals("()") ? m.parameters : "(…)",
+                        m.visibility, m.isStatic, m.isAbstract));
+            }
+            out.types.put(copy.name, copy);
+        }
+        for (Relation r : lines) {
+            Type from = out.types.get(r.from.name), to = out.types.get(r.to.name);
+            if (from != null && to != null) out.relations.add(new Relation(from, to, r.link, r.multiplicity));
+        }
+        return out;
+    }
+
+    /** Whether the member only reads or writes a field that is on the diagram already. */
+    private static boolean isAccessor(Type t, Member m, UmlOptions o) {
+        if (!m.method || !o.fields) return false;
+        int cut = m.name.startsWith("get") || m.name.startsWith("set") ? 3 : m.name.startsWith("is") ? 2 : 0;
+        if (cut == 0 || m.name.length() == cut) return false;
+        String field = m.name.substring(cut);
+        for (Member f : t.members) {
+            if (f.method || !o.nonPublic && f.visibility != '+') continue;
+            if (f.name.equalsIgnoreCase(field) || f.name.equalsIgnoreCase(m.name)) return true;
+        }
+        return false;
+    }
+
+    /** Packages of the graph's classes, sorted. */
+    public List<String> packages() {
+        Set<String> all = new java.util.TreeSet<>();
+        for (Type t : types.values()) all.add(t.packageName);
+        return new ArrayList<>(all);
+    }
+
     /**
      * Adds a box, or returns the existing one of that name.
      *
@@ -314,8 +396,7 @@ public final class UmlGraph {
             if (g.types.size() >= maxTypes) break;
             try {
                 String src = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-                if (f.getName().endsWith(".kt")) g.parseKotlin(src, f);
-                else g.parseJava(src, f);
+                for (SourceOutline.Type t : SourceOutline.read(f.getName(), src)) g.add(t, f);
             } catch (Exception ignored) {
                 // An unreadable or malformed file costs its own box, nothing more.
             }
@@ -334,60 +415,27 @@ public final class UmlGraph {
             if (kids != null) for (File k : kids) collect(k, out);
         } else {
             String n = dir.getName();
-            if ((n.endsWith(".java") || n.endsWith(".kt"))
-                    && !n.equals("package-info.java") && !n.equals("module-info.java")) {
-                out.add(dir);
-            }
+            if (SourceOutline.reads(n)) out.add(dir);
         }
     }
 
     // ── Parsing ─────────────────────────────────────────────────────────────
 
-    private void parseJava(String src, File file) {
-        String code = stripCommentsAndStrings(src);
-        Matcher m = TYPE_DECL.matcher(code);
-        while (m.find()) {
-            String kw = m.group(2);
-            Kind kind = "interface".equals(kw) ? Kind.INTERFACE
-                    : "enum".equals(kw) ? Kind.ENUM
-                    : "record".equals(kw) ? Kind.RECORD
-                    : m.group(1) != null ? Kind.ABSTRACT : Kind.CLASS;
-            Type t = new Type(m.group(3), kind, file);
-            addSupertypes(t, m.group(4));
-            addSupertypes(t, m.group(5));
-
-            // Members are taken from this declaration's body only, so a nested or
-            // sibling type in the same file cannot donate its members to this box.
-            String body = bodyAfter(code, m.end() - 1);
-            Matcher fm = FIELD.matcher(body);
-            while (fm.find()) {
-                String type = normalise(fm.group(2));
-                t.members.add(new Member(fm.group(3), type, false));
-                t.fieldTypes.put(fm.group(3), type);
+    private void add(SourceOutline.Type outline, File file) {
+        if (types.containsKey(outline.name)) return;                  // the first of a name stands for it
+        Type t = new Type(outline.name, Kind.valueOf(outline.kind.name()), file);
+        t.packageName = outline.packageName;
+        t.nested = outline.nested;
+        t.supertypes.addAll(outline.supertypes);
+        for (int pass = 0; pass < 2; pass++) {                        // fields first, as UML has them
+            for (SourceOutline.Member m : outline.members) {
+                if ((m.parameters != null) != (pass == 1)) continue;
+                t.members.add(new Member(m.name, m.type, m.parameters != null, m.parameters, m.visibility,
+                        m.isStatic, m.isAbstract));
+                if (m.parameters == null && !m.type.isEmpty()) t.fieldTypes.put(m.name, m.type);
             }
-            Matcher mm = METHOD.matcher(body);
-            while (mm.find()) {
-                String ret = normalise(mm.group(2));
-                if (ret.equals(t.name)) continue;   // a constructor, not a method
-                t.members.add(new Member(mm.group(3) + "()", ret, true));
-            }
-            types.putIfAbsent(t.name, t);
         }
-    }
-
-    private void parseKotlin(String src, File file) {
-        String code = stripCommentsAndStrings(src);
-        Matcher m = KT_DECL.matcher(code);
-        while (m.find()) {
-            String mod = m.group(1);
-            String kw = m.group(2);
-            Kind kind = "interface".equals(kw) ? Kind.INTERFACE
-                    : "abstract".equals(mod) || "sealed".equals(mod) ? Kind.ABSTRACT
-                    : Kind.CLASS;
-            Type t = new Type(m.group(3), kind, file);
-            addSupertypes(t, m.group(4));
-            types.putIfAbsent(t.name, t);
-        }
+        types.put(t.name, t);
     }
 
     private void addSupertypes(Type t, String raw) {
@@ -417,66 +465,13 @@ public final class UmlGraph {
         return out;
     }
 
-    /** Body between the brace at {@code open} and its match. */
-    private static String bodyAfter(String code, int open) {
-        int depth = 0;
-        for (int i = open; i < code.length(); i++) {
-            char c = code.charAt(i);
-            if (c == '{') depth++;
-            else if (c == '}') {
-                depth--;
-                if (depth == 0) return code.substring(open + 1, i);
-            }
-        }
-        return code.substring(Math.min(open + 1, code.length()));
-    }
-
-    /**
-     * Blanks out comments and string literals.
-     *
-     * <p>Replaced with spaces rather than removed so that every offset in the
-     * result still refers to the same character in the original — {@link
-     * #bodyAfter} counts braces by index and would drift otherwise. Without this
-     * a brace inside a string closes a class body early.</p>
-     */
-    private static String stripCommentsAndStrings(String src) {
-        char[] out = src.toCharArray();
-        int i = 0, n = out.length;
-        while (i < n) {
-            char c = out[i];
-            if (c == '/' && i + 1 < n && out[i + 1] == '/') {
-                while (i < n && out[i] != '\n') out[i++] = ' ';
-            } else if (c == '/' && i + 1 < n && out[i + 1] == '*') {
-                while (i < n && !(out[i] == '*' && i + 1 < n && out[i + 1] == '/')) {
-                    if (out[i] != '\n') out[i] = ' ';
-                    i++;
-                }
-                if (i < n) out[i++] = ' ';
-                if (i < n) out[i++] = ' ';
-            } else if (c == '"' || c == '\'') {
-                char quote = c;
-                out[i++] = ' ';
-                while (i < n && out[i] != quote) {
-                    if (out[i] == '\\' && i + 1 < n) out[i++] = ' ';
-                    if (i < n && out[i] != '\n') out[i] = ' ';
-                    i++;
-                }
-                if (i < n) out[i++] = ' ';
-            } else {
-                i++;
-            }
-        }
-        return new String(out);
-    }
-
-    private static String normalise(String type) {
-        return type.replaceAll("\\s+", "").replaceAll("^.*\\.", "");
-    }
-
     // ── Relations ───────────────────────────────────────────────────────────
 
     private void link() {
         Set<String> seen = new LinkedHashSet<>();
+        for (Relation r : relations) {                                // drawn by hand already
+            seen.add(r.from.name + (r.link == Link.ASSOCIATION ? "~" + r.to.name : ">" + r.to.name + r.link));
+        }
         for (Type t : types.values()) {
             for (String sup : t.supertypes) {
                 Type target = types.get(sup);
@@ -489,30 +484,23 @@ public final class UmlGraph {
         }
         for (Type t : types.values()) {
             for (Map.Entry<String, String> e : t.fieldTypes.entrySet()) {
-                String raw = e.getValue();
-                String elem = raw;
-                String mult = "1";
-                if (elem.endsWith("[]")) {
-                    elem = elem.substring(0, elem.length() - 2);
-                    mult = "*";
-                } else {
-                    Matcher cm = COLLECTION.matcher(elem);
-                    if (cm.matches()) {
-                        // For a Map the value type is the interesting end.
-                        String args = cm.group(2);
-                        List<String> parts = splitTopLevel(args);
-                        elem = normalise(parts.get(parts.size() - 1));
-                        mult = "*";
+                String written = e.getValue();
+                String mult = written.endsWith("[]") ? "*" : written.endsWith("?") ? "0..1" : "1";
+                Matcher name = NAME.matcher(written);
+                while (name.find()) {
+                    String word = name.group();
+                    Type target = types.get(word);
+                    if (target == null) {
+                        // What follows is inside this one: List<Order>, Option[Order].
+                        if (word.equals("Optional") || word.equals("Option")) mult = "0..1";
+                        else if (MANY.matcher(word).matches()) mult = "*";
+                        continue;
                     }
-                }
-                Type target = types.get(elem);
-                if (target == null || target == t) continue;
-                // An inheritance edge already says these two are related; a field
-                // of the parent's type on top of it would just be a second line
-                // between the same pair.
-                if (hasInheritance(t, target)) continue;
-                if (seen.add(t.name + "~" + target.name)) {
-                    relations.add(new Relation(t, target, Link.ASSOCIATION, mult));
+                    // An inheritance edge already says these two are related.
+                    if (target == t || hasInheritance(t, target)) continue;
+                    if (seen.add(t.name + "~" + target.name)) {
+                        relations.add(new Relation(t, target, Link.ASSOCIATION, mult));
+                    }
                 }
             }
         }
@@ -533,6 +521,7 @@ public final class UmlGraph {
             case ABSTRACT:  return "A";
             case ENUM:      return "E";
             case RECORD:    return "R";
+            case OBJECT:    return "O";
             default:        return "C";
         }
     }

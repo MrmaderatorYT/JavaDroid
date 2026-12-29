@@ -42,6 +42,10 @@ public class MinimapView extends View {
         invalidate();
     };
 
+    /** Lines with problems, 0-based, and the colour each is drawn in. */
+    private int[] problemLines = new int[0];
+    private int[] problemColors = new int[0];
+
     private int totalLines = 0;
     private float editorContentHeight = 1;
     private int cursorLine = 0;
@@ -131,6 +135,28 @@ public class MinimapView extends View {
         vpBorderPaint.setColor(vpBdr);
         cacheDirty = true;
         if (getVisibility() == View.VISIBLE) postInvalidate();
+    }
+
+    /** Marks the lines the analyzer complained about, across the whole width of the map. */
+    public void setProblems(java.util.List<com.ccs.javadroid.analysis.ProblemItem> problems,
+                            int error, int warning) {
+        int count = 0;
+        int[] lines = new int[problems.size()];
+        int[] colors = new int[problems.size()];
+        // Warnings first, so that on a line with both the error is drawn over them.
+        for (int pass = 0; pass < 2; pass++) {
+            for (com.ccs.javadroid.analysis.ProblemItem p : problems) {
+                if (p == null || p.line < 1) continue;
+                if (p.severity == com.ccs.javadroid.analysis.ProblemItem.Severity.INFO) continue;
+                boolean mild = p.severity == com.ccs.javadroid.analysis.ProblemItem.Severity.WARNING;
+                if (mild != (pass == 0)) continue;
+                lines[count] = p.line - 1;
+                colors[count++] = mild ? warning : error;
+            }
+        }
+        problemLines = java.util.Arrays.copyOf(lines, count);
+        problemColors = java.util.Arrays.copyOf(colors, count);
+        if (getVisibility() == VISIBLE) postInvalidate();
     }
 
     @Override
@@ -276,6 +302,16 @@ public class MinimapView extends View {
         // Current line highlight
         float clY = (cursorLine * rowH / editorContentHeight) * h;
         canvas.drawRect(0, clY - lineH * 0.3f, w, clY + lineH * 1.3f, currentLineBg);
+
+        for (int i = 0; i < problemLines.length; i++) {
+            float y = (problemLines[i] / (float) totalLines) * h;
+            float thickness = Math.max(3f, Math.min(lineH, rowH * 0.3f));
+            barPaint.setColor(problemColors[i]);
+            barPaint.setAlpha(110);
+            canvas.drawRect(0, y, w, y + thickness, barPaint);
+            barPaint.setAlpha(255);
+            canvas.drawRect(w - thickness * 1.6f, y, w, y + thickness, barPaint);
+        }
 
         // Viewport rectangle
         float vpTop = Math.max(0, (scrollY / editorContentHeight) * h);

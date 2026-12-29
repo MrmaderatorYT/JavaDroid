@@ -341,8 +341,6 @@ Root: Takardun ajiya na app/JavaDroid/.</string>
     <string name="dialog_debug_evaluate_title">Kimanta Dacewa</string>
     <string name="dialog_debug_watch_title">Ƙara Watch Expression</string>
     <string name="debug_no_variables">Babu canje-canje</string>
-    <string name="debug_no_stack">Babu jerin kira</string>
-    <string name="debug_not_debugging">Ba a debug ba</string>
     <string name="menu_class_browser">Binciko Classes</string>
     <string name="class_browser_title">Class Browser</string>
     <string name="class_browser_hint">misali System, ArrayList, okhttp3…</string>
@@ -403,9 +401,6 @@ Root: Takardun ajiya na app/JavaDroid/.</string>
     <string name="ai_title">AI Mataimakin</string>
     <string name="ai_input_hint">Tambayi lambar ku…</string>
     <string name="ai_model_select">Zaɓi samfurin AI</string>
-    <string name="ai_api_key_title">Gemini API Key</string>
-    <string name="ai_api_key_message">Samu maɓallin API ɗinku na kyauta a aistudio.google.com</string>
-    <string name="ai_api_key_hint">Manna maɓallin API ɗin ku daga aistudio.google.com</string>
     <string name="ai_loading">Tunani…</string>
     <string name="settings_ai_section">Saitunan AI</string>
     <string name="settings_ai_model">AI Model</string>
@@ -468,8 +463,7 @@ Root: Takardun ajiya na app/JavaDroid/.</string>
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, Farawa, ProfileInstaller da kayan aikin widget din.</string>
     <string name="credits_use_android_jar">Haɗe ta yadda ayyukanku zasu iya haɗawa da Android API akan na\'urar.</string>
     <string name="credits_java_trademark">Java™ da OpenJDK alamun kasuwanci ne na Oracle da/ko masu haɗin gwiwa. JavaDroid aiki ne mai zaman kansa, wanda ba shi da alaƙa ko tallafi ta Oracle.</string>
-    <string name="credits_java_no_jdk">Babu JDK ko JVM da aka haɗa. Eclipse Compiler don Java ne ya tattara tushen tushe, wanda aka canza zuwa DEX ta D8, kuma lokacin aiki na Android (ART) ya aiwatar da shi - wanda shine dalilin da ya sa wasu halayen ɗakin karatu suka bambanta da JVM tebur.</string>
-    <string name="credits_java_android_libs">Laburaren aji da ke akwai ga lambar ku ta Android ce, ba Java SE ba. Fakitin kamar java.awt, javax.swing da java.rmi babu su akan Android.</string>
+    <string name="credits_java_android_libs">ART: Laburaren aji da ke akwai ga lambar ku ta Android ce, ba Java SE ba. Fakitin kamar java.awt, javax.swing da java.rmi babu su akan Android.</string>
     <string name="credits_java_target_meaning">Saitin manufa na Java yana sarrafa tushen da matakin fayil-aji da aka wuce zuwa mai tarawa. Ba ya ƙara tallafin runtime: fasalin harshe wanda ke buƙatar sabon lokacin aiki har yanzu yana buƙatar wannan lokacin.</string>
     <string name="credits_java_build_files">Ana karanta fayilolin Gradle da Maven, ba a aiwatar da su ba. JavaDroid yana ƙididdige su don dogaro da tsarin tushe, sannan ya haɗa tare da bututun nasa - babu Gradle daemon da ke aiki akan na\'urar.</string>
     <string name="open_with_label">Bude a JavaDroid</string>
@@ -533,11 +527,7 @@ Root: Takardun ajiya na app/JavaDroid/.</string>
     <string name="find_scope_hint">Bincika a duk fayiloli…</string>
     <string name="debug_breakpoint_set">● Breakpoint a layin %1$d</string>
     <string name="debug_breakpoint_removed">○ Cire wurin karyewa a layin %1$d</string>
-    <string name="debug_no_watch">Babu maganganun kallo.
-Taɓa \'+ Ƙara Watch\' don ƙara ɗaya.</string>
-    <string name="debug_java_only">Gyara kuskure yana goyan bayan fayilolin java kawai</string>
     <string name="debug_starting">▶ Fara zaman gyara kuskure…</string>
-    <string name="debug_file_label">Saukewa: %1$s</string>
     <string name="debug_breakpoints_label">Saukewa: %1$d</string>
     <string name="breakpoint_dialog_title">Breakpoint a layin %1$d</string>
     <string name="breakpoint_condition_hint">yanayi, misali. ina == 5</string>
@@ -1050,13 +1040,12 @@ An kasa aiwatar da dangi ++ don %1$s: %2$s</string>
     <string name="lesson_clear_output">Share fitarwa</string>
     <string name="lesson_hide_output">Boye fitarwa</string>
     <string name="lesson_no_output">An gama shirin ba tare da fitarwa ba.</string>
-    <string name="lesson_compiling">Ana tattara misalin Java 8…</string>
+    <string name="lesson_compiling">Ana tattara misalin Java…</string>
     <string name="lesson_dexing">Yana canza misali zuwa DEX…</string>
     <string name="lesson_executing">Misali mai gudana…</string>
     <string name="toast_no_build_script">Babu rubutun gini (pom.xml ko build.gradle)</string>
     <string name="toast_build_script_required">pom.xml ko gini.gradle da ake bukata</string>
     <string name="console_sync_build">▶ %1$s: zazzage abubuwan dogaro…</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: tara + gudu…</string>
     <string name="lib_already_present">An riga an bayyana %1$s</string>
     <string name="settings_ast_highlighting">AST-tushen syntax nuna alama</string>
@@ -1266,9 +1255,6 @@ Mai motsi: %7$s</string>
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Ba a goyi bayan gyara kurakurai don Java SE 21 ba</string>
-    <string name="debug_javase_unsupported_msg">Gyara kurakurai yana aiki akan Android Dalvik (Java 8–17). Ayyukan Java SE 21 suna gudana akan OpenJDK na asali.\n\nDa fatan za a yi amfani da Gudu (Run) ko canzawa zuwa Java 8–17.</string>
-    <string name="debug_javase_unsupported_banner">⚠ Ba a goyi bayan gyara kurakurai don Java SE 21 ba. Canja zuwa Java 8–17 ko amfani da Gudu.</string>
     <string name="btn_run_instead">Gudu a maimakon haka</string>
 
     <string name="settings_section_about">Game da</string>
@@ -1319,7 +1305,6 @@ Na\'ura: %5$s</string>
     <string name="settings_theme_follow_hint_night">Android tana cikin yanayin duhu - wannan zaɓin ya zama jigon daren ku.</string>
     <string name="settings_theme_follow_hint_day">Android yana cikin yanayin haske - wannan zaɓin ya zama jigon ranar ku.</string>
     <string name="settings_theme_follow_hint_off">Jigo ɗaya a kowane lokaci, duk abin da Android ke yi.</string>
-    <string name="run_config_env_note">Ana saita sauye-sauye don gudu kuma a cire su daga baya, don kada su shiga cikin na gaba.</string>
     <string name="a11y_console_scroll_to_end">Gungurawa na\'ura wasan bidiyo don ƙare</string>
     <string name="console_autoscroll_following">Gungura ta atomatik - na\'ura wasan bidiyo yana bin sabon fitarwa</string>
     <string name="console_autoscroll_paused">An dakatar da gungurawa ta atomatik - taɓa don tsalle zuwa ƙarshe</string>
@@ -1576,10 +1561,6 @@ GitLab da Bitbucket URLs suna aiki iri ɗaya.</string>
     <string name="maven_branch_repositories">Wuraren ajiya</string>
     <string name="maven_none_declared">babu wanda ya bayyana</string>
     <string name="maven_central_implicit">Maven Central (ta fake)</string>
-    <string name="maven_validate_deps">An ayyana dogarawan %1$d</string>
-    <string name="maven_validate_ok">inganta: GINA NASARA</string>
-    <string name="maven_validate_warned">inganta: gama da gargadi</string>
-    <string name="maven_phase_no_verify">Ginin da aka gina a ciki ba shi da lokacin gwajin haɗin kai, don haka tabbatar ba zai iya gudana ba. Yi amfani da gwaji da fakitin.</string>
     <string name="maven_phase_no_site">Ƙirƙirar rukunin yanar gizon yana buƙatar plugin ɗin rukunin yanar gizon Maven, wanda baya aiki akan na\'urar.</string>
     <string name="maven_phase_no_deploy">Ba a tallafawa tura zuwa wurin ajiya mai nisa. Yi amfani da shigarwa don ma\'ajiyar gida.</string>
     <string name="settings_native_section">Lambar asali (JNI)</string>
@@ -1749,7 +1730,6 @@ GitLab da Bitbucket URLs suna aiki iri ɗaya.</string>
     <string name="semantic_ready">Tambayi game da aikin a cikin kalmomin ku.</string>
     <string name="semantic_reading">Karatun aikin…</string>
     <string name="semantic_asking">Tambaya game da fayilolin %1$d…</string>
-    <string name="semantic_no_key">Saita maɓallin Gemini API a cikin saituna don amfani da binciken bincike.</string>
     <string name="semantic_no_project">Bude aiki tukuna</string>
     <string name="semantic_empty_project">Babu tushen Java ko Kotlin da aka samu anan</string>
     <string name="semantic_no_match">Babu wani abu a cikin wannan aikin da ya dace da haka.</string>

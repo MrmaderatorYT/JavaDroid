@@ -70,18 +70,17 @@
             android:layout_marginBottom="4dp" />
 
         <TextView
-            android:id="@+id/sidebarMaterials"
+            android:id="@+id/sidebarLearn"
             android:layout_width="match_parent"
             android:layout_height="36dp"
-            android:visibility="gone"
             android:gravity="center_vertical"
             android:paddingStart="12dp"
-            android:text="@string/welcome_sidebar_materials"
+            android:text="@string/welcome_sidebar_learn"
             android:textSize="12sp"
             android:background="?attr/selectableItemBackground"
             android:clickable="true"
             android:focusable="true"
-            android:contentDescription="@string/a11y_welcome_materials_tab"
+            android:contentDescription="@string/welcome_sidebar_learn"
             android:layout_marginBottom="4dp" />
         <TextView
             android:id="@+id/sidebarCredits"
@@ -101,6 +100,14 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/btnSupport"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:text="@string/support_project"
+            android:textSize="12sp" />
 
         <!-- Settings Icon at Bottom -->
         <ImageView

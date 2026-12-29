@@ -383,8 +383,9 @@ public final class ProfilerPanelManager {
                 callback.runOnUiThread(() -> callback.appendConsole("   " + activity.getString(R.string.label_analyzing), theme.textDim));
                 callback.runOnUiThread(() -> startLiveRefresh());
 
-                ProjectCompiler.debugRunDex(
-                        activity, fqClassName, dexDir, cacheDir, null,
+                com.ccs.javadroid.tools.compilers.DexRunner.runDexMain(activity,
+                        com.ccs.javadroid.tools.compilers.NativeBuildHelper.findLatestJniLibsDir(activity),
+                        dexDir, fqClassName,
                         new ProjectCompiler.Callback() {
                             @Override public void onProgress(String msg) {}
                             @Override

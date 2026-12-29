@@ -85,7 +85,7 @@ public final class SearchableMenuController {
             {resStr("menu_uml_diagram", "UML Class Diagram Generator"), "uml_generator"},
             {resStr("local_history_title", "Local History"), "local_history"},
             {resStr("zen_mode_menu", "Zen Mode (Fullscreen)"), "zen_mode"},
-            {resStr("run_config_title", "Program Arguments"), "run_config"},
+            {resStr("run_configurations", "Run Configurations"), "run_config"},
             {resStr("refactor_menu_organize_imports", "Organize Imports"), "organize_imports"},
             {resStr("semantic_search_title", "Semantic Search (AI)"), "semantic_search"},
             {resStr("menu_project_structure", "Project Structure"), "project_structure"}

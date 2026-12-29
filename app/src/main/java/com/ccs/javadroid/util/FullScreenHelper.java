@@ -3,6 +3,7 @@ package com.ccs.javadroid.util;
 import android.app.Activity;
 import android.os.Build;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -28,6 +29,7 @@ public final class FullScreenHelper {
                     ctrl.setSystemBarsBehavior(
                             WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 }
+                keepClearOfCaption(activity);
                 // API 35+: edge-to-edge is enforced — ensure content draws behind system bars
                 if (Build.VERSION.SDK_INT >= 35) {
                     window.setDecorFitsSystemWindows(false);
@@ -45,6 +47,27 @@ public final class FullScreenHelper {
 
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } catch (Exception ignored) {}
+    }
+
+    /**
+     * Moves the content below the title bar the system draws on a window of its
+     * own, in desktop and freeform mode. Unlike the bars of the screen it cannot
+     * be hidden, and it lay over the toolbar.
+     */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    private static void keepClearOfCaption(Activity activity) {
+        activity.getWindow().getDecorView().setOnApplyWindowInsetsListener((decor, insets) -> {
+            View content = activity.findViewById(android.R.id.content);
+            if (content != null && content.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) content.getLayoutParams();
+                int top = insets.getInsets(WindowInsets.Type.captionBar()).top;
+                if (params.topMargin != top) {
+                    params.topMargin = top;
+                    content.setLayoutParams(params);
+                }
+            }
+            return decor.onApplyWindowInsets(insets);
+        });
     }
 
     /**

@@ -214,13 +214,20 @@ public class WelcomeActivity extends AppCompatActivity {
             sidebarProjects.setBackground(gd);
             sidebarProjects.setTextColor(Color.WHITE);
         }
-        TextView sidebarMaterials = findViewById(R.id.sidebarMaterials);
-        if (sidebarMaterials != null) sidebarMaterials.setTextColor(theme.textDim);
+        TextView sidebarLearn = findViewById(R.id.sidebarLearn);
+        if (sidebarLearn != null) sidebarLearn.setTextColor(theme.textDim);
         TextView sidebarCredits = findViewById(R.id.sidebarCredits);
         if (sidebarCredits != null) sidebarCredits.setTextColor(theme.textDim);
 
         android.widget.ImageView sidebarSettings = findViewById(R.id.sidebarSettings);
         if (sidebarSettings != null) sidebarSettings.setColorFilter(theme.textDim);
+
+        TextView btnSupport = findViewById(R.id.btnSupport);
+        if (btnSupport != null) {
+            // In the sidebar in landscape, under the list of projects in portrait.
+            boolean inSidebar = btnSupport.getParent() == sidebarLayout;
+            SupportButton.setUp(this, btnSupport, theme, inSidebar ? theme.toolbar : theme.bg);
+        }
 
         // Empty state
         TextView tvEmptyTitle = findViewById(R.id.tvEmptyTitle);
@@ -312,6 +319,12 @@ public class WelcomeActivity extends AppCompatActivity {
         btnNewProject.setOnClickListener(v -> NewProjectActivity.launchForResult(this, REQ_NEW_PROJECT));
         btnOpenProject.setOnClickListener(v -> showOpenProjectMenu(btnOpenProject));
         btnCloneRepo.setOnClickListener(v -> showCloneRepoDialog());
+
+        View sidebarLearn = findViewById(R.id.sidebarLearn);
+        if (sidebarLearn != null) {
+            sidebarLearn.setOnClickListener(v ->
+                    startActivity(new Intent(this, LearnActivity.class)));
+        }
 
         View sidebarCredits = findViewById(R.id.sidebarCredits);
         if (sidebarCredits != null) {

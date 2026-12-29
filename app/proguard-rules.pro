@@ -30,6 +30,9 @@
 }
 -keep class com.ccs.javadroid.tools.compilers.NativeCompiler { *; }
 -keep class com.ccs.javadroid.javase.JavaSeNativeLauncher { *; }
+# LessonConsole finds where a lesson's stack trace leaves the program and enters
+# the app by this class's name.
+-keepnames class com.ccs.javadroid.tools.compilers.DexRunner
 
 # ── Names the app looks up as strings ────────────────────────────────────────
 #
@@ -166,3 +169,9 @@
 -dontwarn javaslang.**
 -dontwarn com.google.errorprone.**
 -dontwarn org.apache.commons.lang3.**
+
+# The debugger writes calls to these into the user's own classes by name.
+-keep class com.ccs.javadroid.debug.DebugBridge {
+    public static *;
+}
+-keepnames class com.ccs.javadroid.debug.DebugBridge

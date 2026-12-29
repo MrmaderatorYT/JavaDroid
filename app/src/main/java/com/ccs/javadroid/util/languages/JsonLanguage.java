@@ -1,5 +1,6 @@
 package com.ccs.javadroid.util.languages;
 
+import com.ccs.javadroid.util.SyntaxSlot;
 import android.os.Bundle;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -110,7 +111,7 @@ public class JsonLanguage implements Language {
             int len = text.length();
 
             long styleNormal = TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL);
-            long styleKey = TextStyle.makeStyle(EditorColorScheme.IDENTIFIER_NAME, 0, false, false, false); // JSON Key
+            long styleKey = TextStyle.makeStyle(SyntaxSlot.KEY.colorId, 0, false, false, false); // JSON Key
             long styleLiteral = TextStyle.makeStyle(EditorColorScheme.LITERAL); // JSON String Value / Number
             long styleKeyword = TextStyle.makeStyle(EditorColorScheme.KEYWORD, 0, true, false, false); // true, false, null
             long styleOperator = TextStyle.makeStyle(EditorColorScheme.OPERATOR); // {}, [], :, ,
@@ -183,7 +184,7 @@ public class JsonLanguage implements Language {
                 }
 
                 if (Character.isDigit(c) || c == '-') {
-                    builder.addIfNeeded(line, col, styleLiteral);
+                    builder.addIfNeeded(line, col, TextStyle.makeStyle(SyntaxSlot.NUMBER.colorId));
                     i++;
                     while (i < len && (Character.isDigit(text.charAt(i)) || text.charAt(i) == '.' 
                             || text.charAt(i) == 'e' || text.charAt(i) == 'E' || text.charAt(i) == '+' || text.charAt(i) == '-')) {

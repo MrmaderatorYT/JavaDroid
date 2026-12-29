@@ -89,7 +89,7 @@ public final class JavaSeRunnerService extends Service {
         // reply leave first, then discard this helper process; the editor lives on.
         new Thread(() -> {
             try {
-                Thread.sleep(500);
+                Thread.sleep(100);
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
             }

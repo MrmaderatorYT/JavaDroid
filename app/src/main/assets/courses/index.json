@@ -1,6 +1,1563 @@
 {
-  "version": 1,
+  "version": 2,
   "courses": [
+    {
+      "id": "java",
+      "format": "markdown",
+      "title": {
+        "uk": "Java Core: від нуля до JVM",
+        "en": "Java Core: from zero to the JVM"
+      },
+      "description": {
+        "uk": "Повний курс Java, який читається як книжка: від першої програми та IEEE 754 до моделі пам'яті, асинхронності й мережі. Кожен приклад можна запустити просто тут.",
+        "en": "A complete Java course that reads like a book: from your first program and IEEE 754 to the memory model, async code and networking. Every example runs right here."
+      },
+      "chapters": [
+        {
+          "part": {
+            "uk": "Частина I. Основи мови",
+            "en": "Part I. The language"
+          },
+          "title": {
+            "uk": "Знайомство з Java",
+            "en": "Getting to know Java"
+          },
+          "summary": {
+            "uk": "Звідки взялася Java, що стається між текстом програми та процесором і як читати помилки.",
+            "en": "Where Java comes from, what happens between source text and the CPU, and how to read errors."
+          },
+          "lessons": [
+            {
+              "id": "intro-what-is-java",
+              "title": {
+                "uk": "Що таке Java і навіщо її вчити",
+                "en": "What Java is and why learn it"
+              }
+            },
+            {
+              "id": "intro-how-java-runs",
+              "title": {
+                "uk": "Від тексту до процесора: JDK, JVM, байткод",
+                "en": "From source to CPU: JDK, JVM, bytecode"
+              }
+            },
+            {
+              "id": "intro-first-program",
+              "title": {
+                "uk": "Перша програма до останнього символу",
+                "en": "Your first program, down to the last character"
+              }
+            },
+            {
+              "id": "intro-syntax-and-errors",
+              "title": {
+                "uk": "Синтаксис, стиль і читання помилок компілятора",
+                "en": "Syntax, style and reading compiler errors"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Типи даних і змінні",
+            "en": "Types and variables"
+          },
+          "summary": {
+            "uk": "Біти, з яких складаються числа й символи: цілі, IEEE 754, Unicode і перетворення між ними.",
+            "en": "The bits behind numbers and characters: integers, IEEE 754, Unicode and conversions."
+          },
+          "lessons": [
+            {
+              "id": "types-variables",
+              "title": {
+                "uk": "Змінні: оголошення, область видимості, final і var",
+                "en": "Variables: declaration, scope, final and var"
+              }
+            },
+            {
+              "id": "types-integers",
+              "title": {
+                "uk": "Цілі числа: доповняльний код і переповнення",
+                "en": "Integers: two's complement and overflow"
+              }
+            },
+            {
+              "id": "types-ieee754-layout",
+              "title": {
+                "uk": "IEEE 754, частина 1: як дріб живе в 64 бітах",
+                "en": "IEEE 754, part 1: how a fraction lives in 64 bits"
+              }
+            },
+            {
+              "id": "types-ieee754-behaviour",
+              "title": {
+                "uk": "IEEE 754, частина 2: округлення, NaN і нескінченності",
+                "en": "IEEE 754, part 2: rounding, NaN and infinities"
+              }
+            },
+            {
+              "id": "types-char-unicode",
+              "title": {
+                "uk": "char, Unicode та емодзі",
+                "en": "char, Unicode and emoji"
+              }
+            },
+            {
+              "id": "types-conversions",
+              "title": {
+                "uk": "boolean і перетворення типів",
+                "en": "boolean and type conversions"
+              }
+            },
+            {
+              "id": "types-bignumbers",
+              "title": {
+                "uk": "BigInteger і BigDecimal: коли потрібна точність",
+                "en": "BigInteger and BigDecimal: when precision matters"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Оператори",
+            "en": "Operators"
+          },
+          "summary": {
+            "uk": "Арифметика, логіка, тернарний оператор і побітова магія.",
+            "en": "Arithmetic, logic, the ternary operator and bit magic."
+          },
+          "lessons": [
+            {
+              "id": "ops-arithmetic",
+              "title": {
+                "uk": "Арифметика, пріоритет і порядок обчислення",
+                "en": "Arithmetic, precedence and evaluation order"
+              }
+            },
+            {
+              "id": "ops-logic",
+              "title": {
+                "uk": "Порівняння й логіка",
+                "en": "Comparison and logic"
+              }
+            },
+            {
+              "id": "ops-ternary",
+              "title": {
+                "uk": "Тернарний оператор до дна",
+                "en": "The ternary operator, all the way down"
+              }
+            },
+            {
+              "id": "ops-bitwise",
+              "title": {
+                "uk": "Побітові оператори та зсуви",
+                "en": "Bitwise operators and shifts"
+              }
+            },
+            {
+              "id": "ops-bit-tricks",
+              "title": {
+                "uk": "Бітові маски, прапорці та пакування",
+                "en": "Bit masks, flags and packing"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Керування потоком",
+            "en": "Control flow"
+          },
+          "summary": {
+            "uk": "Розгалуження, switch старий і новий, цикли та їхні пастки.",
+            "en": "Branching, old and new switch, loops and their traps."
+          },
+          "lessons": [
+            {
+              "id": "flow-if",
+              "title": {
+                "uk": "if, else і чисті умови",
+                "en": "if, else and clean conditions"
+              }
+            },
+            {
+              "id": "flow-switch",
+              "title": {
+                "uk": "switch: від fall-through до виразів",
+                "en": "switch: from fall-through to expressions"
+              }
+            },
+            {
+              "id": "flow-loops",
+              "title": {
+                "uk": "Цикли while, do-while, for і for-each",
+                "en": "while, do-while, for and for-each loops"
+              }
+            },
+            {
+              "id": "flow-jumps",
+              "title": {
+                "uk": "break, continue, мітки та return",
+                "en": "break, continue, labels and return"
+              }
+            },
+            {
+              "id": "flow-project",
+              "title": {
+                "uk": "Практика: FizzBuzz, прості числа, гра «Вгадай число»",
+                "en": "Practice: FizzBuzz, primes and Guess the Number"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Масиви та рядки",
+            "en": "Arrays and strings"
+          },
+          "summary": {
+            "uk": "Перші структури даних: масиви в пам'яті, незмінні рядки, форматування та регулярні вирази.",
+            "en": "First data structures: arrays in memory, immutable strings, formatting and regex."
+          },
+          "lessons": [
+            {
+              "id": "arrays-basics",
+              "title": {
+                "uk": "Масиви: суцільний шматок пам'яті",
+                "en": "Arrays: one contiguous piece of memory"
+              }
+            },
+            {
+              "id": "arrays-multidimensional",
+              "title": {
+                "uk": "Багатовимірні масиви та кеш процесора",
+                "en": "Multidimensional arrays and the CPU cache"
+              }
+            },
+            {
+              "id": "arrays-utilities",
+              "title": {
+                "uk": "Клас Arrays: сортування, пошук, порівняння",
+                "en": "The Arrays class: sorting, searching, comparing"
+              }
+            },
+            {
+              "id": "strings-immutability",
+              "title": {
+                "uk": "String: незмінність і пул рядків",
+                "en": "String: immutability and the string pool"
+              }
+            },
+            {
+              "id": "strings-builder",
+              "title": {
+                "uk": "StringBuilder і ціна конкатенації",
+                "en": "StringBuilder and the cost of concatenation"
+              }
+            },
+            {
+              "id": "strings-formatting",
+              "title": {
+                "uk": "Форматування, текстові блоки та локалі",
+                "en": "Formatting, text blocks and locales"
+              }
+            },
+            {
+              "id": "strings-regex",
+              "title": {
+                "uk": "Регулярні вирази",
+                "en": "Regular expressions"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Методи та пам'ять",
+            "en": "Methods and memory"
+          },
+          "summary": {
+            "uk": "Методи, перевантаження, рекурсія, стек і купа.",
+            "en": "Methods, overloading, recursion, stack and heap."
+          },
+          "lessons": [
+            {
+              "id": "methods-basics",
+              "title": {
+                "uk": "Методи: сигнатура, параметри, return",
+                "en": "Methods: signature, parameters, return"
+              }
+            },
+            {
+              "id": "methods-pass-by-value",
+              "title": {
+                "uk": "Передача за значенням: головний міф Java",
+                "en": "Pass by value: Java's biggest myth"
+              }
+            },
+            {
+              "id": "methods-overloading",
+              "title": {
+                "uk": "Перевантаження та varargs",
+                "en": "Overloading and varargs"
+              }
+            },
+            {
+              "id": "methods-recursion",
+              "title": {
+                "uk": "Рекурсія та стек викликів",
+                "en": "Recursion and the call stack"
+              }
+            },
+            {
+              "id": "methods-stack-heap",
+              "title": {
+                "uk": "Стек і купа: де живуть дані",
+                "en": "Stack and heap: where data lives"
+              }
+            },
+            {
+              "id": "methods-project",
+              "title": {
+                "uk": "Проєкт: калькулятор виразів",
+                "en": "Project: an expression calculator"
+              }
+            }
+          ]
+        },
+        {
+          "part": {
+            "uk": "Частина II. Об'єктно-орієнтоване програмування",
+            "en": "Part II. Object-oriented programming"
+          },
+          "title": {
+            "uk": "Класи та об'єкти",
+            "en": "Classes and objects"
+          },
+          "summary": {
+            "uk": "Стан і поведінка разом: конструктори, ініціалізація, static, інкапсуляція.",
+            "en": "State and behaviour together: constructors, initialisation, static, encapsulation."
+          },
+          "lessons": [
+            {
+              "id": "classes-first",
+              "title": {
+                "uk": "Перший клас: поля, методи, this",
+                "en": "Your first class: fields, methods, this"
+              }
+            },
+            {
+              "id": "classes-constructors",
+              "title": {
+                "uk": "Конструктори",
+                "en": "Constructors"
+              }
+            },
+            {
+              "id": "classes-init-order",
+              "title": {
+                "uk": "Порядок ініціалізації",
+                "en": "Initialisation order"
+              }
+            },
+            {
+              "id": "classes-static",
+              "title": {
+                "uk": "static: те, що належить класу",
+                "en": "static: what belongs to the class"
+              }
+            },
+            {
+              "id": "classes-encapsulation",
+              "title": {
+                "uk": "Інкапсуляція, пакети та модифікатори доступу",
+                "en": "Encapsulation, packages and access modifiers"
+              }
+            },
+            {
+              "id": "classes-immutability",
+              "title": {
+                "uk": "Незмінні об'єкти",
+                "en": "Immutable objects"
+              }
+            },
+            {
+              "id": "classes-nested",
+              "title": {
+                "uk": "Вкладені, внутрішні, локальні та анонімні класи",
+                "en": "Nested, inner, local and anonymous classes"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Успадкування та поліморфізм",
+            "en": "Inheritance and polymorphism"
+          },
+          "summary": {
+            "uk": "Динамічний виклик, абстракції, інтерфейси та чому композиція часто краща.",
+            "en": "Dynamic dispatch, abstraction, interfaces and why composition is often better."
+          },
+          "lessons": [
+            {
+              "id": "inheritance-extends",
+              "title": {
+                "uk": "extends і super",
+                "en": "extends and super"
+              }
+            },
+            {
+              "id": "inheritance-polymorphism",
+              "title": {
+                "uk": "Поліморфізм і динамічний виклик",
+                "en": "Polymorphism and dynamic dispatch"
+              }
+            },
+            {
+              "id": "inheritance-abstract",
+              "title": {
+                "uk": "Абстрактні класи та шаблонний метод",
+                "en": "Abstract classes and the template method"
+              }
+            },
+            {
+              "id": "inheritance-interfaces",
+              "title": {
+                "uk": "Інтерфейси: контракти, default, static, private",
+                "en": "Interfaces: contracts, default, static, private"
+              }
+            },
+            {
+              "id": "inheritance-composition",
+              "title": {
+                "uk": "Композиція проти успадкування",
+                "en": "Composition over inheritance"
+              }
+            },
+            {
+              "id": "inheritance-sealed",
+              "title": {
+                "uk": "sealed-ієрархії",
+                "en": "Sealed hierarchies"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Контракт об'єкта",
+            "en": "The object contract"
+          },
+          "summary": {
+            "uk": "equals, hashCode, порівняння, обгортки та записи.",
+            "en": "equals, hashCode, comparison, wrappers and records."
+          },
+          "lessons": [
+            {
+              "id": "object-equals-hashcode",
+              "title": {
+                "uk": "equals і hashCode",
+                "en": "equals and hashCode"
+              }
+            },
+            {
+              "id": "object-tostring-clone",
+              "title": {
+                "uk": "toString, копіювання та clone",
+                "en": "toString, copying and clone"
+              }
+            },
+            {
+              "id": "object-comparable",
+              "title": {
+                "uk": "Comparable і Comparator",
+                "en": "Comparable and Comparator"
+              }
+            },
+            {
+              "id": "object-wrappers",
+              "title": {
+                "uk": "Класи-обгортки та автопакування",
+                "en": "Wrapper classes and autoboxing"
+              }
+            },
+            {
+              "id": "object-records",
+              "title": {
+                "uk": "record: дані без церемоній",
+                "en": "Records: data without ceremony"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Enum: більше, ніж константи",
+            "en": "Enums: more than constants"
+          },
+          "summary": {
+            "uk": "Переліки з полями, конструкторами, поведінкою та скінченні автомати.",
+            "en": "Enums with fields, constructors, behaviour and state machines."
+          },
+          "lessons": [
+            {
+              "id": "enum-basics",
+              "title": {
+                "uk": "Що таке enum і чому не int",
+                "en": "What an enum is and why not int"
+              }
+            },
+            {
+              "id": "enum-parameters",
+              "title": {
+                "uk": "Enum з параметрами: поля й конструктор",
+                "en": "Enums with parameters: fields and a constructor"
+              }
+            },
+            {
+              "id": "enum-behaviour",
+              "title": {
+                "uk": "Поведінка в enum: власні тіла й інтерфейси",
+                "en": "Behaviour in enums: constant bodies and interfaces"
+              }
+            },
+            {
+              "id": "enum-collections",
+              "title": {
+                "uk": "EnumSet, EnumMap і будова enum зсередини",
+                "en": "EnumSet, EnumMap and enum internals"
+              }
+            },
+            {
+              "id": "enum-state-machine",
+              "title": {
+                "uk": "Проєкт: скінченний автомат замовлення",
+                "en": "Project: an order state machine"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Зіставлення зі зразком",
+            "en": "Pattern matching"
+          },
+          "summary": {
+            "uk": "Сучасна Java: зразки в instanceof і switch та алгебраїчні типи даних.",
+            "en": "Modern Java: patterns in instanceof and switch, and algebraic data types."
+          },
+          "lessons": [
+            {
+              "id": "patterns-instanceof",
+              "title": {
+                "uk": "instanceof зі зразком",
+                "en": "Pattern matching for instanceof"
+              }
+            },
+            {
+              "id": "patterns-switch",
+              "title": {
+                "uk": "switch зі зразками",
+                "en": "Pattern matching for switch"
+              }
+            },
+            {
+              "id": "patterns-records",
+              "title": {
+                "uk": "Зразки записів і деструктуризація",
+                "en": "Record patterns and destructuring"
+              }
+            },
+            {
+              "id": "patterns-adt",
+              "title": {
+                "uk": "Проєкт: дерево виразів на sealed і record",
+                "en": "Project: an expression tree with sealed and records"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Узагальнення (generics)",
+            "en": "Generics"
+          },
+          "summary": {
+            "uk": "Параметри типів, обмеження, маски PECS і стирання.",
+            "en": "Type parameters, bounds, PECS wildcards and erasure."
+          },
+          "lessons": [
+            {
+              "id": "generics-why",
+              "title": {
+                "uk": "Навіщо потрібні generics",
+                "en": "Why generics exist"
+              }
+            },
+            {
+              "id": "generics-methods-bounds",
+              "title": {
+                "uk": "Узагальнені методи та обмеження",
+                "en": "Generic methods and bounds"
+              }
+            },
+            {
+              "id": "generics-wildcards",
+              "title": {
+                "uk": "Маски ? extends і ? super (PECS)",
+                "en": "Wildcards ? extends and ? super (PECS)"
+              }
+            },
+            {
+              "id": "generics-erasure",
+              "title": {
+                "uk": "Стирання типів і його наслідки",
+                "en": "Type erasure and its consequences"
+              }
+            },
+            {
+              "id": "generics-project",
+              "title": {
+                "uk": "Проєкт: власні Stack, LinkedList та Pair",
+                "en": "Project: your own Stack, LinkedList and Pair"
+              }
+            }
+          ]
+        },
+        {
+          "part": {
+            "uk": "Частина III. Коли щось іде не так",
+            "en": "Part III. When things go wrong"
+          },
+          "title": {
+            "uk": "Винятки",
+            "en": "Exceptions"
+          },
+          "summary": {
+            "uk": "Механізм винятків, ланцюги причин, ресурси та глобальні обробники.",
+            "en": "The exception mechanism, cause chains, resources and global handlers."
+          },
+          "lessons": [
+            {
+              "id": "exceptions-idea",
+              "title": {
+                "uk": "Що таке виняток: розкручування стеку",
+                "en": "What an exception is: unwinding the stack"
+              }
+            },
+            {
+              "id": "exceptions-hierarchy",
+              "title": {
+                "uk": "Ієрархія: Throwable, Error, checked і unchecked",
+                "en": "The hierarchy: Throwable, Error, checked and unchecked"
+              }
+            },
+            {
+              "id": "exceptions-try-catch",
+              "title": {
+                "uk": "try, catch, finally",
+                "en": "try, catch, finally"
+              }
+            },
+            {
+              "id": "exceptions-throw-custom",
+              "title": {
+                "uk": "throw, throws і власні винятки",
+                "en": "throw, throws and custom exceptions"
+              }
+            },
+            {
+              "id": "exceptions-resources",
+              "title": {
+                "uk": "try-with-resources і пригнічені винятки",
+                "en": "try-with-resources and suppressed exceptions"
+              }
+            },
+            {
+              "id": "exceptions-chaining",
+              "title": {
+                "uk": "Ланцюги причин і читання stack trace",
+                "en": "Cause chains and reading stack traces"
+              }
+            },
+            {
+              "id": "exceptions-handlers",
+              "title": {
+                "uk": "Обробники: UncaughtExceptionHandler і межі застосунку",
+                "en": "Handlers: UncaughtExceptionHandler and application boundaries"
+              }
+            },
+            {
+              "id": "exceptions-practices",
+              "title": {
+                "uk": "Мистецтво обробки помилок",
+                "en": "The craft of error handling"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Error: коли гине сама JVM",
+            "en": "Errors: when the JVM itself fails"
+          },
+          "summary": {
+            "uk": "StackOverflowError, OutOfMemoryError, помилки завантаження класів і assert.",
+            "en": "StackOverflowError, OutOfMemoryError, class loading errors and assert."
+          },
+          "lessons": [
+            {
+              "id": "errors-what",
+              "title": {
+                "uk": "Що таке Error і чому його майже не ловлять",
+                "en": "What an Error is and why you rarely catch it"
+              }
+            },
+            {
+              "id": "errors-stackoverflow",
+              "title": {
+                "uk": "StackOverflowError зсередини",
+                "en": "Inside StackOverflowError"
+              }
+            },
+            {
+              "id": "errors-oom",
+              "title": {
+                "uk": "OutOfMemoryError: види й причини",
+                "en": "OutOfMemoryError: kinds and causes"
+              }
+            },
+            {
+              "id": "errors-oom-handling",
+              "title": {
+                "uk": "Як пережити OutOfMemoryError",
+                "en": "Surviving OutOfMemoryError"
+              }
+            },
+            {
+              "id": "errors-linkage",
+              "title": {
+                "uk": "Помилки завантаження та зв'язування класів",
+                "en": "Class loading and linkage errors"
+              }
+            },
+            {
+              "id": "errors-assert",
+              "title": {
+                "uk": "assert і захисне програмування",
+                "en": "assert and defensive programming"
+              }
+            }
+          ]
+        },
+        {
+          "part": {
+            "uk": "Частина IV. Стандартна бібліотека",
+            "en": "Part IV. The standard library"
+          },
+          "title": {
+            "uk": "Колекції",
+            "en": "Collections"
+          },
+          "summary": {
+            "uk": "Списки, мапи, множини та черги — і як вони влаштовані всередині.",
+            "en": "Lists, maps, sets and queues, and how they work inside."
+          },
+          "lessons": [
+            {
+              "id": "collections-overview",
+              "title": {
+                "uk": "Карта колекцій та ітератори",
+                "en": "The collections map and iterators"
+              }
+            },
+            {
+              "id": "collections-arraylist",
+              "title": {
+                "uk": "ArrayList зсередини",
+                "en": "Inside ArrayList"
+              }
+            },
+            {
+              "id": "collections-linked-deque",
+              "title": {
+                "uk": "LinkedList, ArrayDeque і стек",
+                "en": "LinkedList, ArrayDeque and the stack"
+              }
+            },
+            {
+              "id": "collections-hashmap",
+              "title": {
+                "uk": "HashMap зсередини",
+                "en": "Inside HashMap"
+              }
+            },
+            {
+              "id": "collections-ordered-maps",
+              "title": {
+                "uk": "LinkedHashMap, TreeMap і власний LRU-кеш",
+                "en": "LinkedHashMap, TreeMap and an LRU cache"
+              }
+            },
+            {
+              "id": "collections-sets",
+              "title": {
+                "uk": "Множини",
+                "en": "Sets"
+              }
+            },
+            {
+              "id": "collections-priority-queue",
+              "title": {
+                "uk": "PriorityQueue і купа",
+                "en": "PriorityQueue and the heap"
+              }
+            },
+            {
+              "id": "collections-immutable",
+              "title": {
+                "uk": "Незмінні колекції, види та Collections",
+                "en": "Immutable collections, views and Collections"
+              }
+            },
+            {
+              "id": "collections-choosing",
+              "title": {
+                "uk": "Як обрати колекцію: Big O на практиці",
+                "en": "Choosing a collection: Big O in practice"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Лямбди та функціональні інтерфейси",
+            "en": "Lambdas and functional interfaces"
+          },
+          "summary": {
+            "uk": "Функції як значення: лямбди, посилання на методи, замикання та Optional.",
+            "en": "Functions as values: lambdas, method references, closures and Optional."
+          },
+          "lessons": [
+            {
+              "id": "lambda-basics",
+              "title": {
+                "uk": "Від анонімного класу до лямбди",
+                "en": "From anonymous class to lambda"
+              }
+            },
+            {
+              "id": "lambda-functional-interfaces",
+              "title": {
+                "uk": "Function, Predicate, Supplier, Consumer",
+                "en": "Function, Predicate, Supplier, Consumer"
+              }
+            },
+            {
+              "id": "lambda-method-refs",
+              "title": {
+                "uk": "Посилання на методи",
+                "en": "Method references"
+              }
+            },
+            {
+              "id": "lambda-closures",
+              "title": {
+                "uk": "Замикання та effectively final",
+                "en": "Closures and effectively final"
+              }
+            },
+            {
+              "id": "lambda-optional",
+              "title": {
+                "uk": "Optional: чесна відсутність",
+                "en": "Optional: honest absence"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Stream API",
+            "en": "Stream API"
+          },
+          "summary": {
+            "uk": "Конвеєри обробки даних: ліниві операції, колектори, паралелізм.",
+            "en": "Data pipelines: lazy operations, collectors, parallelism."
+          },
+          "lessons": [
+            {
+              "id": "streams-pipeline",
+              "title": {
+                "uk": "Конвеєр: джерело, проміжні, термінальна",
+                "en": "The pipeline: source, intermediate, terminal"
+              }
+            },
+            {
+              "id": "streams-intermediate",
+              "title": {
+                "uk": "Проміжні операції",
+                "en": "Intermediate operations"
+              }
+            },
+            {
+              "id": "streams-reduce",
+              "title": {
+                "uk": "Термінальні операції та reduce",
+                "en": "Terminal operations and reduce"
+              }
+            },
+            {
+              "id": "streams-collectors",
+              "title": {
+                "uk": "Колектори та groupingBy",
+                "en": "Collectors and groupingBy"
+              }
+            },
+            {
+              "id": "streams-primitive",
+              "title": {
+                "uk": "Примітивні потоки та статистика",
+                "en": "Primitive streams and statistics"
+              }
+            },
+            {
+              "id": "streams-parallel",
+              "title": {
+                "uk": "Паралельні потоки",
+                "en": "Parallel streams"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Дата й час",
+            "en": "Date and time"
+          },
+          "summary": {
+            "uk": "java.time: миті, календар, часові пояси та форматування.",
+            "en": "java.time: instants, calendars, time zones and formatting."
+          },
+          "lessons": [
+            {
+              "id": "time-local",
+              "title": {
+                "uk": "LocalDate, LocalTime, LocalDateTime",
+                "en": "LocalDate, LocalTime, LocalDateTime"
+              }
+            },
+            {
+              "id": "time-zones",
+              "title": {
+                "uk": "Instant, ZonedDateTime і часові пояси",
+                "en": "Instant, ZonedDateTime and time zones"
+              }
+            },
+            {
+              "id": "time-duration-format",
+              "title": {
+                "uk": "Duration, Period та форматування",
+                "en": "Duration, Period and formatting"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Ввід і вивід",
+            "en": "Input and output"
+          },
+          "summary": {
+            "uk": "Байти, символи, файли, буфери NIO та серіалізація.",
+            "en": "Bytes, characters, files, NIO buffers and serialization."
+          },
+          "lessons": [
+            {
+              "id": "io-byte-streams",
+              "title": {
+                "uk": "Потоки байтів",
+                "en": "Byte streams"
+              }
+            },
+            {
+              "id": "io-char-streams",
+              "title": {
+                "uk": "Символи та кодування",
+                "en": "Characters and encodings"
+              }
+            },
+            {
+              "id": "io-buffering",
+              "title": {
+                "uk": "Буферизація і ціна системного виклику",
+                "en": "Buffering and the cost of a system call"
+              }
+            },
+            {
+              "id": "io-files",
+              "title": {
+                "uk": "Path і Files",
+                "en": "Path and Files"
+              }
+            },
+            {
+              "id": "io-nio",
+              "title": {
+                "uk": "NIO: буфери та канали",
+                "en": "NIO: buffers and channels"
+              }
+            },
+            {
+              "id": "io-serialization",
+              "title": {
+                "uk": "Серіалізація та її небезпеки",
+                "en": "Serialization and its dangers"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Мережа та трафік",
+            "en": "Networking and traffic"
+          },
+          "summary": {
+            "uk": "Від сокета до HTTP/2: протоколи, таймаути, TLS і підрахунок трафіку.",
+            "en": "From sockets to HTTP/2: protocols, timeouts, TLS and traffic accounting."
+          },
+          "lessons": [
+            {
+              "id": "net-basics",
+              "title": {
+                "uk": "Як влаштована мережа: IP, порти, TCP і UDP",
+                "en": "How the network works: IP, ports, TCP and UDP"
+              }
+            },
+            {
+              "id": "net-tcp",
+              "title": {
+                "uk": "TCP-клієнт і сервер на сокетах",
+                "en": "TCP client and server with sockets"
+              }
+            },
+            {
+              "id": "net-protocols",
+              "title": {
+                "uk": "Протокол, кадрування та таймаути",
+                "en": "Protocols, framing and timeouts"
+              }
+            },
+            {
+              "id": "net-udp",
+              "title": {
+                "uk": "UDP і датаграми",
+                "en": "UDP and datagrams"
+              }
+            },
+            {
+              "id": "net-http-by-hand",
+              "title": {
+                "uk": "HTTP власними руками",
+                "en": "HTTP by hand"
+              }
+            },
+            {
+              "id": "net-http-client",
+              "title": {
+                "uk": "HttpClient: запити, відповіді, асинхронність",
+                "en": "HttpClient: requests, responses, async"
+              }
+            },
+            {
+              "id": "net-traffic",
+              "title": {
+                "uk": "Трафік: підрахунок, стискання, обмеження",
+                "en": "Traffic: counting, compression, throttling"
+              }
+            },
+            {
+              "id": "net-tls",
+              "title": {
+                "uk": "TLS, сертифікати та безпека з'єднання",
+                "en": "TLS, certificates and connection security"
+              }
+            },
+            {
+              "id": "net-nio-selector",
+              "title": {
+                "uk": "Неблокувальний ввід-вивід: Selector",
+                "en": "Non-blocking I/O: Selector"
+              }
+            },
+            {
+              "id": "net-project-chat",
+              "title": {
+                "uk": "Проєкт: чат-сервер",
+                "en": "Project: a chat server"
+              }
+            }
+          ]
+        },
+        {
+          "part": {
+            "uk": "Частина V. Багатопотоковість",
+            "en": "Part V. Concurrency"
+          },
+          "title": {
+            "uk": "Потоки",
+            "en": "Threads"
+          },
+          "summary": {
+            "uk": "Процеси, потоки, їхнє життя, переривання та віртуальні потоки.",
+            "en": "Processes, threads, their life cycle, interruption and virtual threads."
+          },
+          "lessons": [
+            {
+              "id": "threads-why",
+              "title": {
+                "uk": "Процеси, потоки та планувальник",
+                "en": "Processes, threads and the scheduler"
+              }
+            },
+            {
+              "id": "threads-create",
+              "title": {
+                "uk": "Thread, Runnable і start()",
+                "en": "Thread, Runnable and start()"
+              }
+            },
+            {
+              "id": "threads-lifecycle",
+              "title": {
+                "uk": "Життєвий цикл потоку",
+                "en": "The thread life cycle"
+              }
+            },
+            {
+              "id": "threads-interrupt",
+              "title": {
+                "uk": "Переривання: як ввічливо зупинити потік",
+                "en": "Interruption: stopping a thread politely"
+              }
+            },
+            {
+              "id": "threads-kinds",
+              "title": {
+                "uk": "Види потоків: daemon, пріоритети, ThreadLocal",
+                "en": "Kinds of threads: daemon, priorities, ThreadLocal"
+              }
+            },
+            {
+              "id": "threads-virtual",
+              "title": {
+                "uk": "Платформні та віртуальні потоки",
+                "en": "Platform and virtual threads"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Синхронізація та модель пам'яті",
+            "en": "Synchronization and the memory model"
+          },
+          "summary": {
+            "uk": "Гонки, монітори, happens-before, volatile, дедлоки.",
+            "en": "Races, monitors, happens-before, volatile, deadlocks."
+          },
+          "lessons": [
+            {
+              "id": "sync-race",
+              "title": {
+                "uk": "Стан гонитви",
+                "en": "Race conditions"
+              }
+            },
+            {
+              "id": "sync-synchronized",
+              "title": {
+                "uk": "synchronized і монітори",
+                "en": "synchronized and monitors"
+              }
+            },
+            {
+              "id": "sync-memory-model",
+              "title": {
+                "uk": "Модель пам'яті Java і happens-before",
+                "en": "The Java memory model and happens-before"
+              }
+            },
+            {
+              "id": "sync-volatile",
+              "title": {
+                "uk": "volatile і подвійна перевірка",
+                "en": "volatile and double-checked locking"
+              }
+            },
+            {
+              "id": "sync-wait-notify",
+              "title": {
+                "uk": "wait, notify та умовне очікування",
+                "en": "wait, notify and condition waiting"
+              }
+            },
+            {
+              "id": "sync-deadlock",
+              "title": {
+                "uk": "Дедлок: чотири умови та ліки",
+                "en": "Deadlock: four conditions and cures"
+              }
+            },
+            {
+              "id": "sync-liveness",
+              "title": {
+                "uk": "Livelock, голодування та інші біди",
+                "en": "Livelock, starvation and other troubles"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "java.util.concurrent",
+            "en": "java.util.concurrent"
+          },
+          "summary": {
+            "uk": "Замки, атомарні класи, синхронізатори та конкурентні колекції.",
+            "en": "Locks, atomic classes, synchronizers and concurrent collections."
+          },
+          "lessons": [
+            {
+              "id": "juc-locks",
+              "title": {
+                "uk": "ReentrantLock і Condition",
+                "en": "ReentrantLock and Condition"
+              }
+            },
+            {
+              "id": "juc-rwlock",
+              "title": {
+                "uk": "ReadWriteLock і StampedLock",
+                "en": "ReadWriteLock and StampedLock"
+              }
+            },
+            {
+              "id": "juc-atomics",
+              "title": {
+                "uk": "Атомарні класи та CAS",
+                "en": "Atomic classes and CAS"
+              }
+            },
+            {
+              "id": "juc-adders-varhandle",
+              "title": {
+                "uk": "LongAdder, VarHandle і режими пам'яті",
+                "en": "LongAdder, VarHandle and memory modes"
+              }
+            },
+            {
+              "id": "juc-synchronizers",
+              "title": {
+                "uk": "Semaphore, CountDownLatch, CyclicBarrier, Phaser",
+                "en": "Semaphore, CountDownLatch, CyclicBarrier, Phaser"
+              }
+            },
+            {
+              "id": "juc-concurrent-collections",
+              "title": {
+                "uk": "Конкурентні колекції",
+                "en": "Concurrent collections"
+              }
+            },
+            {
+              "id": "juc-blocking-queues",
+              "title": {
+                "uk": "BlockingQueue і виробник-споживач",
+                "en": "BlockingQueue and producer-consumer"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Пули та асинхронне програмування",
+            "en": "Pools and asynchronous programming"
+          },
+          "summary": {
+            "uk": "Executor, ForkJoin, CompletableFuture і структурована конкурентність.",
+            "en": "Executors, ForkJoin, CompletableFuture and structured concurrency."
+          },
+          "lessons": [
+            {
+              "id": "async-executors",
+              "title": {
+                "uk": "ExecutorService, Callable і Future",
+                "en": "ExecutorService, Callable and Future"
+              }
+            },
+            {
+              "id": "async-threadpool",
+              "title": {
+                "uk": "ThreadPoolExecutor: розмір, черга, відмови",
+                "en": "ThreadPoolExecutor: size, queue, rejection"
+              }
+            },
+            {
+              "id": "async-scheduled",
+              "title": {
+                "uk": "Планування: ScheduledExecutorService",
+                "en": "Scheduling: ScheduledExecutorService"
+              }
+            },
+            {
+              "id": "async-forkjoin",
+              "title": {
+                "uk": "ForkJoinPool і крадіжка роботи",
+                "en": "ForkJoinPool and work stealing"
+              }
+            },
+            {
+              "id": "async-completablefuture",
+              "title": {
+                "uk": "CompletableFuture: ланцюги",
+                "en": "CompletableFuture: chaining"
+              }
+            },
+            {
+              "id": "async-errors-timeouts",
+              "title": {
+                "uk": "CompletableFuture: помилки, таймаути, скасування",
+                "en": "CompletableFuture: errors, timeouts, cancellation"
+              }
+            },
+            {
+              "id": "async-virtual-executor",
+              "title": {
+                "uk": "Віртуальні потоки на практиці",
+                "en": "Virtual threads in practice"
+              }
+            },
+            {
+              "id": "async-structured",
+              "title": {
+                "uk": "Структурована конкурентність і ScopedValue",
+                "en": "Structured concurrency and ScopedValue"
+              }
+            },
+            {
+              "id": "async-project",
+              "title": {
+                "uk": "Проєкт: паралельний збирач сторінок",
+                "en": "Project: a parallel page crawler"
+              }
+            }
+          ]
+        },
+        {
+          "part": {
+            "uk": "Частина VI. Під капотом",
+            "en": "Part VI. Under the hood"
+          },
+          "title": {
+            "uk": "JVM зсередини",
+            "en": "Inside the JVM"
+          },
+          "summary": {
+            "uk": "Завантаження класів, пам'ять, збирання сміття, JIT і діагностика.",
+            "en": "Class loading, memory, garbage collection, JIT and diagnostics."
+          },
+          "lessons": [
+            {
+              "id": "jvm-classloading",
+              "title": {
+                "uk": "Завантаження класів",
+                "en": "Class loading"
+              }
+            },
+            {
+              "id": "jvm-memory-layout",
+              "title": {
+                "uk": "Пам'ять JVM та розміщення об'єкта",
+                "en": "JVM memory and object layout"
+              }
+            },
+            {
+              "id": "jvm-gc",
+              "title": {
+                "uk": "Збирання сміття",
+                "en": "Garbage collection"
+              }
+            },
+            {
+              "id": "jvm-references",
+              "title": {
+                "uk": "Слабкі посилання, Cleaner і витоки пам'яті",
+                "en": "Weak references, Cleaner and memory leaks"
+              }
+            },
+            {
+              "id": "jvm-jit",
+              "title": {
+                "uk": "JIT: як код стає швидким",
+                "en": "JIT: how code gets fast"
+              }
+            },
+            {
+              "id": "jvm-diagnostics",
+              "title": {
+                "uk": "Діагностика: jcmd, JFR, дампи",
+                "en": "Diagnostics: jcmd, JFR, dumps"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Рефлексія та анотації",
+            "en": "Reflection and annotations"
+          },
+          "summary": {
+            "uk": "Програми, що читають самі себе.",
+            "en": "Programs that read themselves."
+          },
+          "lessons": [
+            {
+              "id": "reflect-basics",
+              "title": {
+                "uk": "Рефлексія",
+                "en": "Reflection"
+              }
+            },
+            {
+              "id": "reflect-annotations",
+              "title": {
+                "uk": "Анотації",
+                "en": "Annotations"
+              }
+            },
+            {
+              "id": "reflect-proxy-handles",
+              "title": {
+                "uk": "Динамічні проксі та MethodHandle",
+                "en": "Dynamic proxies and MethodHandle"
+              }
+            },
+            {
+              "id": "reflect-project",
+              "title": {
+                "uk": "Проєкт: мініатюрний контейнер залежностей і тестовий фреймворк",
+                "en": "Project: a tiny DI container and test framework"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Екосистема",
+            "en": "The ecosystem"
+          },
+          "summary": {
+            "uk": "Модулі, збірка, тести, журнали та криптографія.",
+            "en": "Modules, builds, tests, logging and cryptography."
+          },
+          "lessons": [
+            {
+              "id": "eco-packages-jar",
+              "title": {
+                "uk": "Пакети, classpath і JAR",
+                "en": "Packages, classpath and JAR"
+              }
+            },
+            {
+              "id": "eco-modules",
+              "title": {
+                "uk": "Модулі (JPMS) та ServiceLoader",
+                "en": "Modules (JPMS) and ServiceLoader"
+              }
+            },
+            {
+              "id": "eco-build-tools",
+              "title": {
+                "uk": "Maven і Gradle",
+                "en": "Maven and Gradle"
+              }
+            },
+            {
+              "id": "eco-testing",
+              "title": {
+                "uk": "Модульні тести",
+                "en": "Unit testing"
+              }
+            },
+            {
+              "id": "eco-logging",
+              "title": {
+                "uk": "Журналювання",
+                "en": "Logging"
+              }
+            },
+            {
+              "id": "eco-random-crypto",
+              "title": {
+                "uk": "Випадковість, хеші та основи криптографії",
+                "en": "Randomness, hashes and basic cryptography"
+              }
+            },
+            {
+              "id": "eco-process",
+              "title": {
+                "uk": "Процеси, середовище та системні властивості",
+                "en": "Processes, environment and system properties"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "uk": "Фінальні проєкти",
+            "en": "Final projects"
+          },
+          "summary": {
+            "uk": "Усе разом: три великі програми та підсумковий іспит.",
+            "en": "Everything together: three larger programs and a final exam."
+          },
+          "lessons": [
+            {
+              "id": "final-bank",
+              "title": {
+                "uk": "Проєкт: банк із конкурентними переказами",
+                "en": "Project: a bank with concurrent transfers"
+              }
+            },
+            {
+              "id": "final-http-server",
+              "title": {
+                "uk": "Проєкт: HTTP-сервер з маршрутизацією",
+                "en": "Project: an HTTP server with routing"
+              }
+            },
+            {
+              "id": "final-kv-store",
+              "title": {
+                "uk": "Проєкт: сховище ключ-значення з журналом",
+                "en": "Project: a key-value store with a log"
+              }
+            },
+            {
+              "id": "final-exam",
+              "title": {
+                "uk": "Підсумковий іспит",
+                "en": "Final exam"
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
       "id": "bytecode",
       "title": {

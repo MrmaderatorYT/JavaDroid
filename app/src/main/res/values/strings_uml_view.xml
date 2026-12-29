@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="uml_btn_view">View</string>
+    <string name="uml_btn_picture">Save picture</string>
+    <string name="uml_section_members">Inside a class</string>
+    <string name="uml_section_classes">Classes and links</string>
+    <string name="uml_section_look">Look</string>
+    <string name="uml_opt_fields">Fields</string>
+    <string name="uml_opt_methods">Methods</string>
+    <string name="uml_opt_non_public">Private and protected members</string>
+    <string name="uml_opt_accessors">Getters and setters of fields</string>
+    <string name="uml_opt_parameters">Method parameters</string>
+    <string name="uml_opt_types">Types of members</string>
+    <string name="uml_opt_associations">Links made by fields</string>
+    <string name="uml_opt_nested">Nested classes</string>
+    <string name="uml_opt_unrelated">Classes without links</string>
+    <string name="uml_opt_limit">At most %1$d classes</string>
+    <string name="uml_limit_title">Classes on the diagram</string>
+    <string name="uml_opt_packages">Packages</string>
+    <string name="uml_default_package">(no package)</string>
+    <string name="uml_opt_themed">Colours of the editor theme</string>
+    <string name="uml_opt_compact">Compact layout</string>
+    <string name="uml_show_all">Show everything</string>
+    <string name="uml_focus">Only this class and its links</string>
+    <string name="uml_hide">Hide this class</string>
+    <string name="uml_open">Open the file</string>
+    <string name="uml_summary_hidden">%1$s · %2$d hidden</string>
+    <string name="uml_copied">PlantUML copied</string>
+    <string name="uml_picture_saved">Saved to %1$s</string>
+    <string name="uml_picture_failed">Could not save the picture: %1$s</string>
+</resources>

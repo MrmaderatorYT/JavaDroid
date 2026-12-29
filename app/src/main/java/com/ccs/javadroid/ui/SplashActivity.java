@@ -157,7 +157,7 @@ public class SplashActivity extends AppCompatActivity {
         body.append(getString(R.string.licence_intro)).append("\n\n");
         for (int res : new int[]{
                 R.string.credits_java_trademark,
-                R.string.credits_java_no_jdk,
+                R.string.credits_java_runtime_modes,
                 R.string.credits_java_android_libs,
                 R.string.credits_java_target_meaning,
                 R.string.credits_java_build_files}) {

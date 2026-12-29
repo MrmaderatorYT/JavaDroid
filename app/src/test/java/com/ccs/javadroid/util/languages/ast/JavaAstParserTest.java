@@ -136,4 +136,39 @@ public class JavaAstParserTest {
         assertEquals(1, tokens.size());
         assertEquals(JavaToken.Kind.EOF, tokens.get(0).kind);
     }
+
+    /** The line people judge an IDE's colours by. */
+    @Test
+    public void printlnReadsAsInIntelliJ() {
+        List<JavaToken> tokens = roles("class A { void m() { System.out.println(1); } }");
+        assertEquals(SemanticRole.TYPE, first(tokens, "System").role);
+        assertEquals(SemanticRole.STATIC_FIELD, first(tokens, "out").role);
+        assertEquals(SemanticRole.METHOD_CALL, first(tokens, "println").role);
+        assertEquals(SemanticRole.METHOD, first(tokens, "m").role);
+    }
+
+    @Test
+    public void aFieldOfThisIsAFieldEvenBesideAParameterOfItsName() {
+        List<JavaToken> tokens = roles("class A { int size; A(int size) { this.size = size; } }");
+        SemanticRole[] expected = { SemanticRole.FIELD, SemanticRole.PARAMETER, SemanticRole.FIELD,
+                SemanticRole.PARAMETER };
+        int i = 0;
+        for (JavaToken t : tokens) if ("size".equals(t.text)) assertEquals("size #" + i, expected[i++], t.role);
+        assertEquals(4, i);
+    }
+
+    @Test
+    public void aFieldDeclaredBelowItsUseIsStillAField() {
+        List<JavaToken> tokens = roles("class A { int get() { return later; } private int later; }");
+        assertEquals(SemanticRole.FIELD, first(tokens, "later").role);
+    }
+
+    @Test
+    public void typeParametersAndConstants() {
+        List<JavaToken> tokens = roles("class Box<T> { static final int MAX = 1; T item; int m() { return MAX; } }");
+        for (JavaToken t : tokens) {
+            if ("T".equals(t.text)) assertEquals(SemanticRole.TYPE_PARAMETER, t.role);
+            if ("MAX".equals(t.text)) assertEquals(SemanticRole.STATIC_FIELD, t.role);
+        }
+    }
 }

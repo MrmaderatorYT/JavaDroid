@@ -1,5 +1,7 @@
 package com.ccs.javadroid.learn;
 
+import android.annotation.SuppressLint;
+import android.util.SparseArray;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
@@ -13,57 +15,94 @@ import java.util.List;
 /**
  * One lesson per page.
  *
- * <p>Each page is its own vertically scrolling list, so a lesson keeps its own
- * scroll position while the pager keeps three of them alive either side. A
- * fragment-based pager would give the same effect at the cost of a fragment
- * lifecycle this screen has no other use for.</p>
+ * <p>Each page is its own vertically scrolling list. Where the reader stopped is
+ * kept in {@link LearnProgress}, so a lesson reopens at the same paragraph even
+ * after the app was closed. A fragment-based pager would give the same effect at
+ * the cost of a fragment lifecycle this screen has no other use for.</p>
  */
-public class LessonPagerAdapter extends RecyclerView.Adapter<LessonPagerAdapter.PageHolder> {
-
-    /** Handed to every page so a Run button behaves the same wherever it is. */
-    public interface SnippetRunner {
-        void run(LessonBlock block, LessonBlockAdapter.RunCallback callback);
-    }
-
-    public interface PlaygroundOpener {
-        void openPlayground(LessonBlock block);
-    }
+final class LessonPagerAdapter extends RecyclerView.Adapter<LessonPagerAdapter.PageHolder> {
 
     private final List<Lesson> lessons;
     private final AppTheme theme;
-    private final SnippetRunner runner;
-    private final PlaygroundOpener playgroundOpener;
-    private int language;
+    private final LessonHost host;
+    private final int language;
+    /** Kept, because an adapter remembers printed output and half-answered quizzes. */
+    private final SparseArray<LessonBlockAdapter> pages = new SparseArray<>();
 
-    public LessonPagerAdapter(List<Lesson> lessons, AppTheme theme, int language,
-                              SnippetRunner runner, PlaygroundOpener playgroundOpener) {
+    /** Урок, відкритий із пошуку, і слова, які в ньому підсвітити. */
+    private String foundLesson;
+    private String[] foundWords;
+
+    LessonPagerAdapter(List<Lesson> lessons, AppTheme theme, int language, LessonHost host) {
         this.lessons = lessons;
         this.theme = theme;
         this.language = language;
-        this.runner = runner;
-        this.playgroundOpener = playgroundOpener;
+        this.host = host;
     }
 
     @NonNull
     @Override
     public PageHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        RecyclerView rv = new RecyclerView(parent.getContext());
-        rv.setLayoutParams(new RecyclerView.LayoutParams(
+        RecyclerView list = new RecyclerView(parent.getContext());
+        list.setLayoutParams(new RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        rv.setLayoutManager(new LinearLayoutManager(parent.getContext()));
-        float density = parent.getResources().getDisplayMetrics().density;
-        rv.setPadding(0, Math.round(6 * density), 0, Math.round(16 * density));
-        rv.setClipToPadding(false);
-        rv.setBackgroundColor(theme.bg);
-        return new PageHolder(rv);
+        list.setLayoutManager(new LinearLayoutManager(parent.getContext()));
+        // The default animator cross-fades a row on every change, which makes a
+        // console that is still printing flicker.
+        list.setItemAnimator(null);
+        list.setPadding(0, LearnUi.dp(parent.getContext(), 6),
+                0, LearnUi.dp(parent.getContext(), 16));
+        list.setClipToPadding(false);
+        list.setBackgroundColor(theme.bg);
+        PageHolder holder = new PageHolder(list);
+        list.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView view, int newState) {
+                if (newState != RecyclerView.SCROLL_STATE_IDLE || holder.lesson == null) return;
+                int first = holder.layout().findFirstVisibleItemPosition();
+                if (first >= 0) host.progress().setPosition(holder.lesson.id, first);
+            }
+        });
+        return holder;
     }
 
     @Override
     public void onBindViewHolder(@NonNull PageHolder holder, int position) {
         Lesson lesson = lessons.get(position);
-        holder.list.setAdapter(new LessonBlockAdapter(
-                lesson.content(language), theme, runner::run,
-                playgroundOpener != null ? playgroundOpener::openPlayground : null));
+        holder.lesson = lesson;
+        LessonBlockAdapter page = pages.get(position);
+        if (page == null) {
+            page = new LessonBlockAdapter(lesson, language, theme, host);
+            if (lesson.id.equals(foundLesson)) page.highlight(foundWords);
+            pages.put(position, page);
+        }
+        holder.list.setAdapter(page);
+        int start = host.progress().position(lesson.id);
+        if (start > 0 && start < page.getItemCount()) {
+            holder.layout().scrollToPositionWithOffset(start, 0);
+        }
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull PageHolder holder) {
+        holder.lesson = null;
+        holder.list.setAdapter(null);
+    }
+
+    /** Перемальовує завдання, стан якого щойно змінився, якщо його сторінку вже відкрито. */
+    void refreshTask(String taskKey) {
+        for (int i = 0; i < pages.size(); i++) pages.valueAt(i).refreshTask(taskKey);
+    }
+
+    void highlight(String lessonId, String[] words) {
+        foundLesson = lessonId;
+        foundWords = words;
+    }
+
+    /** Перемальовує текст із новим розміром; місце в уроці лишається тим самим. */
+    @SuppressLint("NotifyDataSetChanged")
+    void refreshText() {
+        for (int i = 0; i < pages.size(); i++) pages.valueAt(i).notifyDataSetChanged();
     }
 
     @Override
@@ -71,12 +110,17 @@ public class LessonPagerAdapter extends RecyclerView.Adapter<LessonPagerAdapter.
         return lessons.size();
     }
 
-    static class PageHolder extends RecyclerView.ViewHolder {
+    static final class PageHolder extends RecyclerView.ViewHolder {
         final RecyclerView list;
+        Lesson lesson;
 
-        PageHolder(RecyclerView itemView) {
-            super(itemView);
-            this.list = itemView;
+        PageHolder(RecyclerView list) {
+            super(list);
+            this.list = list;
+        }
+
+        LinearLayoutManager layout() {
+            return (LinearLayoutManager) list.getLayoutManager();
         }
     }
 }

@@ -46,6 +46,7 @@ public final class ConsolePanelManager {
     /** Colour the running program left switched on, carried between its chunks. */
     private final com.ccs.javadroid.util.AnsiParser.State ansiState =
             new com.ccs.javadroid.util.AnsiParser.State();
+    private com.ccs.javadroid.learn.ErrorHelp.Offer explain;
     private View btnConsoleScrollEnd;
     private View consoleDivider;
     private boolean consoleAutoScroll = true;
@@ -60,6 +61,8 @@ public final class ConsolePanelManager {
         panelRun = activity.findViewById(R.id.panelRun);
         consoleInputRow = activity.findViewById(R.id.consoleInputRow);
         consoleOutput = activity.findViewById(R.id.consoleOutput);
+        explain = new com.ccs.javadroid.learn.ErrorHelp.Offer(activity,
+                activity.findViewById(R.id.consoleExplain));
         btnConsoleScrollEnd = activity.findViewById(R.id.btnConsoleScrollEnd);
         consoleDivider = activity.findViewById(R.id.consoleDivider);
 
@@ -145,9 +148,20 @@ public final class ConsolePanelManager {
         if (consoleOutput != null) {
             consoleOutput.setText("");
         }
+        if (explain != null) explain.clear();
         ansiState.reset();
         consoleAutoScroll = true;
         refreshScrollEndButton();
+    }
+
+    /**
+     * Offers to explain the errors now in the console.
+     *
+     * <p>Reads the console rather than the runner's result: a program that ran
+     * in the embedded JVM has already streamed its stack trace here.</p>
+     */
+    public void offerExplanation() {
+        if (explain != null) explain.look(callback.getTheme(), getText());
     }
 
     public String getText() {
@@ -225,6 +239,12 @@ public final class ConsolePanelManager {
 
     public void setupConsoleScrollEnd() {
         if (consoleScroll == null) return;
+
+        // The strip that offers an explanation takes its height from the output,
+        // and would cover the very lines it is about.
+        consoleScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (b - t != ob - ot && consoleAutoScroll) scrollConsoleToEnd();
+        });
 
         consoleScroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> {
             boolean atEnd = isConsoleAtEnd();

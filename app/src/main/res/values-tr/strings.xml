@@ -341,8 +341,6 @@ Root: proqram saxlama sənədləri/JavaDroid/.</string>
     <string name="dialog_debug_evaluate_title">İfadəni Qiymətləndir</string>
     <string name="dialog_debug_watch_title">İzləmə İfadəsi Əlavə Et</string>
     <string name="debug_no_variables">Dəyişən yoxdur</string>
-    <string name="debug_no_stack">Çağırış yığını yoxdur</string>
-    <string name="debug_not_debugging">Sazlama aparılmır</string>
     <string name="menu_class_browser">Dərslərə Baxın</string>
     <string name="class_browser_title">Sinif Brauzeri</string>
     <string name="class_browser_hint">məs. Sistem, ArrayList, okhttp3…</string>
@@ -403,9 +401,6 @@ Root: proqram saxlama sənədləri/JavaDroid/.</string>
     <string name="ai_title">AI köməkçisi</string>
     <string name="ai_input_hint">Kodunuz haqqında soruşun...</string>
     <string name="ai_model_select">AI Modelini seçin</string>
-    <string name="ai_api_key_title">Gemini API Açarı</string>
-    <string name="ai_api_key_message">Pulsuz API açarınızı aistudio.google.com</string>
-    <string name="ai_api_key_hint">saytından əldə edin API açarınızı aistudio.google.com</string>
     <string name="ai_loading">Düşünür...</string>
     <string name="settings_ai_section">AI Parametrləri</string>
     <string name="settings_ai_model">AI Modeli</string>
@@ -477,9 +472,8 @@ Root: proqram saxlama sənədləri/JavaDroid/.</string>
     <string name="credits_use_androidx">AppCompat, ConstraintLayout, DocumentFile, Startup, ProfileInstaller və Material vidjetləri.</string>
     <string name="credits_use_android_jar">Layihələrinizin cihazda Android API-yə uyğun tərtib edilməsi üçün paketlənmişdir.</string>
     <string name="credits_java_trademark">Java™ və OpenJDK Oracle və/və ya onun filiallarının ticarət nişanlarıdır. JavaDroid müstəqil layihədir, nə Oracle ilə əlaqəlidir, nə də onu təsdiqləyir.</string>
-    <string name="credits_java_no_jdk">Heç bir JDK və ya JVM yığılmayıb. Mənbələr Java üçün Eclipse Compiler tərəfindən tərtib edilir, D8 tərəfindən DEX-ə çevrilir və Android-in öz iş vaxtı (ART) tərəfindən yerinə yetirilir - buna görə də bəzi standart kitabxana davranışları masaüstü JVM-dən fərqlənir.</string>
     <string name="credits_java_runtime_modes">ART rejimi ECJ ilə tərtib edir, sinifləri D8 ilə DEX-ə çevirir və Android-də işə salır. İstəyə bağlı Java SE 21 rejimi yoxlanılmış OpenJDK Mobile icra mühitini endirir, ECJ-ni həmin JVM-də başladır və adi .class fayllarını D8 olmadan icra edir. Bu tam JDK deyil, ona görə javac və Android API-ləri daxil deyil.</string>
-    <string name="credits_java_android_libs">Kodunuz üçün mövcud olan sinif kitabxanası Java SE deyil, Android-indir. Java.awt, javax.swing və java.rmi kimi paketlər Android-də yoxdur.</string>
+    <string name="credits_java_android_libs">ART: Kodunuz üçün mövcud olan sinif kitabxanası Java SE deyil, Android-indir. Java.awt, javax.swing və java.rmi kimi paketlər Android-də yoxdur.</string>
     <string name="credits_java_target_meaning">Java hədəf parametri tərtibçiyə ötürülən mənbə və sinif faylı səviyyəsinə nəzarət edir. O, işləmə vaxtı dəstəyi əlavə etmir: daha yeni işləmə müddətinə ehtiyacı olan bir dil funksiyası hələ də həmin işləmə müddətinə ehtiyac duyur.</string>
     <string name="credits_java_build_files">Gradle və Maven qurma faylları oxunur, icra olunmur. JavaDroid onları asılılıqlar və mənbə tərtibatı üçün təhlil edir, sonra öz boru xətti ilə tərtib edir — cihazda heç bir Gradle demonu işləmir.</string>
     <string name="open_with_label">JavaDroid</string>
@@ -543,11 +537,7 @@ Root: proqram saxlama sənədləri/JavaDroid/.</string>
     <string name="find_scope_hint">axtarın Bütün fayllarda axtar...</string>
     <string name="debug_breakpoint_set">● %1$d</string>
     <string name="debug_breakpoint_removed">xəttində kəsilmə nöqtəsi ○ %1$d</string>
-    <string name="debug_no_watch">xəttində kəsilmə nöqtəsi silindi Baxış ifadəsi yoxdur.
-Birini əlavə etmək üçün \"+ Baxış əlavə et\" üzərinə klikləyin.</string>
-    <string name="debug_java_only">Debug yalnız .java fayllarını</string>
     <string name="debug_starting">dəstəkləyir ▶ Sazlama sessiyası başlayır...</string>
-    <string name="debug_file_label">Dosya: %1$s</string>
     <string name="debug_breakpoints_label">Kəsmə nöqtələri: %1$d</string>
     <string name="breakpoint_dialog_title">%1$d</string>
     <string name="breakpoint_condition_hint">xəttində kəsilmə nöqtəsi vəziyyət, məs. i == 5</string>
@@ -1058,13 +1048,12 @@ Lütfən, Parametrlər → Alətlər silsiləsi (~130MB) yükləmək üçün C++
     <string name="lesson_clear_output">Çıxışı təmizləyin</string>
     <string name="lesson_hide_output">Çıxışı gizlət</string>
     <string name="lesson_no_output">Proqram çıxış olmadan tamamlandı.</string>
-    <string name="lesson_compiling">Java 8 nümunəsinin tərtib edilməsi…</string>
+    <string name="lesson_compiling">Java nümunəsinin tərtib edilməsi…</string>
     <string name="lesson_dexing">Nümunə DEX-ə çevrilir...</string>
     <string name="lesson_executing">Çalışan nümunə...</string>
     <string name="toast_no_build_script">Quraşdırma skripti yoxdur (pom.xml və ya build.gradle)</string>
     <string name="toast_build_script_required">pom.xml və ya build.gradle tələb olunur</string>
     <string name="console_sync_build">▶ %1$s: asılılıqlar endirilir...</string>
-    <string name="console_build_task">▶ %1$s %2$s…</string>
     <string name="console_build_run">▶ %1$s: tərtib edin + işə salın…</string>
     <string name="lib_already_present">%1$s artıq</string>
     <string name="settings_ast_highlighting">elan edilib AST əsaslı sintaksisin vurğulanması</string>
@@ -1274,9 +1263,6 @@ Royaltisiz formatlar həmişə işləyir: WebM və ya MKV-də Vorbis, Opus və y
 
     
     <!-- v1.11.2: Java SE 21 debug unsupported notices -->
-    <string name="debug_javase_unsupported_title">Java SE 21 için hata ayıklama desteklenmiyor</string>
-    <string name="debug_javase_unsupported_msg">Etkileşimli hata ayıklama (kesme noktaları, değişkenler) Android Dalvik üzerinde çalışır (Java 8–17). Java SE 21 projeleri Dalvik enstrümantasyonu olmadan yerel OpenJDK üzerinde çalışır.\n\nLütfen Çalıştır\'ı kullanın veya Java 8–17\'ye geçin.</string>
-    <string name="debug_javase_unsupported_banner">⚠ Java SE 21 için hata ayıklama desteklenmiyor. Java 8–17\'ye geçin veya Çalıştır\'ı kullanın.</string>
     <string name="btn_run_instead">Bunun yerine çalıştır</string>
 
     <string name="settings_section_about">Haqqında</string>

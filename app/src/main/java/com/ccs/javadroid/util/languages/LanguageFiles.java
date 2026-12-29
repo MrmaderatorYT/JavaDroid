@@ -45,6 +45,33 @@ public final class LanguageFiles {
         return null;
     }
 
+    /** What the status bar calls the language of a file; empty when it is none we know. */
+    public static String displayName(String name) {
+        if (isScala(name)) return "Scala";
+        if (isGroovy(name)) return "Groovy";
+        if (isClojure(name)) return "Clojure";
+        String lower = lower(name);
+        if (lower.endsWith(".gradle") || lower.endsWith(".gradle.kts")) return "Gradle";
+        switch (lower.substring(lower.lastIndexOf('.') + 1)) {
+            case "java": return "Java";
+            case "class": case "asm": return "Bytecode";
+            case "kt": case "kts": return "Kotlin";
+            case "c": return "C";
+            case "cpp": case "cc": case "cxx": case "h": case "hpp": return "C++";
+            case "xml": return "XML";
+            case "svg": return "SVG";
+            case "html": case "htm": return "HTML";
+            case "css": return "CSS";
+            case "js": return "JavaScript";
+            case "json": return "JSON";
+            case "sql": return "SQL";
+            case "sh": case "bash": return "Bash";
+            case "md": case "markdown": return "Markdown";
+            case "properties": return "Properties";
+            default: return "";
+        }
+    }
+
     /** The file-tree icon for a name, or null when it is none of these. */
     public static String iconFor(String name) {
         if (isScala(name)) return "🌀";      // spiral, Scala's mark

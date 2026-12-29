@@ -1,8 +1,12 @@
 package com.ccs.javadroid.learn;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.ccs.javadroid.util.AppPreferences;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Реєстр матеріалів. Опис курсу читається з assets, а текст уроку — лише під час відкриття.
@@ -16,13 +20,25 @@ public final class CourseRegistry {
     /** Англійська. */
     public static final int LANG_EN = 1;
 
+    private static final String KEY_LANGUAGE = "language";
+
     private static volatile CourseRegistry instance;
 
     private final List<Course> courses;
-    private volatile int language = LANG_UK;
+    private final SharedPreferences prefs;
+    private volatile int language;
 
     private CourseRegistry(Context context) {
         courses = new CourseAssetRepository(context).loadCatalog();
+        prefs = context.getSharedPreferences("learn_progress", Context.MODE_PRIVATE);
+        language = prefs.getInt(KEY_LANGUAGE, appLanguage(context));
+    }
+
+    /** Поки читач не вибрав мову курсу сам, вона така, як у застосунку. */
+    private static int appLanguage(Context context) {
+        String tag = new AppPreferences(context).getAppLanguage();
+        Locale locale = tag.isEmpty() ? Locale.getDefault() : Locale.forLanguageTag(tag);
+        return "uk".equals(locale.getLanguage()) ? LANG_UK : LANG_EN;
     }
 
     // ── Singleton ────────────────────────────────────────────────────────
@@ -54,6 +70,7 @@ public final class CourseRegistry {
     public void setLanguage(int lang) {
         if (lang == LANG_UK || lang == LANG_EN) {
             this.language = lang;
+            prefs.edit().putInt(KEY_LANGUAGE, lang).apply();
         }
     }
 

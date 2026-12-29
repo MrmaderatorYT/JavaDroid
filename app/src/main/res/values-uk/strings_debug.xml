@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="debug_unsupported_file">Зневаджувати можна лише Java і Kotlin</string>
+    <string name="debug_copy_value">Копіювати значення</string>
+    <string name="debug_remove_watch">Прибрати спостереження</string>
+</resources>
